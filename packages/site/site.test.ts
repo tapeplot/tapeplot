@@ -205,7 +205,7 @@ describe('the text', () => {
     test('the status states the version, the promise before 1.0 and the browsers as the docs do', () => {
         const status = spaced(index.querySelector('#status')?.closest('section')?.textContent);
         const version = libraryPackages()[0]?.manifest.version;
-        expect(status).toContain(`Version ${version}, the first release.`);
+        expect(status).toContain(`Version ${version}.`);
         const promise = 'Until 1.0, a minor version may change or remove exports, and every such change is listed in the changelog.';
         expect(status).toContain(promise);
         expect(markdownText(repositoryText('docs/api.md'))).toContain(promise);

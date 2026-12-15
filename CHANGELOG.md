@@ -4,9 +4,9 @@ Every change to what the packages export or do is listed here, in the format of
 [Keep a Changelog](https://keepachangelog.com/en/1.1.0/). Until 1.0, a minor version may change or remove exports,
 and each such change is listed here (see [docs/api.md](docs/api.md)).
 
-## Unreleased
+## 0.2.0 - 2026-12-15
 
-### Fixed
+### Changed
 
 - **Trade stories**: the default storyboard holds long enough to read what a chapter ends on. A decision card known only
   at the signal bar's close showed for 0.6 seconds; it now shows for up to 5. Typical replays and clips are several
