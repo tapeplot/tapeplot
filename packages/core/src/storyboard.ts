@@ -15,6 +15,11 @@ import { deepFreeze } from './deepFreeze';
  * 6. `exit`, bar `x`, in `exitMs`.
  * 7. `after`, up to `afterBars` faded bars after `x`, `afterMsPerBar` within `afterMinMs` and `afterMaxMs`.
  *
+ * In a story, a chapter holds longer when it ends on something new to read (`readingPauseMs`): `readMsPerCharacter` for
+ * each character of a caption told only at its end and of its decision card, up to `captionReadMs`, or `cardReadMs` with
+ * a card, less the time the card was already up. The setup always holds for `setupPauseMs`: a blind replay plays it with
+ * its caption hidden, and a hold that followed the caption would tell of it.
+ *
  * A chapter with no bars is left out, and an open trade has no `exit` or `after`. The camera keeps `contextBars` before
  * the setup and `room` empty slots after the cursor in view, showing `span` to `maxSpan` bars.
  */
@@ -24,7 +29,7 @@ export const STORYBOARD = /* @__PURE__ */ deepFreeze({
     contextBars: 8,
     afterBars: 20,
     setupMs: 4500,
-    setupPauseMs: 600,
+    setupPauseMs: 1500,
     signalMs: 1800,
     signalPauseMs: 600,
     waitMsPerBar: 300,
@@ -42,6 +47,9 @@ export const STORYBOARD = /* @__PURE__ */ deepFreeze({
     afterMsPerBar: 80,
     afterMinMs: 800,
     afterMaxMs: 1600,
+    readMsPerCharacter: 45,
+    captionReadMs: 2500,
+    cardReadMs: 5000,
     span: 60,
     room: 10,
     maxSpan: 400
@@ -194,6 +202,21 @@ export function defaultStoryboard(trade: StoryboardTrade): ReplayChapter[] {
         add('after', exit + 1, end, duration, 0);
     }
     return chapters;
+}
+
+/** What a chapter ends on that takes time to read (`readingPauseMs`). */
+export interface ChapterReading {
+    /** The characters of a caption told only once the chapter's bars have closed; 0 for one that showed while it played. */
+    readonly caption: number;
+    /** The chapter's decision card: its characters, and how long it is up before the hold. Null for none. */
+    readonly card: { readonly characters: number; readonly shownMs: number } | null;
+}
+
+/** How long a chapter holds so what it ends on can be read: `pauseMs`, or longer by the rule on `STORYBOARD`. */
+export function readingPauseMs(pauseMs: number, { caption, card }: ChapterReading): number {
+    const needed = (caption + (card?.characters ?? 0)) * STORYBOARD.readMsPerCharacter;
+    const most = card ? STORYBOARD.cardReadMs : STORYBOARD.captionReadMs;
+    return Math.max(pauseMs, Math.round(Math.min(needed, most) - (card?.shownMs ?? 0)));
 }
 
 /** The entry chapter's title, naming the signal and the exit when they are told in it too. */

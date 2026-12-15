@@ -1852,7 +1852,7 @@ const STORYBOARD: {
     readonly contextBars: 8;
     readonly afterBars: 20;
     readonly setupMs: 4500;
-    readonly setupPauseMs: 600;
+    readonly setupPauseMs: 1500;
     readonly signalMs: 1800;
     readonly signalPauseMs: 600;
     readonly waitMsPerBar: 300;
@@ -1870,6 +1870,9 @@ const STORYBOARD: {
     readonly afterMsPerBar: 80;
     readonly afterMinMs: 800;
     readonly afterMaxMs: 1600;
+    readonly readMsPerCharacter: 45;
+    readonly captionReadMs: 2500;
+    readonly cardReadMs: 5000;
     readonly span: 60;
     readonly room: 10;
     readonly maxSpan: 400;

@@ -30,7 +30,7 @@ export interface StoryDecision {
     /**
      * The storyboard played blind: the story's chapters that start before the decision, the one the decision falls
      * inside cut there, each with its title and its lead as its caption (a chapter's caption may tell what its end
-     * shows, the lead tells nothing of what is to come), and no spotlight or card. It is the story's own timeline up to
+     * shows, the lead tells nothing of what is to come), no spotlight or card, and no hold at the decision. It is the story's own timeline up to
      * the decision: at every play time up to its `duration` it stands at the same position, with the same camera, so the
      * ordinary replay carries on from `duration` where the blind one stopped.
      */
@@ -106,7 +106,8 @@ export function storyDecision(prepared: PreparedStory): StoryDecision | null {
             from: chapter.from,
             to: cut ? position : chapter.to,
             pace,
-            ...(cut || chapter.pauseMs === undefined ? {} : { pauseMs: chapter.pauseMs }),
+            // The hold at the decision is the ordinary replay's: how long it is tells of the caption and card shown in it.
+            ...(chapter.to >= position || chapter.pauseMs === undefined ? {} : { pauseMs: chapter.pauseMs }),
             camera: chapter.camera,
             ...(chapter.badge ? { badge: chapter.badge } : {})
         });

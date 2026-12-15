@@ -144,7 +144,7 @@ const highs = Array.from({ length: 400 }, (_, i) => 100 + i);
 const summary = (chapters: ReplayChapter[]) => chapters.map((c) => [c.kind, c.from, c.to]);
 
 describe('the default storyboard', () => {
-    test('plays a typical trade in six chapters, in about 22 seconds', () => {
+    test('plays a typical trade in six chapters, in about 23 seconds', () => {
         const chapters = defaultStoryboard({ barCount: 120, highs, entry: 50, exit: 66 });
         expect(summary(chapters)).toEqual([
             ['setup', 29, 49],
@@ -155,7 +155,7 @@ describe('the default storyboard', () => {
             ['after', 67, 87]
         ]);
         const timeline = new ReplayTimeline(chapters);
-        expect(timeline.duration).toBe(22_350);
+        expect(timeline.duration).toBe(23_250);
         expect(chapters[2]!.badge).toEqual({ index: 49, price: highs[49]! });
         expect(chapters.every((c) => c.camera.anchor === 21)).toBe(true);
     });

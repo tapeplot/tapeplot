@@ -621,6 +621,58 @@ describe('a recorded signal and the host’s chapter text', () => {
     });
 });
 
+describe('the time a default chapter holds', () => {
+    const rule = (changes: Record<string, unknown> = {}) => ({
+        id: 'why',
+        type: 'custom',
+        name: 'why',
+        role: 'rule',
+        label: 'Entry conditions',
+        detail: 'All four comparisons the strategy made were true at the decision.',
+        lines: ['Close above the opening range', 'Volume twice its average', 'RSI under 70', 'Spread under a cent'],
+        time: at(4),
+        ...changes
+    });
+    const hold = (changes: Record<string, unknown>, kind: string): { hold: number; up: number } => {
+        const { timeline, chapters } = prepareStory(story(changes));
+        const index = chapters.findIndex((chapter) => chapter.kind === kind);
+        return { hold: timeline.holdMs[index]!, up: timeline.playMs[index]! + timeline.holdMs[index]! };
+    };
+    const { cardReadMs, captionReadMs, signalMs, signalPauseMs, entryMs, entryPauseMs, setupPauseMs } = STORYBOARD;
+
+    test('a card known only at the signal bar’s close, or at a decision inside the bar, is up as long as a card takes to read', () => {
+        expect(hold({ evidence: [rule()] }, 'signal').hold).toBe(cardReadMs);
+        const decidedAt = at(4, 90);
+        const inside = { evidence: [rule({ time: decidedAt, knownFrom: decidedAt })], signal: { time: at(4), decidedAt } };
+        expect(hold(inside, 'signal').hold).toBe(cardReadMs);
+    });
+
+    test('the time a card is already up while the chapter plays counts', () => {
+        const entry = { defaultChapters: { entry: { card: 'why' } }, signal: null, evidence: [rule({ time: at(3) })] };
+        expect(hold(entry, 'entry')).toEqual({ hold: cardReadMs - entryMs, up: cardReadMs });
+        // Known half way through the signal bar.
+        expect(hold({ evidence: [rule({ knownFrom: at(4, 150) })] }, 'signal').hold).toBe(cardReadMs - signalMs / 2);
+    });
+
+    test('a card not known by the chapter’s end, or superseded by then, never shows in the hold and adds nothing', () => {
+        const signal = (changes: Record<string, unknown>) => ({
+            evidence: [rule(changes)],
+            defaultChapters: { signal: { card: 'why', caption: 'Go.' } }
+        });
+        expect(hold(signal({ knownFrom: at(6) }), 'signal').hold).toBe(signalPauseMs);
+        expect(hold(signal({ time: at(2), supersededAt: at(4, 60) }), 'signal').hold).toBe(signalPauseMs);
+    });
+
+    test('a caption holds by its length, up to its most; one its lead already showed, and the setup, hold as ever', () => {
+        const entry = (caption: string) => ({ evidence: [], defaultChapters: { entry: { caption } } });
+        expect(hold(entry('In.'), 'entry').hold).toBe(entryPauseMs);
+        expect(hold(entry('x'.repeat(40)), 'entry').hold).toBe(40 * STORYBOARD.readMsPerCharacter);
+        expect(hold(entry('x'.repeat(400)), 'entry').hold).toBe(captionReadMs);
+        expect(hold({}, 'holding').hold).toBe(STORYBOARD.holdingPauseMs);
+        expect(hold({ defaultChapters: { setup: { caption: 'x'.repeat(400) } } }, 'setup').hold).toBe(setupPauseMs);
+    });
+});
+
 describe('the replay guide', () => {
     test('its example story parses and plays the default storyboard (exit on the bar after the entry: no holding chapter)', async () => {
         const guide = await Bun.file(new URL('../../../docs/replay.md', import.meta.url)).text();

@@ -189,7 +189,7 @@ A story without a `storyboard` is told in chapters made from the trade by `defau
 
 Empty chapters are left out. An open trade's holding chapter runs to the last bar, with no exit or after chapter.
 When two events fall on one bar, one chapter tells both: "Entry and exit", "Signal and entry", or "Signal, entry and
-exit". A typical trade plays in about 22 seconds. `STORYBOARD` holds the timings and the camera's settings.
+exit". A typical trade plays in about 25 to 30 seconds. `STORYBOARD` holds the timings and the camera's settings.
 
 **The signal.** The signal bar is the bar before the entry, unless the story's `signal` names another. A decision made
 while its bar was forming (`decidedAt`) stops the signal chapter there, so the bar is never shown complete at the
@@ -209,6 +209,12 @@ and stop, the exit) and the signal's decision card. Then it applies what the sto
 chapter lights every rule known by the start of the entry bar, including rule series. So a rule such as "close above
 EMA 21" lights its line and its reading without any storyboard of your own. Each chapter's number is drawn beside the
 last bar closed when it starts, wherever it covers nothing else.
+
+**Time to read.** A caption made from the story shows once its chapter's bars have closed, and a decision card once its
+evidence is known, which for a signal is often the moment the chapter ends. So a chapter that ends on something new to
+read holds longer: 45 ms a character, up to 2.5 seconds for a caption, or up to 5 seconds with a card, counting the time
+the card was already up. The setup holds for 1.5 seconds in every story, so a blind replay's length tells nothing. A
+chapter of your own `storyboard` holds for its `pauseMs`.
 
 ## `StoryChart` and `ReplayDriver`
 

@@ -12,7 +12,14 @@ import {
 } from './replay';
 import { ReplayTimeline, type ReplayCamera, type ReplayChapter } from './replayTimeline';
 import { upperBound } from './search';
-import { defaultStoryboard, STORYBOARD, STORYBOARD_CHAPTER_KINDS, type StoryboardChapterKind, type StoryboardSignal } from './storyboard';
+import {
+    defaultStoryboard,
+    readingPauseMs,
+    STORYBOARD,
+    STORYBOARD_CHAPTER_KINDS,
+    type StoryboardChapterKind,
+    type StoryboardSignal
+} from './storyboard';
 import {
     executionId,
     TradeStoryError,
@@ -607,7 +614,8 @@ function ownChapters(story: TradeStory<string>, bars: readonly Bar[], times: Flo
  * evidence and rule series known by the entry bar's start, with the first rule evidence on its card; the entry and exit
  * chapters name their prices and the strategy's exit rule. The story's `defaultChapters` replace captions and cards by
  * kind, and a kind the storyboard does not play is refused. A chapter's card is always in its spotlight (`carded`).
- * A caption made from the story shows once its chapter's bars have closed; until then the chapter's lead shows.
+ * A caption made from the story shows once its chapter's bars have closed; until then the chapter's lead shows. Each
+ * chapter after the setup then holds long enough to read what it ends on (`withReadingPause`).
  */
 function defaultChapters(
     story: TradeStory<string>,
@@ -680,7 +688,7 @@ function defaultChapters(
         const { spotlight: _spotlight, ...rest } = chapter;
         return { ...rest, ...carded(spotlight, card) };
     };
-    return chapters.map((chapter): ReplayChapter => {
+    const told = chapters.map((chapter): ReplayChapter => {
         switch (chapter.kind) {
             case 'setup': {
                 const fromRange = setupRange && setupRange.type === 'range';
@@ -723,6 +731,35 @@ function defaultChapters(
             }
         }
     });
+    // The setup's hold is the same in every story, as a blind replay plays it too (`STORYBOARD`).
+    return told.map((chapter) => (chapter.kind === 'setup' ? chapter : withReadingPause(chapter, evidence, times, interval)));
+}
+
+/**
+ * A default chapter holding long enough to read what it ends on (`readingPauseMs`): a caption its lead did not already
+ * show, and its card, which is up from when its evidence is known. A card whose evidence is not in the story or not known
+ * by the chapter's end never shows in it, and one superseded by then is gone before the hold, so none of them counts.
+ */
+function withReadingPause(
+    chapter: ReplayChapter,
+    evidence: readonly StoryEvidence<string>[],
+    times: Float64Array,
+    interval: number
+): ReplayChapter {
+    const item = chapter.card === undefined ? undefined : evidence.find((entry) => entry.id === chapter.card);
+    const known = item ? storyPosition(times, interval, evidenceKnownFrom(item, times, interval)) : Infinity;
+    const superseded = item?.supersededAt === undefined ? Infinity : storyPosition(times, interval, item.supersededAt);
+    const { from, to, pace } = chapter;
+    const playMs = 'durationMs' in pace ? pace.durationMs : ((to - from) / pace.barsPerSecond) * 1000;
+    const card =
+        item && known <= to && superseded > to
+            ? {
+                  characters: [item.label, item.detail ?? '', ...(item.lines ?? [])].join('').length,
+                  shownMs: (playMs * (to - Math.max(from, known))) / (to - from)
+              }
+            : null;
+    const caption = chapter.caption === chapter.lead ? 0 : chapter.caption.length;
+    return { ...chapter, pauseMs: readingPauseMs(chapter.pauseMs ?? 0, { caption, card }) };
 }
 
 /**

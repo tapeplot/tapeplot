@@ -61,9 +61,13 @@ function placedTexts(log: RecordingContext['log']): { text: string; y: number }[
     return out;
 }
 
-/** The calls that put paint on the picture, each with the state it is drawn in; settings that draw nothing are left out. */
+/**
+ * The calls that put paint on the picture, each with the state it is drawn in; settings that draw nothing are left out, as
+ * the text settings are on a shape (measuring a text not measured before leaves its font set).
+ */
 function paint(log: RecordingContext['log']): unknown[] {
     const STATE = new Set(['fillStyle', 'font', 'globalAlpha', 'lineWidth', 'setLineDash', 'strokeStyle', 'textAlign', 'textBaseline']);
+    const TEXT_STATE = new Set(['font', 'textAlign', 'textBaseline']);
     const state = new Map<string, unknown>();
     const out: unknown[] = [];
     for (const call of log) {
@@ -72,7 +76,11 @@ function paint(log: RecordingContext['log']): unknown[] {
             out.push([
                 ...call,
                 ...(call[0] === 'fillText' || call[0] === 'fill' || call[0] === 'stroke' || call[0] === 'fillRect'
-                    ? [[...state.entries()].sort(([a], [b]) => a.localeCompare(b))]
+                    ? [
+                          [...state.entries()]
+                              .filter(([name]) => call[0] === 'fillText' || !TEXT_STATE.has(name))
+                              .sort(([a], [b]) => a.localeCompare(b))
+                      ]
                     : [])
             ]);
     }

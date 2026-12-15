@@ -55,6 +55,15 @@ describe('the decision a blind replay stops at', () => {
         expect(signal.to).toBe(decision.position);
     });
 
+    test('it stops as it reaches the decision, so how long the card there holds is not told', () => {
+        const prepared = prepareStory(tradeStory('breakout'));
+        const { timeline } = decided(prepared);
+        const signal = prepared.chapters.findIndex((chapter) => chapter.kind === 'signal');
+        expect(prepared.timeline.holdMs[signal]).toBeGreaterThan(0);
+        expect(timeline.holdMs.at(-1)).toBe(0);
+        expect(timeline.duration).toBe(prepared.timeline.starts[signal]! + prepared.timeline.playMs[signal]!);
+    });
+
     test('a decision made while its bar formed: that moment, inside the bar, where the signal chapter stops', () => {
         const prepared = prepareStory(tradeStory('decided'));
         const decision = decided(prepared);
