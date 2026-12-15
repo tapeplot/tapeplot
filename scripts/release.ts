@@ -26,9 +26,9 @@ import { readTarball } from './tarball.ts';
  *
  * `bun run release:publish -- --confirm <version>` publishes, in dependency order, with npm's own prompts (two-factor
  * included) handed to the terminal. It refuses unless every rehearsal check passes and the release is ready: the
- * confirmed version is the manifests' one, no manifest is private and the changelog dates the version. It checks each
- * package is on the registry before publishing the next, and a run that stops partway is finished by running it again,
- * which publishes only what the registry does not have yet.
+ * confirmed version is the manifests' one, no manifest is private and the changelog dates the version. Before each
+ * package it checks that npm is still signed in, and after each it waits until the registry lists it. A run that stops
+ * partway is finished by running it again, which publishes only what the registry does not have yet.
  *
  * The decisions are the exported pure functions below, and everything that runs git or npm goes through a
  * ReleaseEnvironment, so release.test.ts can test them without either. npm is always pointed at the public registry
@@ -42,9 +42,16 @@ export const RELEASE_BRANCH = 'main';
 export const NPM_ORGANIZATION = 'tapeplot';
 /** The registry every npm command here talks to, whatever the machine's configuration names. */
 export const REGISTRY = 'https://registry.npmjs.org/';
-/** How often, and how far apart, a publication is looked for on the registry before the next one starts. */
-export const VERIFY_ATTEMPTS = 10;
-export const VERIFY_INTERVAL_MS = 3000;
+/**
+ * How long to wait for the registry to list a publication before the next one starts, how far apart to look, and how
+ * often to say that the wait goes on. npm processes a package after accepting it, which can take several minutes.
+ */
+export const LISTING_TIMEOUT_MS = 15 * 60_000;
+export const LISTING_INTERVAL_MS = 10_000;
+export const LISTING_PROGRESS_MS = 60_000;
+
+/** Has npm check its cached answers with the registry, so that an earlier "not found" is never repeated from its cache. */
+const FRESH = '--prefer-online';
 
 const CHANGELOG = 'CHANGELOG.md';
 const PLAIN_VERSION = /^(0|[1-9]\d*)\.(0|[1-9]\d*)\.(0|[1-9]\d*)$/;
@@ -473,6 +480,8 @@ export interface ReleaseEnvironment {
     /** Runs npm against REGISTRY with the terminal handed to it, so its prompts reach the person; returns its exit status. */
     npmInteractive(args: readonly string[]): number;
     wait(milliseconds: number): void;
+    /** Milliseconds on a clock that only goes forward. */
+    now(): number;
     log(line: string): void;
 }
 
@@ -496,19 +505,26 @@ export function readWorkingTree(environment: ReleaseEnvironment, packageFolders:
 
 /** Asks the registry which versions it has of each package. */
 export function readRegistry(environment: ReleaseEnvironment, names: readonly string[]): Map<string, string[]> {
-    return new Map(names.map((name) => [name, publishedVersions(name, environment.npm(['view', name, 'versions', '--json']))]));
+    return new Map(names.map((name) => [name, publishedVersions(name, environment.npm(['view', name, 'versions', '--json', FRESH]))]));
+}
+
+/** Asks npm who is signed in: the account, or why there is none. */
+function signedIn(environment: ReleaseEnvironment): { user: string } | { problem: string } {
+    const whoami = environment.npm(['whoami', FRESH]);
+    const user = whoami.stdout.trim();
+    if (whoami.status === 0 && user !== '') return { user };
+    return { problem: `npm is not signed in to ${REGISTRY} (npm whoami: ${whoami.stderr.trim() || `status ${whoami.status}`})` };
 }
 
 /** Asks npm who is signed in, and refuses an account outside the organization. */
 export function npmAccount(environment: ReleaseEnvironment): { user: string; role: string } {
-    const whoami = environment.npm(['whoami']);
-    const user = whoami.stdout.trim();
-    if (whoami.status !== 0 || user === '') {
+    const account = signedIn(environment);
+    if ('problem' in account) {
         throw new Error(
-            `npm is not signed in to ${REGISTRY} (npm whoami: ${whoami.stderr.trim() || `status ${whoami.status}`}): run \`npm login\` in a terminal, ` +
-                'then run this again; this script never signs in or handles a token itself'
+            `${account.problem}: run \`npm login\` in a terminal, then run this again; this script never signs in or handles a token itself`
         );
     }
+    const { user } = account;
     return { user, role: organizationRole(user, environment.npm(['org', 'ls', NPM_ORGANIZATION, '--json'])) };
 }
 
@@ -541,7 +557,7 @@ export function dryRun(environment: ReleaseEnvironment, tarball: TarballFacts): 
  */
 export function checkPublishedMatch(environment: ReleaseEnvironment, published: readonly TarballFacts[]): void {
     for (const tarball of published) {
-        const answer = environment.npm(['view', `${tarball.name}@${tarball.version}`, 'dist.integrity']);
+        const answer = environment.npm(['view', `${tarball.name}@${tarball.version}`, 'dist.integrity', FRESH]);
         const integrity = answer.stdout.trim();
         if (answer.status !== 0) {
             throw new Error(
@@ -557,55 +573,118 @@ export function checkPublishedMatch(environment: ReleaseEnvironment, published: 
     }
 }
 
+/** Where a publication that stopped partway stands. */
+export interface PartialPublish {
+    version: string;
+    /** Why it stopped. */
+    cause: string;
+    /** What to do before running the command again, as the start of a sentence that goes on ", then run …". */
+    remedy: string;
+    /** The packages the registry lists at the version. */
+    listed: readonly string[];
+    /** The package npm accepted and the registry does not list yet, if that is why it stopped. */
+    accepted?: string;
+    /** The packages not published. */
+    unpublished: readonly string[];
+}
+
 /** What to say when a publication stops partway: what is out, what is not, and how to finish. */
-export function partialPublishMessage(cause: string, version: string, out: readonly string[], notOut: readonly string[]): string {
+export function partialPublishMessage(stop: PartialPublish): string {
     return [
-        cause,
+        stop.cause,
         '',
-        `On the registry at ${version}: ${out.join(', ') || 'none of the packages'}.`,
-        `Not published: ${notOut.join(', ')}.`,
-        'A published version can never be replaced or published again, so change neither the version nor the code. Fix what ' +
-            `stopped the release, then run \`bun run release:publish -- --confirm ${version}\` again from this same commit: it asks ` +
-            'the registry first and publishes only the packages not yet there, in order. (If npm failed after sending a package, ' +
-            'the registry may have it after all; the re-run finds that out.)'
+        `On the registry at ${stop.version}: ${stop.listed.join(', ') || 'none of the packages'}.`,
+        ...(stop.accepted === undefined ? [] : [`Accepted by npm, but not listed by the registry yet: ${stop.accepted}.`]),
+        ...(stop.unpublished.length === 0 ? [] : [`Not published: ${stop.unpublished.join(', ')}.`]),
+        'A published version can never be replaced or published again, so change neither the version nor the code. ' +
+            `${stop.remedy}, then run \`bun run release:publish -- --confirm ${stop.version}\` again from this same commit: it asks ` +
+            'the registry first and publishes only the packages not yet there, in order.'
     ].join('\n');
 }
 
 /**
- * Publishes the tarballs in order, each with npm's prompts in the terminal, and waits for the registry to show each
- * before the next. `out` names the packages already published at this version. Stops at the first failure, saying
- * which packages are out and how to finish.
+ * Waits until the registry lists a package npm has accepted, saying now and then that it is still waiting. It asks
+ * with `npm view`, which reads the document an install resolves versions from; the registry's page for the single
+ * version can answer minutes earlier. Returns undefined once it is listed, or npm's last answer when the time runs out.
+ */
+function waitForListing(environment: ReleaseEnvironment, id: string, version: string): CommandResult | undefined {
+    const start = environment.now();
+    const limit = LISTING_TIMEOUT_MS / 60_000;
+    let nextProgress = LISTING_PROGRESS_MS;
+    for (let first = true; ; first = false) {
+        const answer = environment.npm(['view', id, 'version', FRESH]);
+        if (answer.status === 0 && answer.stdout.trim() === version) return undefined;
+        const elapsed = environment.now() - start;
+        if (elapsed >= LISTING_TIMEOUT_MS) return answer;
+        if (first) {
+            environment.log(
+                `npm accepted ${id}. Waiting for the registry to list it, which can take several minutes: checking every ` +
+                    `${LISTING_INTERVAL_MS / 1000} s, for up to ${limit} minutes.`
+            );
+        } else if (elapsed >= nextProgress) {
+            environment.log(`Still waiting for the registry to list ${id} (${Math.floor(elapsed / 60_000)} of up to ${limit} minutes).`);
+            nextProgress = elapsed + LISTING_PROGRESS_MS;
+        }
+        environment.wait(LISTING_INTERVAL_MS);
+    }
+}
+
+/**
+ * Publishes the tarballs in order, each with npm's prompts in the terminal, and waits for the registry to list each
+ * before the next. A sign-in can expire during that wait, so it is checked before every package. `out` names the
+ * packages already published at this version. Stops at the first failure, saying which packages are out and how to
+ * finish.
  */
 export function publishInOrder(environment: ReleaseEnvironment, pending: readonly TarballFacts[], out: readonly string[]): void {
-    const published = [...out];
-    for (const [i, tarball] of pending.entries()) {
-        const id = `${tarball.name}@${tarball.version}`;
-        const fail = (cause: string): never => {
+    const listed = [...out];
+    for (const [i, { name, version, file }] of pending.entries()) {
+        const id = `${name}@${version}`;
+        const rest = pending.slice(i).map((tarball) => tarball.name);
+        const account = signedIn(environment);
+        if ('problem' in account) {
             throw new Error(
-                partialPublishMessage(
-                    cause,
-                    tarball.version,
-                    published,
-                    pending.slice(i).map(({ name }) => name)
-                )
+                partialPublishMessage({
+                    version,
+                    cause: `Stopped before publishing ${id}: ${account.problem}. This script never signs in or handles a token itself.`,
+                    remedy: 'Run `npm login` in a terminal',
+                    listed,
+                    unpublished: rest
+                })
             );
-        };
+        }
         environment.log(`\nPublishing ${id}. npm asks for the second factor in this terminal, or names a page to open for it.`);
-        const status = environment.npmInteractive(['publish', tarball.file, '--access', 'public', '--ignore-scripts']);
-        if (status !== 0) fail(`npm publish ${id} failed (status ${status}).`);
-        let seen = false;
-        for (let attempt = 1; attempt <= VERIFY_ATTEMPTS && !seen; attempt += 1) {
-            if (attempt > 1) environment.wait(VERIFY_INTERVAL_MS);
-            const answer = environment.npm(['view', id, 'version']);
-            seen = answer.status === 0 && answer.stdout.trim() === tarball.version;
-        }
-        if (!seen) {
-            fail(
-                `npm said it published ${id}, and the registry still did not show it after ${VERIFY_ATTEMPTS} tries ` +
-                    `${VERIFY_INTERVAL_MS / 1000} s apart; check with \`npm view ${id} version\`.`
+        const status = environment.npmInteractive(['publish', file, '--access', 'public', '--ignore-scripts']);
+        if (status !== 0) {
+            throw new Error(
+                partialPublishMessage({
+                    version,
+                    cause:
+                        `npm publish ${id} failed (status ${status}). If npm failed after sending the package, the registry may have it ` +
+                        'after all; running the command again finds that out.',
+                    remedy: 'Fix what stopped the release',
+                    listed,
+                    unpublished: rest
+                })
             );
         }
-        published.push(tarball.name);
+        const unlisted = waitForListing(environment, id, version);
+        if (unlisted !== undefined) {
+            // "Not found" is what an unlisted package answers; anything else (the network, say) is worth reading.
+            const complaint = /\bE404\b/.test(unlisted.stderr) ? '' : unlisted.stderr.trim();
+            throw new Error(
+                partialPublishMessage({
+                    version,
+                    cause:
+                        `npm accepted ${id}, but the registry does not list it yet, after ${LISTING_TIMEOUT_MS / 60_000} minutes.` +
+                        (complaint === '' ? '' : ` npm's last answer:\n${complaint}`),
+                    remedy: `Wait until \`npm view ${id} version ${FRESH}\` prints ${version}`,
+                    listed,
+                    accepted: name,
+                    unpublished: rest.slice(1)
+                })
+            );
+        }
+        listed.push(name);
         environment.log(`${id} is on the registry.`);
     }
 }
@@ -650,6 +729,7 @@ function realEnvironment(work: string): ReleaseEnvironment {
         wait: (milliseconds) => {
             Atomics.wait(new Int32Array(new SharedArrayBuffer(4)), 0, 0, milliseconds);
         },
+        now: () => performance.now(),
         log: (line) => console.log(line)
     };
 }
@@ -781,7 +861,10 @@ function publish(confirm: string, work: string): void {
     const plan = step(`Ask the registry for ${version}`, () => {
         const found = releasePlan(names, readRegistry(environment, names), version);
         if (found.pending.length === 0)
-            throw new Error(`The registry already has all of ${names.join(', ')} at ${version}: nothing to publish`);
+            throw new Error(
+                `The registry already has all of ${names.join(', ')} at ${version}: nothing is left to publish. If the version has no tag ` +
+                    'yet, tag the commit it was published from (docs/releasing.md)'
+            );
         return found;
     });
     const account = step('Check the npm account', () => npmAccount(environment));

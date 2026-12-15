@@ -8,6 +8,8 @@ import {
     dryRunMismatches,
     formatBytes,
     liftPrivate,
+    LISTING_INTERVAL_MS,
+    LISTING_TIMEOUT_MS,
     npmAccount,
     npmWarnings,
     organizationRole,
@@ -26,7 +28,6 @@ import {
     stagedDifferences,
     tarballFacts,
     tarballShape,
-    VERIFY_ATTEMPTS,
     workingTreeProblems,
     type CommandResult,
     type ReleaseEnvironment,
@@ -54,15 +55,18 @@ const ok = (stdout = ''): CommandResult => ({ status: 0, stdout, stderr: '' });
 const failed = (stderr: string, stdout = ''): CommandResult => ({ status: 1, stdout, stderr });
 const NOT_FOUND = failed('npm error code E404', JSON.stringify({ error: { code: 'E404', summary: 'Not Found' } }));
 
-/** A stand-in for git and npm: `answer` replies to each captured command, `publish` to each real publication. */
+/**
+ * A stand-in for git, npm and the clock: `answer` replies to each captured command, `publish` to each real publication,
+ * and waiting only moves the clock.
+ */
 function environment(
     answer: (tool: 'git' | 'npm', args: readonly string[]) => CommandResult,
     publish: (args: readonly string[]) => number = () => 0
-): ReleaseEnvironment & { calls: string[]; published: string[]; waits: number; lines: string[] } {
+): ReleaseEnvironment & { calls: string[]; published: string[]; elapsed: number; lines: string[] } {
     const record = {
         calls: [] as string[],
         published: [] as string[],
-        waits: 0,
+        elapsed: 0,
         lines: [] as string[]
     };
     return Object.assign(record, {
@@ -80,9 +84,10 @@ function environment(
             if (status === 0) record.published.push(args[1] ?? '');
             return status;
         },
-        wait: () => {
-            record.waits += 1;
+        wait: (milliseconds: number) => {
+            record.elapsed += milliseconds;
         },
+        now: () => record.elapsed,
         log: (line: string) => {
             record.lines.push(line);
         }
@@ -238,6 +243,7 @@ describe('the registry', () => {
                 ['@tapeplot/react', []]
             ])
         );
+        expect(npm.calls).toEqual(ORDER.map((name) => `npm view ${name} versions --json --prefer-online`));
         expect(() => releasePlan(ORDER, new Map(), '0.1.0')).toThrow('was not asked about @tapeplot/core');
     });
 });
@@ -246,7 +252,7 @@ describe('the npm account', () => {
     test('must be signed in and a member of the organization', () => {
         const member = environment((_, args) => (args[0] === 'whoami' ? ok('maintainer\n') : ok('{"maintainer":"owner"}')));
         expect(npmAccount(member)).toEqual({ user: 'maintainer', role: 'owner' });
-        expect(member.calls).toEqual(['npm whoami', 'npm org ls tapeplot --json']);
+        expect(member.calls).toEqual(['npm whoami --prefer-online', 'npm org ls tapeplot --json']);
     });
 
     test('is refused when signed out or outside the organization', () => {
@@ -438,65 +444,125 @@ describe("npm's dry run", () => {
 });
 
 describe('publishing', () => {
-    /** A registry that shows each package once it is published, after `lag` more questions. */
-    function registry(fail: string | null = null, lag = 0) {
-        const out = new Set<string>();
+    /**
+     * A registry that lists each package `delay` milliseconds after npm accepts it. npm refuses to publish `fail`, and
+     * is signed in for the first `signIns` questions about the account.
+     */
+    function registry({ fail = '', delay = 0, signIns = Infinity, unlisted = NOT_FOUND } = {}) {
+        const listedAt = new Map<string, number>();
         let asked = 0;
         const npm = environment(
             (_, args) => {
-                const id = args[1] ?? '';
+                if (args[0] === 'whoami') {
+                    asked += 1;
+                    return asked <= signIns ? ok('maintainer\n') : failed('npm error code E401');
+                }
                 if (args[0] !== 'view') return failed('unexpected');
-                if (!out.has(id)) return NOT_FOUND;
-                asked += 1;
-                return asked > lag ? ok(`${id.slice(id.lastIndexOf('@') + 1)}\n`) : NOT_FOUND;
+                const id = args[1] ?? '';
+                return npm.elapsed >= (listedAt.get(id) ?? Infinity) ? ok(`${id.slice(id.lastIndexOf('@') + 1)}\n`) : unlisted;
             },
             (args) => {
-                const file = args[1] ?? '';
-                const facts = TARBALLS.find((candidate) => candidate.file === file);
+                const facts = TARBALLS.find((candidate) => candidate.file === args[1]);
                 if (facts === undefined || facts.name === fail) return 1;
-                out.add(`${facts.name}@${facts.version}`);
-                asked = 0;
+                listedAt.set(`${facts.name}@${facts.version}`, npm.elapsed + delay);
                 return 0;
             }
         );
         return npm;
     }
 
-    test('goes out in order, each on the registry before the next, with npm in the terminal', () => {
+    /** What publishing the three packages throws. */
+    function failure(npm: ReleaseEnvironment, out: readonly string[] = []): string {
+        try {
+            publishInOrder(
+                npm,
+                TARBALLS.filter(({ name }) => !out.includes(name)),
+                out
+            );
+        } catch (error) {
+            return error instanceof Error ? error.message : String(error);
+        }
+        throw new Error('the publication did not stop');
+    }
+
+    test('checks the sign-in, publishes and looks on the registry, for each package in order', () => {
         const npm = registry();
         publishInOrder(npm, TARBALLS, []);
-        expect(npm.published).toEqual(TARBALLS.map(({ file }) => file));
-        expect(npm.calls.filter((call) => call.startsWith('npm (terminal)'))).toEqual(
-            TARBALLS.map(({ file }) => `npm (terminal) publish ${file} --access public --ignore-scripts`)
+        expect(npm.calls).toEqual(
+            TARBALLS.flatMap(({ name, file }) => [
+                'npm whoami --prefer-online',
+                `npm (terminal) publish ${file} --access public --ignore-scripts`,
+                `npm view ${name}@0.1.0 version --prefer-online`
+            ])
         );
-        expect(npm.calls.indexOf('npm view @tapeplot/core@0.1.0 version')).toBeLessThan(
-            npm.calls.indexOf(`npm (terminal) publish ${TARBALLS[1]?.file} --access public --ignore-scripts`)
-        );
+        expect(npm.elapsed).toBe(0);
     });
 
-    test('waits for the registry to show a publication', () => {
-        const npm = registry(null, 2);
+    test('waits minutes for the registry to list a package, and says so now and then', () => {
+        const npm = registry({ delay: 150_000 });
+        publishInOrder(npm, TARBALLS.slice(0, 1), []);
+        expect(npm.elapsed).toBe(150_000);
+        expect(npm.calls.filter((call) => call.startsWith('npm view'))).toHaveLength(150_000 / LISTING_INTERVAL_MS + 1);
+        expect(npm.lines.slice(1)).toEqual([
+            'npm accepted @tapeplot/core@0.1.0. Waiting for the registry to list it, which can take several minutes: checking every 10 s, for up to 15 minutes.',
+            'Still waiting for the registry to list @tapeplot/core@0.1.0 (1 of up to 15 minutes).',
+            'Still waiting for the registry to list @tapeplot/core@0.1.0 (2 of up to 15 minutes).',
+            '@tapeplot/core@0.1.0 is on the registry.'
+        ]);
+    });
+
+    test('accepts a package listed only at the end of the wait', () => {
+        const npm = registry({ delay: LISTING_TIMEOUT_MS });
         publishInOrder(npm, TARBALLS, []);
-        expect(npm.waits).toBe(TARBALLS.length * 2);
+        expect(npm.published).toHaveLength(TARBALLS.length);
     });
 
-    test('stops at the first failure, saying what is out and how to finish', () => {
-        const npm = registry('@tapeplot/web');
-        expect(() => publishInOrder(npm, TARBALLS, [])).toThrow(
-            partialPublishMessage(
-                'npm publish @tapeplot/web@0.1.0 failed (status 1).',
-                '0.1.0',
-                ['@tapeplot/core'],
-                ['@tapeplot/web', '@tapeplot/react']
-            )
+    test('when the wait runs out, tells the package npm accepted from the ones never sent', () => {
+        const npm = registry({ delay: Infinity });
+        const message = failure(npm, ['@tapeplot/core']);
+        expect(npm.elapsed).toBe(LISTING_TIMEOUT_MS);
+        expect(npm.published).toEqual([TARBALLS[1]?.file ?? '']);
+        expect(message).toStartWith('npm accepted @tapeplot/web@0.1.0, but the registry does not list it yet, after 15 minutes.\n');
+        expect(message).toContain('On the registry at 0.1.0: @tapeplot/core.\n');
+        expect(message).toContain('Accepted by npm, but not listed by the registry yet: @tapeplot/web.\n');
+        expect(message).toContain('Not published: @tapeplot/react.\n');
+        expect(message).toContain(
+            'Wait until `npm view @tapeplot/web@0.1.0 version --prefer-online` prints 0.1.0, then run `bun run release:publish -- --confirm 0.1.0` again'
         );
-        expect(npm.published).toEqual([TARBALLS[0]?.file]);
     });
 
-    test('stops when the registry never shows a publication', () => {
-        const npm = registry(null, VERIFY_ATTEMPTS);
-        expect(() => publishInOrder(npm, TARBALLS, [])).toThrow('still did not show it');
-        expect(npm.published).toEqual([TARBALLS[0]?.file]);
+    test('when the wait runs out on the last package, names none as not published', () => {
+        const message = failure(registry({ delay: Infinity }), ['@tapeplot/core', '@tapeplot/web']);
+        expect(message).toContain('not listed by the registry yet: @tapeplot/react.');
+        expect(message).not.toContain('Not published');
+    });
+
+    test("when the wait runs out on another error than not found, gives npm's answer", () => {
+        expect(failure(registry({ delay: Infinity, unlisted: failed('npm error code ENOTFOUND') }))).toContain(
+            "npm's last answer:\nnpm error code ENOTFOUND"
+        );
+        expect(failure(registry({ delay: Infinity }))).not.toContain("npm's last answer");
+    });
+
+    test('stops before a package when the sign-in has expired', () => {
+        const npm = registry({ signIns: 1 });
+        const message = failure(npm);
+        expect(npm.published).toEqual([TARBALLS[0]?.file ?? '']);
+        expect(message).toStartWith('Stopped before publishing @tapeplot/web@0.1.0: npm is not signed in');
+        expect(message).toContain('npm error code E401');
+        expect(message).toContain('On the registry at 0.1.0: @tapeplot/core.\n');
+        expect(message).toContain('Not published: @tapeplot/web, @tapeplot/react.\n');
+        expect(message).toContain('Run `npm login` in a terminal, then run `bun run release:publish -- --confirm 0.1.0` again');
+        expect(npm.calls.some((call) => call.includes('login'))).toBe(false);
+    });
+
+    test('stops when npm fails to publish, saying what is out and how to finish', () => {
+        const npm = registry({ fail: '@tapeplot/web' });
+        const message = failure(npm);
+        expect(npm.published).toEqual([TARBALLS[0]?.file ?? '']);
+        expect(message).toStartWith('npm publish @tapeplot/web@0.1.0 failed (status 1).');
+        expect(message).toContain('Not published: @tapeplot/web, @tapeplot/react.\n');
+        expect(message).toContain('Fix what stopped the release, then run `bun run release:publish -- --confirm 0.1.0` again');
     });
 
     test('after a partial release, publishes only the rest, and checks the ones out are this build', () => {
@@ -507,7 +573,7 @@ describe('publishing', () => {
 
         const same = environment(() => ok(`${core.integrity}\n`));
         checkPublishedMatch(same, [core]);
-        expect(same.calls).toEqual(['npm view @tapeplot/core@0.1.0 dist.integrity']);
+        expect(same.calls).toEqual(['npm view @tapeplot/core@0.1.0 dist.integrity --prefer-online']);
         expect(() =>
             checkPublishedMatch(
                 environment(() => ok('sha512-other\n')),
@@ -517,10 +583,17 @@ describe('publishing', () => {
     });
 
     test('says how to finish after a partial release', () => {
-        const message = partialPublishMessage('cause', '0.1.0', ['@tapeplot/core'], ['@tapeplot/web', '@tapeplot/react']);
-        expect(message).toContain('On the registry at 0.1.0: @tapeplot/core.');
-        expect(message).toContain('Not published: @tapeplot/web, @tapeplot/react.');
-        expect(message).toContain('bun run release:publish -- --confirm 0.1.0');
+        const message = partialPublishMessage({
+            version: '0.1.0',
+            cause: 'cause',
+            remedy: 'Do this',
+            listed: [],
+            unpublished: ORDER
+        });
+        expect(message).toStartWith('cause\n\nOn the registry at 0.1.0: none of the packages.\n');
+        expect(message).toContain('Not published: @tapeplot/core, @tapeplot/web, @tapeplot/react.');
+        expect(message).not.toContain('Accepted by npm');
+        expect(message).toContain('Do this, then run `bun run release:publish -- --confirm 0.1.0` again');
         expect(message).toContain('publishes only the packages not yet there');
     });
 });

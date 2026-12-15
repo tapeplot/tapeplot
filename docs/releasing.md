@@ -25,9 +25,10 @@ every sibling at the version it was built with.
 ## Who can release
 
 Publishing needs an npm account that is a member of the `tapeplot` organization, which owns the `@tapeplot` scope,
-with two-factor authentication on. Sign in once on the machine with `npm login`. The release script never signs in,
-and never reads, writes or prints a token or an `.npmrc` file; npm does all of that itself. It needs Node and npm on
-the `PATH`, and runs npm on Node even under `bun run`, which would otherwise put Bun in Node's place.
+with two-factor authentication on. npm's command-line sign-ins are short-lived, so run `npm login` right before
+publishing, even if you signed in for the rehearsal. The release script never signs in, and never reads, writes or
+prints a token or an `.npmrc` file; npm does all of that itself. It needs Node and npm on the `PATH`, and runs npm on
+Node even under `bun run`, which would otherwise put Bun in Node's place.
 
 ## Releasing a version
 
@@ -41,7 +42,7 @@ the `PATH`, and runs npm on Node even under `bun run`, which would otherwise put
 3. **Commit to `main`** through the usual review. There is no CI, so run the checks in
    [CONTRIBUTING.md](../CONTRIBUTING.md) on that commit yourself.
 4. **Rehearse.** On a clean checkout of that commit, run `bun run release:check`.
-5. **Publish.** Run `bun run release:publish -- --confirm 0.4.0`, naming the version again.
+5. **Publish.** Run `npm login`, then `bun run release:publish -- --confirm 0.4.0`, naming the version again.
 6. **Tag** the commit the packages were built from, as the publication's last lines say:
    `git tag -a v0.4.0 -m "Tapeplot 0.4.0" <commit>`, then `git push origin v0.4.0`. A GitHub release for the tag
    can carry the version's changelog section.
@@ -78,8 +79,10 @@ pass unless `--keep` is given (`bun run release:check -- --keep`), and kept afte
 is private, the checkout is a clean `main`, the changelog has a dated section for the version (the newest, with
 entries) and no `Unreleased` section with entries, and every check of the rehearsal passes. It builds and packs again,
 then publishes `@tapeplot/core`, `@tapeplot/web` and `@tapeplot/react`, in that order, with
-`npm publish <tarball> --access public`. After each, it asks the registry for the version it just published, and
-starts the next one only once the registry shows it.
+`npm publish <tarball> --access public`. Before each, it checks that npm is still signed in. After each, it waits until
+the registry lists the version, and only then starts the next one. npm processes a package after accepting it, often
+for several minutes; the script checks every 10 seconds with `npm view`, for up to 15 minutes, and says about once a
+minute that it is still waiting.
 
 npm runs in the terminal, so its two-factor prompt reaches you. With a security key or passkey, npm prints a page on
 npmjs.com to open (pressing Enter opens it in the browser), where you confirm with the key; with an authenticator
@@ -90,8 +93,9 @@ two-factor for the next few minutes and you accept.
 
 A published version can never be replaced, and its number can never be used again, even after the version is
 removed from the registry. So when a publication stops after some packages are out, change neither the version nor
-the code. The message says which packages are on the registry and which are not; fix what stopped it (an expired
-sign-in, a missed two-factor prompt, the network) and run the same `bun run release:publish -- --confirm <version>`
+the code. The message says which packages are on the registry, which one npm accepted but the registry does not list
+yet, and which were not published. Do what it says first (run `npm login` after an expired sign-in, wait for a package
+that is not listed yet, or fix what made npm fail), then run the same `bun run release:publish -- --confirm <version>`
 again from the same commit. It asks the registry first, checks that each package already out is the very tarball
 this commit builds, and publishes only the rest, in order. If npm failed after sending a package, the registry may
 have it after all; the re-run finds that out.
