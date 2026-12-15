@@ -4,7 +4,7 @@ import { DrawingGlyph, type DrawingGlyphName } from './drawingGlyphs';
 import { deepFreeze } from '@tapeplot/core/internal';
 
 /**
- * What the drawing rail and the drawing toolbar share: their sizes, their buttons, and the few rules inline styles
+ * What the drawing rail, the drawing toolbar and the prompt share: their sizes, their buttons, and the few rules inline styles
  * cannot hold (hover and the keyboard's focus ring), written once in a style element scoped by a data attribute.
  * Their colors come from the chart's theme through custom properties, so either theme needs no other style sheet.
  */
@@ -14,6 +14,10 @@ export const DRAWING_CHROME = /* @__PURE__ */ deepFreeze({
     /** A button's square side; on a coarse pointer (a finger), `coarseButton`. */
     button: 28,
     coarseButton: 40,
+    /** The least side of a button docked along the chart's bottom edge, whatever the pointer. */
+    dockedButton: 44,
+    /** A chart narrower than this has its toolbar docked, where the layout is `auto`. */
+    dockedBelow: 480,
     glyph: 16,
     gap: 2,
     padding: 3,
@@ -22,7 +26,8 @@ export const DRAWING_CHROME = /* @__PURE__ */ deepFreeze({
     groupGap: 6,
     /** The toolbar's distance from what it belongs to and from the chart's edges. */
     toolbarGap: 8,
-    fontSize: 11
+    fontSize: 11,
+    dockedFontSize: 12
 } as const);
 
 /** The custom properties the controls' style sheet reads, from the chart's theme. */
@@ -35,13 +40,14 @@ function chromeVariables(theme: ChartTheme): CSSProperties {
         '--tapeplot-pressed': theme.line,
         '--tapeplot-hover': theme.grid,
         '--tapeplot-focus': theme.accent,
-        '--tapeplot-danger': theme.neg
+        '--tapeplot-danger': theme.neg,
+        '--tapeplot-ink': theme.bg
     } as CSSProperties;
 }
 
 /**
  * The text of the one `<style>` element `@tapeplot/react` puts in the page: the drawing controls' style sheet, rendered
- * by `DrawingRail` and `DrawingToolbar` (and so by `DrawingTools`). Nothing else the package or `@tapeplot/web` draws
+ * by `DrawingRail`, `DrawingToolbar` and `DrawingPrompt` (and so by `DrawingTools`). Nothing else the package or `@tapeplot/web` draws
  * needs a style element. A host whose Content-Security-Policy allows styles by hash allows it with the SHA-256 of this
  * text, in base64 (`'sha256-…'` in `style-src`); one that uses a nonce passes it as the controls' `nonce` prop.
  */
@@ -57,12 +63,37 @@ export const DRAWING_CONTROLS_STYLE = `
     [data-tapeplot-controls] button { min-width: ${DRAWING_CHROME.coarseButton}px; height: ${DRAWING_CHROME.coarseButton}px; }
     [data-tapeplot-controls] button[data-icon] { width: ${DRAWING_CHROME.coarseButton}px; }
 }
-[data-tapeplot-controls] button:hover { color: var(--tapeplot-text); background: var(--tapeplot-hover); }
+@media (hover: hover) {
+    [data-tapeplot-controls] button:hover { color: var(--tapeplot-text); background: var(--tapeplot-hover); }
+    [data-tapeplot-controls] button[data-danger]:hover { color: var(--tapeplot-danger); }
+}
 [data-tapeplot-controls] button[aria-pressed='true'] { color: var(--tapeplot-text); background: var(--tapeplot-pressed); }
 [data-tapeplot-controls] button:disabled { opacity: 0.4; cursor: default; background: none; }
 [data-tapeplot-controls] button:focus-visible { outline: 2px solid var(--tapeplot-focus); outline-offset: -2px; }
-[data-tapeplot-controls] button[data-danger]:hover { color: var(--tapeplot-danger); }
 [data-tapeplot-controls] [role='separator'] { flex: none; background: var(--tapeplot-edge); }
+[data-tapeplot-dock] { container-type: inline-size; }
+[data-tapeplot-dock] button {
+    min-width: ${DRAWING_CHROME.dockedButton}px; height: ${DRAWING_CHROME.dockedButton}px; padding: 0 8px; gap: 6px;
+    -webkit-tap-highlight-color: transparent;
+}
+[data-tapeplot-dock] button[data-icon] { width: ${DRAWING_CHROME.dockedButton}px; }
+[data-tapeplot-dock] button:active { color: var(--tapeplot-text); background: var(--tapeplot-hover); }
+[data-tapeplot-dock] button[aria-expanded='true'] { color: var(--tapeplot-text); background: var(--tapeplot-pressed); }
+[data-tapeplot-dock] button[data-exit] {
+    padding: 0 10px; border: 6px solid transparent; border-radius: ${DRAWING_CHROME.radius + 6}px; background-clip: padding-box;
+    color: var(--tapeplot-text); font-weight: 600;
+}
+[data-tapeplot-dock] button[data-exit='quiet'] { box-shadow: inset 0 0 0 1px var(--tapeplot-muted); }
+[data-tapeplot-dock] button[data-exit='main'] { color: var(--tapeplot-ink); background-color: var(--tapeplot-text); }
+[data-tapeplot-dock] [data-label] { display: none; }
+@container (min-width: 560px) {
+    [data-tapeplot-dock] [data-label] { display: inline; }
+    [data-tapeplot-dock] button[data-labeled] { width: auto; padding: 0 8px; }
+}
+@container (max-width: 340px) {
+    [data-tapeplot-dock] [data-sample] { display: none; }
+    [data-tapeplot-dock] [role='toolbar'] > button:not([data-icon]) { padding: 0 6px; }
+}
 `;
 
 /**
@@ -107,16 +138,19 @@ interface IconButtonProps {
     pressed?: boolean;
     disabled?: boolean;
     danger?: boolean;
+    /** Whether a docked row with room for it shows the name beside the glyph. */
+    labeled?: boolean;
     onClick: () => void;
 }
 
 /** A button with a glyph and a name. */
-export function IconButton({ glyph, label, shortcut, pressed, disabled, danger, onClick }: IconButtonProps): ReactNode {
+export function IconButton({ glyph, label, shortcut, pressed, disabled, danger, labeled, onClick }: IconButtonProps): ReactNode {
     return (
         <button
             type="button"
             data-icon=""
             data-danger={danger ? '' : undefined}
+            data-labeled={labeled ? '' : undefined}
             aria-label={label}
             aria-pressed={pressed}
             aria-keyshortcuts={shortcut}
@@ -125,6 +159,7 @@ export function IconButton({ glyph, label, shortcut, pressed, disabled, danger, 
             onClick={onClick}
         >
             <DrawingGlyph name={glyph} size={DRAWING_CHROME.glyph} />
+            {labeled && <span data-label="">{label}</span>}
         </button>
     );
 }

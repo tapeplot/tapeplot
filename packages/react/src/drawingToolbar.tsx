@@ -1,18 +1,22 @@
 import { DRAWING_COLOR_NAMES, DRAWING_DASHES, DRAWING_TOOL_NAMES, DRAWING_WIDTHS, ratioText } from '@tapeplot/core/internal';
 import type { Drawing, DrawingChanges, DrawingColorName, DrawingDash } from '@tapeplot/core';
 import { AXIS_FONT_FAMILY, drawingColor, type ChartDrawings, type ChartTheme, type DrawingBox } from '@tapeplot/web';
-import { useLayoutEffect, useRef, useState, type CSSProperties, type ReactNode } from 'react';
+import { useId, useLayoutEffect, useRef, useState, type CSSProperties, type KeyboardEvent, type ReactNode } from 'react';
 import { ControlsStyle, controlsFrame, DRAWING_CHROME, IconButton, Separator, toolbarKeys } from './drawingChrome';
-import type { DrawingGlyphName } from './drawingGlyphs';
+import { BoxProbe, Dock, focusChart, useChartBox, useDocked, type DrawingToolbarLayout } from './drawingDock';
+import { DrawingGlyph, type DrawingGlyphName } from './drawingGlyphs';
 import { useDrawings, useSelectionBounds } from './drawingState';
 
 /**
- * The props of `DrawingToolbar`: the chart's drawings (none while null), the theme it wears, its font and its class and style.
+ * The props of `DrawingToolbar`: the chart's drawings (none while null), the theme it wears, its font, where it goes and
+ * its class and style.
  */
 export interface DrawingToolbarProps {
     drawings: ChartDrawings | null;
     theme: ChartTheme;
     fontFamily?: string;
+    /** `floating` by the selected drawing, `docked` along the bottom of the chart, or `auto` (the default), which picks one (see `DrawingToolbarLayout`). */
+    layout?: DrawingToolbarLayout;
     /**
      * The nonce of a nonce-based Content-Security-Policy, written on the controls' one `<style>` element
      * (`DRAWING_CONTROLS_STYLE`); none by default.
@@ -55,6 +59,8 @@ export function placeDrawingToolbar(
 interface Switch {
     glyph: DrawingGlyphName;
     label: string;
+    /** The words shown beside the glyph where they are shown, when `label` is too long for that. */
+    short?: string;
     on: boolean;
     changes: DrawingChanges;
 }
@@ -96,6 +102,7 @@ function switchesOf(drawing: Drawing): Switch[] {
                 {
                     glyph: 'logSpacing',
                     label: 'Levels in equal steps of log price',
+                    short: 'Log price steps',
                     on: log,
                     changes: { options: { spacing: log ? 'price' : 'logPrice' } }
                 }
@@ -136,32 +143,161 @@ function LineSample({ width, dash }: { width: number; dash: DrawingDash }): Reac
     );
 }
 
-/**
- * The selected drawing's toolbar: its color, line width and dash, the switches its tool has (extend, labels, the
- * levels of a retracement), and lock, duplicate and delete; a callout's has Edit text. It sits by the selection without
- * covering it, inside the chart, and follows it as the chart moves. Put it inside a `<Chart>`, where it is placed in the
- * chart's own coordinates (its parent element is the box it keeps inside); it shows nothing with nothing selected, while a callout's text is edited, or while the
- * selection is out of view. Every control is a button reachable with Tab, and the arrow keys move along the toolbar.
- */
-export function DrawingToolbar({
+/** The handle of a change to the selected drawing: one step of history. */
+type Update = (changes: DrawingChanges) => void;
+
+interface PartProps<T extends Drawing = Drawing> {
+    drawing: T;
+    update: Update;
+}
+
+function ColorButtons({ drawing, update, theme }: PartProps & { theme: ChartTheme }): ReactNode {
+    return DRAWING_COLOR_NAMES.map((name) => (
+        <button
+            key={name}
+            type="button"
+            data-icon=""
+            aria-label={`Color: ${COLOR_NAMES[name]}`}
+            title={COLOR_NAMES[name]}
+            aria-pressed={drawing.style.color === name}
+            onClick={() => update({ style: { color: name } })}
+        >
+            <span
+                aria-hidden
+                style={{
+                    width: 12,
+                    height: 12,
+                    borderRadius: '50%',
+                    background: drawingColor(name, theme),
+                    boxShadow: `inset 0 0 0 1px ${theme.chipLine}`
+                }}
+            />
+        </button>
+    ));
+}
+
+function WidthButtons({ drawing, update }: PartProps): ReactNode {
+    return DRAWING_WIDTHS.map((value) => (
+        <button
+            key={value}
+            type="button"
+            data-icon=""
+            aria-label={`Width ${value}`}
+            title={`Width ${value}`}
+            aria-pressed={drawing.style.width === value}
+            onClick={() => update({ style: { width: value } })}
+        >
+            <LineSample width={value} dash="solid" />
+        </button>
+    ));
+}
+
+function DashButtons({ drawing, update }: PartProps): ReactNode {
+    return DRAWING_DASHES.map((value) => (
+        <button
+            key={value}
+            type="button"
+            data-icon=""
+            aria-label={DASH_NAMES[value]}
+            title={DASH_NAMES[value]}
+            aria-pressed={drawing.style.dash === value}
+            onClick={() => update({ style: { dash: value } })}
+        >
+            <LineSample width={1.5} dash={value} />
+        </button>
+    ));
+}
+
+function LevelButtons({ drawing, update }: PartProps<Extract<Drawing, { tool: 'fibRetracement' }>>): ReactNode {
+    const { levels } = drawing.options;
+    const toggled = (index: number): DrawingChanges => ({
+        options: { levels: levels.map((each, at) => (at === index ? { ...each, visible: !each.visible } : each)) }
+    });
+    return levels.map((level, index) => (
+        <button
+            key={`${level.ratio}-${index}`}
+            type="button"
+            aria-pressed={level.visible}
+            aria-label={`Level ${ratioText(level.ratio)}`}
+            onClick={() => update(toggled(index))}
+        >
+            {ratioText(level.ratio)}
+        </button>
+    ));
+}
+
+/** Lock, duplicate and delete, which every drawing has. */
+function ActionButtons({
+    drawing,
+    update,
     drawings,
-    theme,
-    fontFamily = AXIS_FONT_FAMILY,
-    nonce,
-    className,
-    style
-}: DrawingToolbarProps): ReactNode {
-    const state = useDrawings(drawings);
+    labeled,
+    onDelete
+}: PartProps & { drawings: ChartDrawings; labeled?: boolean; onDelete: () => void }): ReactNode {
+    return (
+        <>
+            <IconButton
+                glyph={drawing.locked ? 'lock' : 'unlock'}
+                label={drawing.locked ? 'Unlock' : 'Lock'}
+                pressed={drawing.locked}
+                labeled={labeled}
+                onClick={() => update({ locked: !drawing.locked })}
+            />
+            <IconButton
+                glyph="duplicate"
+                label="Duplicate"
+                shortcut="Mod+D"
+                labeled={labeled}
+                onClick={() => drawings.duplicateSelection()}
+            />
+            <IconButton glyph="delete" label="Delete" shortcut="Delete" danger labeled={labeled} onClick={onDelete} />
+        </>
+    );
+}
+
+/** What either layout of the toolbar is given: the selected drawing, and the ways out of it, which hand the focus to the chart. */
+interface LayoutProps extends PartProps {
+    drawings: ChartDrawings;
+    theme: ChartTheme;
+    fontFamily: string;
+    nonce: string | undefined;
+    className: string | undefined;
+    style: CSSProperties | undefined;
+    /** Clears the selection. `from` is an element of the toolbar. */
+    close: (from: Element) => void;
+    /** Removes the drawing. `from` is an element of the toolbar. */
+    remove: (from: Element) => void;
+}
+
+const toolbarName = (drawing: Drawing): string => `${DRAWING_TOOL_NAMES[drawing.tool]} options`;
+
+/** The toolbar's element, for a handler that runs only while it is on the page. */
+function shownElement(element: HTMLElement | null): HTMLElement {
+    if (!element) throw new Error('The drawing toolbar is not on the page');
+    return element;
+}
+
+/** Runs `escape` for the Escape key, which then reaches nothing else, and the toolbar's own keys otherwise. */
+function keysWithEscape(escape: () => void): (event: KeyboardEvent<HTMLElement>) => void {
+    const move = toolbarKeys(false);
+    return (event) => {
+        if (event.key !== 'Escape') return move(event);
+        event.preventDefault();
+        event.stopPropagation();
+        escape();
+    };
+}
+
+/** Every control in one bar by the selection, which it follows as the chart moves. */
+function FloatingToolbar({ drawing, update, drawings, theme, fontFamily, nonce, className, style, close, remove }: LayoutProps): ReactNode {
     const bounds = useSelectionBounds(drawings);
     const element = useRef<HTMLDivElement>(null);
     const [place, setPlace] = useState<{ left: number; top: number } | null>(null);
     const [levelsOpen, setLevelsOpen] = useState(false);
-    const drawing = state?.selectedDrawing ?? null;
-    const shown = drawing !== null && bounds !== null && state?.editing === null;
 
     useLayoutEffect(() => {
         const toolbar = element.current;
-        if (!shown || !toolbar || !bounds) return;
+        if (!toolbar || !bounds) return;
         // Its parent is the box it is placed in: in a <Chart>, the layer over the whole chart.
         const chart = toolbar.parentElement;
         if (!chart) throw new Error('The drawing toolbar has no parent element to be placed in');
@@ -173,11 +309,9 @@ export function DrawingToolbar({
         setPlace((previous) => (previous && previous.left === next.left && previous.top === next.top ? previous : next));
     });
 
-    if (!shown || !drawings) return null;
-    const update = (changes: DrawingChanges): void => drawings.apply({ type: 'update', id: drawing.id, changes });
-    const vertical = false;
+    if (!bounds) return null;
     const frame: CSSProperties = {
-        ...controlsFrame(theme, fontFamily, vertical),
+        ...controlsFrame(theme, fontFamily, false),
         position: 'absolute',
         left: place?.left ?? 0,
         top: place?.top ?? 0,
@@ -187,73 +321,26 @@ export function DrawingToolbar({
         maxWidth: `calc(100% - ${2 * DRAWING_CHROME.toolbarGap}px)`,
         ...style
     };
-    const { color, width, dash } = drawing.style;
     const switches = switchesOf(drawing);
-
     return (
         <div
             ref={element}
             role="toolbar"
-            aria-label={`${DRAWING_TOOL_NAMES[drawing.tool]} options`}
+            aria-label={toolbarName(drawing)}
             data-tapeplot-controls="toolbar"
             className={className}
             style={frame}
-            onKeyDown={toolbarKeys(vertical)}
+            onKeyDown={keysWithEscape(() => close(shownElement(element.current)))}
             // The chart under the toolbar never sees its presses.
             onPointerDown={(event) => event.stopPropagation()}
         >
             <ControlsStyle nonce={nonce} />
-            {DRAWING_COLOR_NAMES.map((name) => (
-                <button
-                    key={name}
-                    type="button"
-                    data-icon=""
-                    aria-label={`Color: ${COLOR_NAMES[name]}`}
-                    title={COLOR_NAMES[name]}
-                    aria-pressed={color === name}
-                    onClick={() => update({ style: { color: name } })}
-                >
-                    <span
-                        aria-hidden
-                        style={{
-                            width: 12,
-                            height: 12,
-                            borderRadius: '50%',
-                            background: drawingColor(name, theme),
-                            boxShadow: `inset 0 0 0 1px ${theme.chipLine}`
-                        }}
-                    />
-                </button>
-            ))}
-            <Separator vertical={vertical} />
-            {DRAWING_WIDTHS.map((value) => (
-                <button
-                    key={value}
-                    type="button"
-                    data-icon=""
-                    aria-label={`Width ${value}`}
-                    title={`Width ${value}`}
-                    aria-pressed={width === value}
-                    onClick={() => update({ style: { width: value } })}
-                >
-                    <LineSample width={value} dash="solid" />
-                </button>
-            ))}
-            <Separator vertical={vertical} />
-            {DRAWING_DASHES.map((value) => (
-                <button
-                    key={value}
-                    type="button"
-                    data-icon=""
-                    aria-label={DASH_NAMES[value]}
-                    title={DASH_NAMES[value]}
-                    aria-pressed={dash === value}
-                    onClick={() => update({ style: { dash: value } })}
-                >
-                    <LineSample width={1.5} dash={value} />
-                </button>
-            ))}
-            {switches.length > 0 && <Separator vertical={vertical} />}
+            <ColorButtons drawing={drawing} update={update} theme={theme} />
+            <Separator vertical={false} />
+            <WidthButtons drawing={drawing} update={update} />
+            <Separator vertical={false} />
+            <DashButtons drawing={drawing} update={update} />
+            {switches.length > 0 && <Separator vertical={false} />}
             {switches.map((option) => (
                 <IconButton
                     key={option.label}
@@ -268,42 +355,228 @@ export function DrawingToolbar({
             )}
             {drawing.tool === 'callout' && (
                 <>
-                    <Separator vertical={vertical} />
+                    <Separator vertical={false} />
                     <IconButton glyph="text" label="Edit text" onClick={() => drawings.editText(drawing.id)} />
                 </>
             )}
-            <Separator vertical={vertical} />
-            <IconButton
-                glyph={drawing.locked ? 'lock' : 'unlock'}
-                label={drawing.locked ? 'Unlock' : 'Lock'}
-                pressed={drawing.locked}
-                onClick={() => update({ locked: !drawing.locked })}
-            />
-            <IconButton glyph="duplicate" label="Duplicate" shortcut="Mod+D" onClick={() => drawings.duplicateSelection()} />
-            <IconButton glyph="delete" label="Delete" shortcut="Delete" danger onClick={() => drawings.removeSelection()} />
+            <Separator vertical={false} />
+            <ActionButtons drawing={drawing} update={update} drawings={drawings} onDelete={() => remove(shownElement(element.current))} />
+            <Separator vertical={false} />
+            <IconButton glyph="cancel" label="Close" shortcut="Escape" onClick={() => close(shownElement(element.current))} />
             {drawing.tool === 'fibRetracement' && levelsOpen && (
                 <div role="group" aria-label="Levels" style={{ display: 'flex', flexWrap: 'wrap', gap: 2, flexBasis: '100%' }}>
-                    {drawing.options.levels.map((level, index) => (
-                        <button
-                            key={`${level.ratio}-${index}`}
-                            type="button"
-                            aria-pressed={level.visible}
-                            aria-label={`Level ${ratioText(level.ratio)}`}
-                            onClick={() =>
-                                update({
-                                    options: {
-                                        levels: drawing.options.levels.map((each, at) =>
-                                            at === index ? { ...each, visible: !each.visible } : each
-                                        )
-                                    }
-                                })
-                            }
-                        >
-                            {ratioText(level.ratio)}
-                        </button>
-                    ))}
+                    <LevelButtons drawing={drawing} update={update} />
                 </div>
             )}
         </div>
+    );
+}
+
+/** One kind of choice in the style panel: its name, then its buttons, which wrap where they must. */
+function PanelRow({ name, theme, children }: { name: string; theme: ChartTheme; children: ReactNode }): ReactNode {
+    return (
+        <>
+            <div aria-hidden style={{ color: theme.label, lineHeight: `${DRAWING_CHROME.dockedButton}px` }}>
+                {name}
+            </div>
+            <div role="group" aria-label={name} style={{ display: 'flex', flexWrap: 'wrap', gap: DRAWING_CHROME.gap, minWidth: 0 }}>
+                {children}
+            </div>
+        </>
+    );
+}
+
+/**
+ * One row along the bottom of the chart: Style, the actions, and Done at its end. Style opens a panel above the row with
+ * everything about the drawing's look, which scrolls where the chart is too short for it.
+ */
+function DockedToolbar({ drawing, update, drawings, theme, fontFamily, nonce, className, style, close, remove }: LayoutProps): ReactNode {
+    const panelId = useId();
+    const row = useRef<HTMLDivElement>(null);
+    const styleButton = useRef<HTMLButtonElement>(null);
+    const panel = useRef<HTMLDivElement>(null);
+    // The drawing whose panel is open. The panel closes as the selection goes to another, a duplicate among them.
+    const [openFor, setOpenFor] = useState<string | null>(null);
+    if (openFor !== null && openFor !== drawing.id) setOpenFor(null);
+    const open = openFor === drawing.id;
+    // Opened from the keyboard, the panel takes the focus, as it comes before the row in the page's order.
+    const focusPanel = useRef(false);
+    useLayoutEffect(() => {
+        if (!open || !focusPanel.current) return;
+        focusPanel.current = false;
+        panel.current?.querySelector('button')?.focus();
+    }, [open]);
+
+    const frame: CSSProperties = {
+        ...controlsFrame(theme, fontFamily, false),
+        boxSizing: 'border-box',
+        fontSize: DRAWING_CHROME.dockedFontSize
+    };
+    const switches = switchesOf(drawing);
+    const { width, dash, color } = drawing.style;
+    return (
+        <Dock name="toolbar" theme={theme} nonce={nonce} className={className} style={style}>
+            {open && (
+                <div
+                    ref={panel}
+                    id={panelId}
+                    role="group"
+                    aria-label="Style"
+                    style={{
+                        ...frame,
+                        display: 'grid',
+                        gridTemplateColumns: 'auto 1fr',
+                        alignItems: 'start',
+                        columnGap: 4,
+                        padding: `${DRAWING_CHROME.padding}px ${DRAWING_CHROME.padding}px ${DRAWING_CHROME.padding}px 10px`,
+                        // On a wide chart the panel keeps to its content's width, over the button that opened it.
+                        width: '100%',
+                        maxWidth: 420,
+                        minHeight: 0,
+                        overflowY: 'auto',
+                        overscrollBehavior: 'contain'
+                    }}
+                    onKeyDown={keysWithEscape(() => {
+                        setOpenFor(null);
+                        shownElement(styleButton.current).focus();
+                    })}
+                    onPointerDown={(event) => event.stopPropagation()}
+                >
+                    <PanelRow name="Color" theme={theme}>
+                        <ColorButtons drawing={drawing} update={update} theme={theme} />
+                    </PanelRow>
+                    <PanelRow name="Width" theme={theme}>
+                        <WidthButtons drawing={drawing} update={update} />
+                    </PanelRow>
+                    <PanelRow name="Line" theme={theme}>
+                        <DashButtons drawing={drawing} update={update} />
+                    </PanelRow>
+                    {switches.length > 0 && (
+                        <PanelRow name="Options" theme={theme}>
+                            {switches.map((option) => (
+                                <button
+                                    key={option.label}
+                                    type="button"
+                                    title={option.label}
+                                    aria-pressed={option.on}
+                                    // Two of them side by side in a chart 320 pixels wide.
+                                    style={{ padding: '0 5px' }}
+                                    onClick={() => update(option.changes)}
+                                >
+                                    <DrawingGlyph name={option.glyph} size={DRAWING_CHROME.glyph} />
+                                    {option.short ?? option.label}
+                                </button>
+                            ))}
+                        </PanelRow>
+                    )}
+                    {drawing.tool === 'fibRetracement' && (
+                        <PanelRow name="Levels" theme={theme}>
+                            <LevelButtons drawing={drawing} update={update} />
+                        </PanelRow>
+                    )}
+                </div>
+            )}
+            <div
+                ref={row}
+                role="toolbar"
+                aria-label={toolbarName(drawing)}
+                style={{ ...frame, flex: 'none' }}
+                onKeyDown={keysWithEscape(() => {
+                    if (open) setOpenFor(null);
+                    else close(shownElement(row.current));
+                })}
+                onPointerDown={(event) => event.stopPropagation()}
+            >
+                <button
+                    ref={styleButton}
+                    type="button"
+                    aria-expanded={open}
+                    aria-controls={panelId}
+                    onClick={(event) => {
+                        // A click made with a key has no press to count.
+                        focusPanel.current = !open && event.detail === 0;
+                        setOpenFor(open ? null : drawing.id);
+                    }}
+                >
+                    {/* A callout's row has one button more, and drops the sample where that leaves no room for it. */}
+                    <span data-sample={drawing.tool === 'callout' ? '' : undefined} style={{ color: drawingColor(color, theme) }}>
+                        <LineSample width={width} dash={dash} />
+                    </span>
+                    Style
+                </button>
+                {drawing.tool === 'callout' && (
+                    <IconButton glyph="text" label="Edit text" labeled onClick={() => drawings.editText(drawing.id)} />
+                )}
+                <ActionButtons
+                    drawing={drawing}
+                    update={update}
+                    drawings={drawings}
+                    labeled
+                    onDelete={() => remove(shownElement(row.current))}
+                />
+                <div style={{ flex: 1 }} />
+                <button
+                    type="button"
+                    data-exit="main"
+                    aria-keyshortcuts="Escape"
+                    title="Done (Escape)"
+                    onClick={() => close(shownElement(row.current))}
+                >
+                    Done
+                </button>
+            </div>
+        </Dock>
+    );
+}
+
+/**
+ * The selected drawing's toolbar: its color, line width and dash, the switches its tool has (extend, labels, the
+ * levels of a retracement), then lock, duplicate and delete (a callout's has Edit text), and last the way out, which
+ * clears the selection. Floating, it is one bar that sits by the selection without covering it, inside the chart, and
+ * follows it as the chart moves. Docked, it is one row along the bottom of the chart, with the drawing's look in a panel
+ * that its Style button opens. Put it inside a `<Chart>`, where it is placed in the chart's own coordinates (its parent
+ * element is the box it keeps inside). It shows nothing with nothing selected, while a callout's text is edited, or, when
+ * floating, while the selection is out of view. Every control is a button reachable with Tab, the arrow keys move along
+ * the toolbar, and Escape in it closes it. The focus goes back to the chart when it closes or the drawing is deleted.
+ */
+export function DrawingToolbar({
+    drawings,
+    theme,
+    fontFamily = AXIS_FONT_FAMILY,
+    layout = 'auto',
+    nonce,
+    className,
+    style
+}: DrawingToolbarProps): ReactNode {
+    const state = useDrawings(drawings);
+    const [measure, { narrow }] = useChartBox();
+    const docked = useDocked(layout, narrow);
+    const drawing = state?.selectedDrawing ?? null;
+    const shown = drawing !== null && state?.editing === null && !drawing.hidden;
+    const Layout = docked ? DockedToolbar : FloatingToolbar;
+    return (
+        <>
+            {layout === 'auto' && <BoxProbe measure={measure} />}
+            {shown && drawings && (
+                <Layout
+                    drawing={drawing}
+                    update={(changes) => drawings.apply({ type: 'update', id: drawing.id, changes })}
+                    drawings={drawings}
+                    theme={theme}
+                    fontFamily={fontFamily}
+                    nonce={nonce}
+                    className={className}
+                    style={style}
+                    close={(from) => {
+                        focusChart(from);
+                        drawings.select(null);
+                    }}
+                    remove={(from) => {
+                        focusChart(from);
+                        drawings.removeSelection();
+                    }}
+                />
+            )}
+        </>
     );
 }

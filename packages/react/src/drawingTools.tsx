@@ -4,8 +4,10 @@ import { AXIS_FONT_FAMILY, type ChartDrawings, type ChartTheme } from '@tapeplot
 import { useEffectEvent, useLayoutEffect, useRef, useState, type CSSProperties, type ReactNode } from 'react';
 import { useChartLook } from './context';
 import { DRAWING_CHROME } from './drawingChrome';
+import { BoxProbe, DOCKED_ROW_HEIGHT, safeInset, useChartBox, useDocked, type DrawingToolbarLayout } from './drawingDock';
+import { DrawingPrompt } from './drawingPrompt';
 import { DrawingRail } from './drawingRail';
-import { useChartDrawings, useTextEditRequest } from './drawingState';
+import { useChartDrawings, usePlacement, useTextEditRequest } from './drawingState';
 import { DrawingToolbar } from './drawingToolbar';
 
 /** The props of `CalloutEditor`: the chart's drawings (none while null), the theme it wears and its font. */
@@ -113,7 +115,7 @@ function CalloutTextArea({
 
 /**
  * The props of `DrawingTools`: the document, tool, selection, switches and shortcuts, each controlled when given, their
- * change handlers, and which of the rail and toolbar it shows.
+ * change handlers, which of the rail, toolbar and prompt it shows, and where the toolbar goes.
  */
 export interface DrawingToolsProps {
     /**
@@ -140,13 +142,20 @@ export interface DrawingToolsProps {
     rail?: 'left' | 'top' | 'none';
     /** Whether the selected drawing's toolbar is shown; true by default. */
     toolbar?: boolean;
-    /** The nonce of a nonce-based Content-Security-Policy, given to the rail and the toolbar (see `DrawingRailProps.nonce`). */
+    /**
+     * Where the toolbar goes: `floating` by the selected drawing, `docked` along the bottom of the chart, or `auto` (the
+     * default), which docks it where the primary pointer is a finger or the chart is narrow (see `DrawingToolbarLayout`).
+     */
+    layout?: DrawingToolbarLayout;
+    /** Whether a line at the bottom of the chart says how to place an armed tool's points, where the layout is docked; true by default. */
+    prompt?: boolean;
+    /** The nonce of a nonce-based Content-Security-Policy, given to the rail, the toolbar and the prompt (see `DrawingRailProps.nonce`). */
     nonce?: string;
 }
 
 /**
- * Drawing on a chart: the rail, the selected drawing's toolbar and the callout editor over a `<Chart>`, wired to its
- * drawings. Put it inside the `<Chart>`. The document is controlled or not (see `document`); tool and selection follow
+ * Drawing on a chart: the rail, the selected drawing's toolbar, the prompt and the callout editor over a `<Chart>`, wired
+ * to its drawings. Put it inside the `<Chart>`. The document is controlled or not (see `document`); tool and selection follow
  * their props when given and report changes either way. A chart made again (a creation-time prop changed) keeps the
  * document, switches and shortcuts. For the drawings themselves, `useChartDrawings` gives the chart's `ChartDrawings`.
  */
@@ -163,10 +172,15 @@ export function DrawingTools({
     shortcuts = null,
     rail = 'left',
     toolbar = true,
+    layout = 'auto',
+    prompt = true,
     nonce
 }: DrawingToolsProps): ReactNode {
     const drawings = useChartDrawings();
     const { theme, fontFamily } = useChartLook('<DrawingTools>');
+    const [measure, { narrow, edges }] = useChartBox();
+    const docked = useDocked(layout, narrow);
+    const prompting = usePlacement(drawings) !== null && docked && prompt;
     // The drawings of the chart before it was made again, whose document and switches the new drawings start from.
     const previous = useRef<ChartDrawings | null>(null);
     const controlled = document !== undefined;
@@ -208,14 +222,28 @@ export function DrawingTools({
         if (drawings && selection !== undefined && drawings.selection !== selection) drawings.select(selection);
     }, [drawings, selection]);
 
+    const gap = DRAWING_CHROME.toolbarGap;
     const railStyle: CSSProperties = {
         position: 'absolute',
-        top: DRAWING_CHROME.toolbarGap,
-        left: DRAWING_CHROME.toolbarGap,
-        maxWidth: `calc(100% - ${2 * DRAWING_CHROME.toolbarGap}px)`
+        top: gap,
+        left: gap,
+        maxWidth: `calc(100% - ${2 * gap}px)`,
+        // A column ends above the docked row and scrolls there. The room is kept free at all times, so the tools stay
+        // where they are as the row comes and goes.
+        ...(docked && rail === 'left'
+            ? {
+                  maxHeight: `calc(100% - ${3 * gap + DOCKED_ROW_HEIGHT}px - ${safeInset('bottom', edges.bottom)})`,
+                  boxSizing: 'border-box',
+                  overflowY: 'auto',
+                  overscrollBehavior: 'contain',
+                  scrollbarWidth: 'none',
+                  justifyContent: 'flex-start'
+              }
+            : {})
     };
     return (
         <>
+            <BoxProbe measure={measure} />
             {rail !== 'none' && (
                 <DrawingRail
                     drawings={drawings}
@@ -226,7 +254,17 @@ export function DrawingTools({
                     style={railStyle}
                 />
             )}
-            {toolbar && <DrawingToolbar drawings={drawings} theme={theme} fontFamily={fontFamily} nonce={nonce} />}
+            {/* The prompt and the docked toolbar share one place. An armed tool comes first: it is what the next press does. */}
+            {toolbar && !prompting && (
+                <DrawingToolbar
+                    drawings={drawings}
+                    theme={theme}
+                    fontFamily={fontFamily}
+                    layout={docked ? 'docked' : 'floating'}
+                    nonce={nonce}
+                />
+            )}
+            {docked && prompt && <DrawingPrompt drawings={drawings} theme={theme} fontFamily={fontFamily} nonce={nonce} />}
             <CalloutEditor drawings={drawings} theme={theme} fontFamily={fontFamily} />
         </>
     );

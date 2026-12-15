@@ -74,6 +74,26 @@ export function useDrawings(drawings: ChartDrawings | null): DrawingsSnapshot | 
     return useSyncExternalStore(subscribe, read, serverSnapshot);
 }
 
+/** The armed tool and how far its placement has come, or null while no tool is armed or a callout's text is being edited. */
+export function usePlacement(drawings: ChartDrawings | null): { tool: DrawingTool; placed: number } | null {
+    const subscribe = useCallback(
+        (listener: () => void): Unsubscribe => (drawings ? drawings.onViewChange(listener) : nothing),
+        [drawings]
+    );
+    const tool = useSyncExternalStore(subscribe, () => (drawings && drawings.editing === null ? drawings.tool : null), serverSnapshot);
+    const placed = useSyncExternalStore(
+        subscribe,
+        () => {
+            const gesture = drawings?.state.gesture;
+            if (gesture?.kind !== 'placing') return 0;
+            // While the press that placed a point is still down, its drag may place the next, so the step is not over.
+            return Math.max(0, gesture.points.length - (gesture.pressed ? 1 : 0));
+        },
+        () => 0
+    );
+    return tool === null ? null : { tool, placed };
+}
+
 /** The drawings of the `<Chart>` a component is in; null before the chart has a viewport. */
 export function useChartDrawings(): ChartDrawings | null {
     return useViewport()?.drawings ?? null;

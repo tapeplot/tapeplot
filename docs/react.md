@@ -107,10 +107,10 @@ player in [Playing a story](story-player.md#the-player).
 
 What the packages put in a page, for an app whose Content-Security-Policy restricts styles:
 
-- **One `<style>` element**, and nothing else of the kind: the drawing controls' style sheet, which `<DrawingRail>` and
-  `<DrawingToolbar>` (and so `<DrawingTools>`) render. React hoists it into the document's head, or the shadow root
-  the controls are in, once however many controls render it. Its text is `DRAWING_CONTROLS_STYLE`. A policy without
-  `'unsafe-inline'` in `style-src` can allow it in one of two ways:
+- **One `<style>` element**, and nothing else of the kind: the drawing controls' style sheet, which `<DrawingRail>`,
+  `<DrawingToolbar>` and `<DrawingPrompt>` (and so `<DrawingTools>`) render. React hoists it into the document's head,
+  or the shadow root the controls are in, once however many controls render it. Its text is `DRAWING_CONTROLS_STYLE`.
+  A policy without `'unsafe-inline'` in `style-src` can allow it in one of two ways:
     - By a nonce, given to each control as `nonce` (`<DrawingTools nonce={nonce} />`, the same on every control of a
       page). A page rendered on the server gives React's server render the same nonce through its own `nonce` option.
       That path is React's, and this package's tests do not cover it; they check the element in the browser.

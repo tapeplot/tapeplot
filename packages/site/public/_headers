@@ -4,7 +4,7 @@
 # style is the drawing controls' style sheet, which @tapeplot/react renders as a <style> element; it is allowed by its
 # hash, which site.test.ts checks against the package's DRAWING_CONTROLS_STYLE.
 /*
-  Content-Security-Policy: default-src 'none'; script-src 'self'; style-src 'self' 'sha256-hXP6Yz4w53mfu82YE0slLHEMy7yPc/VKZF7I9n0/Yn0='; img-src 'self'; manifest-src 'self'; base-uri 'none'; form-action 'none'; frame-ancestors 'none'
+  Content-Security-Policy: default-src 'none'; script-src 'self'; style-src 'self' 'sha256-9QINpVXHQkMW5Ug2Cg3lmXE6RgLicTMHRMHMbNkWoFs='; img-src 'self'; manifest-src 'self'; base-uri 'none'; form-action 'none'; frame-ancestors 'none'
   X-Content-Type-Options: nosniff
   Referrer-Policy: strict-origin-when-cross-origin
   X-Frame-Options: DENY
