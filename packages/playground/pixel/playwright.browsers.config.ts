@@ -31,11 +31,12 @@ const COLOR_THRESHOLD = 0.2;
 
 /**
  * Firefox: the pixels each screenshot that is not identical differs by, measured on two runs that gave the same
- * counts. All are text one pixel apart: Firefox puts `top` and `bottom` text a pixel lower than Chrome (level titles)
- * and quantizes text widths to 1/60 pixel, which moves a centered time chip, a level label's price after its title, a
- * lower pane's reading after its name, or a scene label's place or the edge of its box, by a pixel. A story's chart
- * with a decision card on it differs by some 500 more: the masked card's box is a pixel or two taller or shorter, or
- * docked a pixel higher, as Firefox sets the card's HTML text.
+ * counts. All but the magnifier's, a pixel or two of its round edge, are text one pixel apart: Firefox puts `top` and
+ * `bottom` text a pixel lower than Chrome (level titles) and quantizes text widths to 1/60 pixel, which moves a
+ * centered time chip, a level label's price after its title, a lower pane's reading after its name, or a scene
+ * label's place or the edge of its box, by a pixel. A story's chart with a decision card on it differs by some 500
+ * more: the masked card's box is a pixel or two taller or shorter, or docked a pixel higher, as Firefox sets the
+ * card's HTML text.
  */
 const FIREFOX_ALLOWANCES: Record<string, number> = {
     'balance-crosshair': 4,
@@ -146,7 +147,10 @@ const FIREFOX_ALLOWANCES: Record<string, number> = {
     'story-rsi-narrow-chart': 784,
     'story-rsi-signal-chart': 541,
     'story-signal-decided-chart': 521,
-    'story-unformed-holding-chart': 10
+    'story-unformed-holding-chart': 10,
+    'touch-magnifier-drawing': 1,
+    'touch-magnifier-drawing-light': 2,
+    'touch-magnifier-handle': 1
 };
 
 /**
@@ -351,7 +355,10 @@ const WEBKIT_ALLOWANCES: Record<string, number> = {
     'story-signal-decided-chart': 743,
     'story-unformed-holding-chart': 809,
     'story-unformed-holding-companions': 395,
-    'story-unsignaled-chart': 648
+    'story-unsignaled-chart': 648,
+    'touch-magnifier-drawing': 919,
+    'touch-magnifier-drawing-light': 1186,
+    'touch-magnifier-handle': 918
 };
 
 export default defineConfig({

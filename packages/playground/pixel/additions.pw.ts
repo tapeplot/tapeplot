@@ -182,7 +182,7 @@ test.describe('behavior switches', () => {
             await page.mouse.up();
         }
         expect(await visibleRange(page)).toEqual(before);
-        expect(await page.locator('#chart canvas').evaluate((element) => (element as HTMLElement).style.touchAction)).toBe('none');
+        expect(await page.locator('#chart canvas').evaluate((element) => (element as HTMLElement).style.touchAction)).toBe('pan-y');
         await setBehavior(page, { pinch: false });
         expect(await page.locator('#chart canvas').evaluate((element) => (element as HTMLElement).style.touchAction)).toBe('pan-x pan-y');
     });

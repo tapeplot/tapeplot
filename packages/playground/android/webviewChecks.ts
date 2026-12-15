@@ -199,9 +199,34 @@ export class WebViewSession {
         await this.touch('touchStart', [point]);
     }
 
-    async moveTo(point: Point): Promise<void> {
-        await this.expectOnScreen([point]);
-        await this.touch('touchMove', [point]);
+    /** Moves the finger that is down from `from` to `to` in even steps, and leaves it there. */
+    async glideTo(from: Point, to: Point, steps = 12): Promise<void> {
+        await this.expectOnScreen([to]);
+        for (let step = 1; step <= steps; step++) {
+            const t = step / steps;
+            await this.touch('touchMove', [{ x: from.x + (to.x - from.x) * t, y: from.y + (to.y - from.y) * t }]);
+            await sleep(MOVE_INTERVAL);
+        }
+    }
+
+    /** Gives the page room to scroll past its chart: the page alone is no taller than the WebView's layout. */
+    async makeScrollable(): Promise<void> {
+        await this.page.evaluate(() => {
+            const spacer = document.createElement('div');
+            spacer.style.height = `${window.innerHeight * 3}px`;
+            document.body.append(spacer);
+        });
+        await this.frames();
+    }
+
+    /** The chart's drawings: how many there are, the tool armed, and the points it has placed for good. */
+    drawings(): Promise<{ count: number; tool: string | null; placed: number }> {
+        return this.page.evaluate(() => {
+            const drawings = window.tapeplotViewport?.drawings;
+            if (!drawings) throw new Error('The page exposes no viewport');
+            const { gesture, tool } = drawings.state;
+            return { count: drawings.document.drawings.length, tool, placed: gesture.kind === 'placing' ? gesture.points.length : 0 };
+        });
     }
 
     async lift(): Promise<void> {
@@ -212,12 +237,7 @@ export class WebViewSession {
     /** One finger from `from` to `to` in even steps, held still, then lifted. */
     async drag(from: Point, to: Point, steps = 12): Promise<void> {
         await this.press(from);
-        await this.expectOnScreen([to]);
-        for (let step = 1; step <= steps; step++) {
-            const t = step / steps;
-            await this.touch('touchMove', [{ x: from.x + (to.x - from.x) * t, y: from.y + (to.y - from.y) * t }]);
-            await sleep(MOVE_INTERVAL);
-        }
+        await this.glideTo(from, to, steps);
         await sleep(STILL_BEFORE_RELEASE);
         await this.lift();
     }
@@ -323,6 +343,13 @@ async function openPanes(session: WebViewSession): Promise<PanesState> {
     return session.panesState();
 }
 
+/** Throws unless the chart shows what it did: the same bars, at the same width, on a scale still fitted. */
+function expectUnmoved(after: PanesState, before: PanesState): void {
+    expectNear('first bar in view', after.from, before.from, 0);
+    expectNear('slot width', after.spacing, before.spacing, 0);
+    expectThat(after.mainRange === 'auto', `the main pane's range changed to ${JSON.stringify(after.mainRange)}`);
+}
+
 /** The main pane's middle row of the pane page, well clear of the separator below it. */
 const MAIN_Y = 150;
 
@@ -384,41 +411,66 @@ const touchChecks: Check[] = [
         name: 'touch vertical drag',
         run: async (session) => {
             await openPanes(session);
-            // Room to scroll: the page alone is no taller than the WebView's layout.
-            const spacerTop = await session.evaluate(() => {
-                const spacer = document.createElement('div');
-                spacer.style.height = `${window.innerHeight * 3}px`;
-                document.body.append(spacer);
-                return spacer.getBoundingClientRect().top;
-            });
+            await session.makeScrollable();
+            // Zoomed in, so a swipe that nudged the chart sideways would show.
+            await session.evaluate(() => window.tapeplotViewport?.setVisibleRange({ from: 100, to: 200 }));
             await session.frames();
             const before = await session.panesState();
             expectThat(before.scrolled === 0, `the page should start at the top, it is scrolled ${before.scrolled} px`);
-            await session.drag(await session.onCanvas({ x: 200, y: 300 }), await session.onCanvas({ x: 200, y: 60 }));
+            const from = await session.onCanvas({ x: 200, y: 300 });
+            const to = await session.onCanvas({ x: 220, y: 60 });
+            await session.drag(from, to);
             await sleep(500);
             const after = await session.panesState();
-            expectThat(after.scrolled === 0, `a vertical drag on the chart scrolled the page ${after.scrolled} px`);
-            expectNear('first bar in view', after.from, before.from, 0);
-            expectNear('slot width', after.spacing, before.spacing, 0);
-            expectThat(after.mainRange === 'auto', `the main pane's range changed to ${JSON.stringify(after.mainRange)}`);
-            // The same drag begun below the chart does scroll the page, so the page not scrolling above proves something.
-            await session.drag({ x: 200, y: spacerTop + 200 }, { x: 200, y: spacerTop - 200 });
+            expectThat(after.scrolled > 100, `a 240 px swipe up on the chart should scroll the page, it is scrolled ${after.scrolled} px`);
+            expectUnmoved(after, before);
+            // With `touchPageScroll` off the same swipe is the chart's.
+            await session.evaluate(() => {
+                window.scrollTo(0, 0);
+                window.tapeplotViewport?.setBehavior({ touchPageScroll: false });
+            });
+            await session.frames();
+            await session.drag(from, to);
             await sleep(500);
-            const control = await session.panesState();
-            expectThat(
-                control.scrolled > 0,
-                `a vertical drag below the chart should scroll the page, but it is scrolled ${control.scrolled} px`
-            );
+            const kept = await session.panesState();
+            expectThat(kept.scrolled === 0, `with touchPageScroll off the swipe scrolled the page ${kept.scrolled} px`);
             session.expectNoProblems();
-            return `a 240 px drag up on the chart scrolled 0 px and moved nothing; a 400 px drag up below it scrolled ${control.scrolled} px`;
+            return `a 240 px swipe up on the chart scrolled the page ${after.scrolled} px and moved nothing; with touchPageScroll off it scrolled 0 px`;
+        }
+    },
+    {
+        name: 'touch price axis drag',
+        run: async (session) => {
+            await openPanes(session);
+            await session.makeScrollable();
+            // The pages are wider than a phone, so the chart is made narrow enough for its axis to be on the screen.
+            await session.evaluate(() => {
+                const chart = document.querySelector<HTMLElement>('#chart');
+                if (!chart) throw new Error('The page has no chart');
+                chart.style.width = '340px';
+            });
+            await session.frames();
+            const before = await session.panesState();
+            expectThat(before.mainRange === 'auto', `the main pane should start fitted, its range is ${JSON.stringify(before.mainRange)}`);
+            const x = before.paneWidth + 20;
+            await session.drag(await session.onCanvas({ x, y: 220 }), await session.onCanvas({ x, y: 100 }));
+            await sleep(500);
+            const after = await session.panesState();
+            expectThat(after.scrolled === 0, `a drag on the price axis scrolled the page ${after.scrolled} px`);
+            expectThat(after.mainRange !== 'auto', 'a 120 px drag up the price axis should stretch the main scale');
+            expectNear('first bar in view', after.from, before.from, 0);
+            session.expectNoProblems();
+            return `a 120 px drag up the price axis set the range to ${JSON.stringify(after.mainRange)} and scrolled 0 px`;
         }
     },
     {
         name: 'touch long press',
         run: async (session) => {
             const start = await openPanes(session);
+            await session.makeScrollable();
             const first = { x: 150, y: MAIN_Y };
-            const second = { x: 210, y: MAIN_Y };
+            // Mostly down, where a swipe that did not begin with a hold would scroll the page.
+            const second = { x: 210, y: MAIN_Y + 120 };
             const firstBar = Math.round(await session.indexAt(first.x));
             const secondBar = Math.round(await session.indexAt(second.x));
             await session.press(await session.onCanvas(first));
@@ -429,7 +481,7 @@ const touchChecks: Check[] = [
                 held.mark?.source === 'pointer' && held.mark.index === firstBar,
                 `a held finger should show the crosshair on bar ${firstBar}, it shows ${JSON.stringify(held.mark)}`
             );
-            await session.moveTo(await session.onCanvas(second));
+            await session.glideTo(await session.onCanvas(first), await session.onCanvas(second));
             await session.frames();
             const moved = await session.panesState();
             expectThat(
@@ -437,11 +489,12 @@ const touchChecks: Check[] = [
                 `the crosshair should follow the held finger to bar ${secondBar}, it shows ${JSON.stringify(moved.mark)}`
             );
             expectNear('first bar in view while the crosshair moves', moved.from, start.from, 0);
+            expectThat(moved.scrolled === 0, `moving the held finger down scrolled the page ${moved.scrolled} px`);
             await session.lift();
             const lifted = await session.panesState();
             expectThat(lifted.mark === null, `the crosshair should go when the finger lifts, it shows ${JSON.stringify(lifted.mark)}`);
             session.expectNoProblems();
-            return `crosshair on bar ${firstBar}, followed the finger to bar ${secondBar}, gone on lift; the view did not move`;
+            return `crosshair on bar ${firstBar}, followed the finger down to bar ${secondBar}, gone on lift; neither the view nor the page moved`;
         }
     },
     {
@@ -474,6 +527,40 @@ const touchChecks: Check[] = [
             expectNear('first bar in view', after.from, start.from, 0);
             session.expectNoProblems();
             return `pane heights ${start.heights.map((height) => height.toFixed(2)).join('/')} -> ${after.heights.map((height) => height.toFixed(2)).join('/')} px, ${resizes.length} paneResize events`;
+        }
+    },
+    {
+        name: 'touch drawing',
+        run: async (session) => {
+            const start = await openPanes(session);
+            await session.makeScrollable();
+            const arm = (): Promise<void> => session.evaluate(() => window.tapeplotViewport?.drawings.arm('trendLine'));
+            await arm();
+            await session.drag(await session.onCanvas({ x: 120, y: 240 }), await session.onCanvas({ x: 220, y: 90 }));
+            const drawn = await session.drawings();
+            expectThat(drawn.count === 1 && drawn.tool === null, `a press and drag should draw a line, it left ${JSON.stringify(drawn)}`);
+            await session.evaluate(() => window.tapeplotViewport?.drawings.removeAll());
+            await arm();
+            // Slower than the hold that shows the crosshair when no tool is armed.
+            await session.press(await session.onCanvas({ x: 120, y: MAIN_Y }));
+            await sleep(HOLD);
+            await session.frames();
+            const held = await session.panesState();
+            expectThat(held.mark === null, `a held finger with a tool armed shows the crosshair: ${JSON.stringify(held.mark)}`);
+            await session.lift();
+            const tapped = await session.drawings();
+            expectThat(tapped.placed === 1 && tapped.count === 0, `a slow tap should place one point, it left ${JSON.stringify(tapped)}`);
+            await session.pinch(await session.onCanvas({ x: 200, y: MAIN_Y }), 80, 240);
+            const pinched = await session.drawings();
+            expectThat(
+                JSON.stringify(pinched) === JSON.stringify(tapped),
+                `a pinch should place nothing and keep the point placed, it left ${JSON.stringify(pinched)}`
+            );
+            const after = await session.panesState();
+            expectNear('slot width after a 3x pinch with a tool armed', after.spacing, start.spacing * 3, EXACT);
+            expectThat(after.scrolled === 0, `drawing scrolled the page ${after.scrolled} px`);
+            session.expectNoProblems();
+            return 'a 180 px drag drew a line, a 600 ms tap placed a point, a pinch placed nothing and zoomed, and the page did not scroll';
         }
     },
     {
