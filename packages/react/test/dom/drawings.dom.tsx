@@ -1,11 +1,12 @@
 import { describe, expect, test } from 'bun:test';
 import { createDrawing, type DrawingDocument } from '@tapeplot/core';
 import { DRAWING_TOOLS } from '@tapeplot/core/internal';
-import { darkTheme, type DrawingBox } from '@tapeplot/web';
+import { darkTheme } from '@tapeplot/web';
 import { useState, type ReactNode } from 'react';
 import {
     Chart,
     DRAWING_CONTROLS_STYLE,
+    DrawingPrompt,
     DrawingRail,
     DrawingToolbar,
     DrawingTools,
@@ -13,8 +14,7 @@ import {
     placeDrawingToolbar,
     useChartDrawings
 } from '../../src/index';
-import { baseProps, fakeFactory, minuteBars, mount, only, outside, type Mounted } from './harness';
-import type { FakeViewport } from './fakeViewport';
+import { baseProps, button, click, drawn, fakeFactory, minuteBars, mount, only, outside, type Mounted } from './harness';
 
 const bars = minuteBars(20);
 const line = createDrawing('horizontalLine', 'line', [{ time: bars[5]!.time, price: 105 }], 60);
@@ -28,22 +28,6 @@ const note = createDrawing(
     60
 );
 const documentOf = (...drawings: DrawingDocument['drawings']): DrawingDocument => ({ version: 1, drawings });
-
-/** Gives the fake's drawings fixed boxes on screen, as a drawn chart would, and announces a frame. */
-async function drawn(viewport: FakeViewport, box: DrawingBox): Promise<void> {
-    viewport.drawings.attachView({ bounds: () => box, calloutBox: () => box, space: () => null });
-    await outside(() => viewport.drawings.framed());
-}
-
-function button(container: HTMLElement, name: string): HTMLButtonElement {
-    const found = Array.from(container.querySelectorAll('button')).find((element) => element.getAttribute('aria-label') === name);
-    if (!found) throw new Error(`No button named "${name}"`);
-    return found;
-}
-
-async function click(element: HTMLElement): Promise<void> {
-    await outside(() => element.click());
-}
 
 describe('the drawing rail', () => {
     test('has the pointer, every tool, then magnet, keep drawing, hide all and remove all, as named buttons', async () => {
@@ -337,11 +321,12 @@ describe("the drawing controls' style sheet", () => {
         await view.unmount();
     });
 
-    test('carries the nonce given to DrawingTools, to the rail alone and to the toolbar alone', async () => {
+    test('carries the nonce given to DrawingTools, and to the rail, the toolbar and the prompt alone', async () => {
         const cases: [string, (nonce: string) => ReactNode][] = [
             ['DrawingTools', (nonce) => <DrawingTools nonce={nonce} />],
             ['DrawingRail', (nonce) => <DrawingRail drawings={null} theme={darkTheme} nonce={nonce} />],
-            ['DrawingToolbar', (nonce) => <ToolbarOnly nonce={nonce} />]
+            ['DrawingToolbar', (nonce) => <ToolbarOnly nonce={nonce} />],
+            ['DrawingPrompt', (nonce) => <DrawingPrompt drawings={null} theme={darkTheme} nonce={nonce} />]
         ];
         for (const [name, controls] of cases) {
             const factory = fakeFactory();

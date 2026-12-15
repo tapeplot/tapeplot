@@ -70,6 +70,8 @@ interface Crosshair {
 const DRAWING_CHROME: {
     readonly button: 28;
     readonly coarseButton: 40;
+    readonly dockedButton: 44;
+    readonly dockedBelow: 480;
     readonly glyph: 16;
     readonly gap: 2;
     readonly padding: 3;
@@ -77,6 +79,7 @@ const DRAWING_CHROME: {
     readonly groupGap: 6;
     readonly toolbarGap: 8;
     readonly fontSize: 11;
+    readonly dockedFontSize: 12;
 };
 
 // DRAWING_CONTROLS_STYLE: const
@@ -90,6 +93,19 @@ function DrawingGlyph({ name, size }: {
 
 // DrawingGlyphName: type
 type DrawingGlyphName = DrawingTool | 'pointer' | 'magnet' | 'keepDrawing' | 'hideAll' | 'removeAll' | 'lock' | 'unlock' | 'duplicate' | 'delete' | 'extendLeft' | 'extendRight' | 'measure' | 'levels' | 'text' | 'axisLabel' | 'midline' | 'logSpacing' | 'confirm' | 'cancel';
+
+// DrawingPrompt: function
+function DrawingPrompt({ drawings, theme, fontFamily, nonce, className, style }: DrawingPromptProps): ReactNode;
+
+// DrawingPromptProps: interface
+interface DrawingPromptProps {
+    drawings: ChartDrawings | null;
+    theme: ChartTheme;
+    fontFamily?: string;
+    nonce?: string;
+    className?: string;
+    style?: CSSProperties;
+}
 
 // DrawingRail: function
 function DrawingRail({ drawings, theme, fontFamily, orientation, tools, label, nonce, className, style }: DrawingRailProps): ReactNode;
@@ -121,20 +137,24 @@ interface DrawingsSnapshot {
 }
 
 // DrawingToolbar: function
-function DrawingToolbar({ drawings, theme, fontFamily, nonce, className, style }: DrawingToolbarProps): ReactNode;
+function DrawingToolbar({ drawings, theme, fontFamily, layout, nonce, className, style }: DrawingToolbarProps): ReactNode;
+
+// DrawingToolbarLayout: type
+type DrawingToolbarLayout = 'auto' | 'floating' | 'docked';
 
 // DrawingToolbarProps: interface
 interface DrawingToolbarProps {
     drawings: ChartDrawings | null;
     theme: ChartTheme;
     fontFamily?: string;
+    layout?: DrawingToolbarLayout;
     nonce?: string;
     className?: string;
     style?: CSSProperties;
 }
 
 // DrawingTools: function
-function DrawingTools({ document, defaultDocument, onDocumentChange, tool, onToolChange, selection, onSelectionChange, defaultSwitches, onSwitchesChange, shortcuts, rail, toolbar, nonce }: DrawingToolsProps): ReactNode;
+function DrawingTools({ document, defaultDocument, onDocumentChange, tool, onToolChange, selection, onSelectionChange, defaultSwitches, onSwitchesChange, shortcuts, rail, toolbar, layout, prompt, nonce }: DrawingToolsProps): ReactNode;
 
 // DrawingToolsProps: interface
 interface DrawingToolsProps {
@@ -150,6 +170,8 @@ interface DrawingToolsProps {
     shortcuts?: Readonly<Record<string, DrawingTool | 'pointer'>> | null;
     rail?: 'left' | 'top' | 'none';
     toolbar?: boolean;
+    layout?: DrawingToolbarLayout;
+    prompt?: boolean;
     nonce?: string;
 }
 

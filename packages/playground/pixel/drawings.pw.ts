@@ -5,7 +5,8 @@ import { touchScreen } from './touches';
 // Drawings: screenshots of drawings.html (every tool at rest, selected and being placed, on a log scale, crowded,
 // among ribbons and levels, the React rail and toolbar, narrow), then what drawing on a chart does: each tool drawn
 // with the mouse, handles and bodies dragged, pan and zoom beside the drawings, the keyboard, a finger, the callout
-// editor, and a controlled document.
+// editor, and a controlled document. Then the toolbar docked along the bottom of the chart and the prompt in its place,
+// on phones: pictures, that they fit, what they do, and the safe area.
 
 const PAGES = '/packages/playground/pixel';
 
@@ -229,13 +230,13 @@ test.describe('drawings: pictures', () => {
     });
 
     test('drawings-tools-narrow', async ({ page }) => {
-        await openFixture(page, 'drawings.html?case=tools&rail=top&narrow=on');
+        await openFixture(page, 'drawings.html?case=tools&rail=top&narrow=on&layout=floating');
         await twoFrames(page);
         await expect(page.locator('#chart')).toHaveScreenshot('drawings-tools-narrow.png');
     });
 
     test('the toolbar sits by its selection inside the chart and never covers it', async ({ page }) => {
-        for (const path of ['drawings.html?case=tools', 'drawings.html?case=tools&rail=top&narrow=on']) {
+        for (const path of ['drawings.html?case=tools', 'drawings.html?case=tools&rail=top&narrow=on&layout=floating']) {
             await openFixture(page, path);
             await twoFrames(page);
             const toolbar = await page.locator('[data-tapeplot-controls="toolbar"]').boundingBox();
@@ -253,6 +254,209 @@ test.describe('drawings: pictures', () => {
                 toolbar.y + toolbar.height > selection.top;
             expect(covers, path).toBe(false);
         }
+    });
+});
+
+/** The boxes of every button in `locator`, with their names. */
+function buttonBoxes(page: Page, selector: string): Promise<{ name: string; left: number; right: number; top: number; bottom: number }[]> {
+    return page.evaluate(
+        (selector) =>
+            Array.from(document.querySelectorAll(`${selector} button`), (button) => {
+                const { left, right, top, bottom } = button.getBoundingClientRect();
+                return { name: button.getAttribute('aria-label') ?? button.textContent ?? '', left, right, top, bottom };
+            }),
+        selector
+    );
+}
+
+const DOCKED_ROW = '[data-tapeplot-controls="toolbar"] [role="toolbar"]';
+const PROMPT = '[data-tapeplot-controls="prompt"]';
+
+async function boxOf(page: Page, selector: string): Promise<{ left: number; right: number; top: number; bottom: number }> {
+    const box = await page.locator(selector).boundingBox();
+    if (!box) throw new Error(`${selector} is not on the page`);
+    return { left: box.x, right: box.x + box.width, top: box.y, bottom: box.y + box.height };
+}
+
+/** What each picture of the docked controls selects or arms, and whether its style panel is open. */
+const DOCKED_PICTURES = {
+    bar: { query: 'select=trend', open: false },
+    note: { query: 'select=note', open: false },
+    style: { query: 'select=trend', open: true },
+    fib: { query: 'select=fib', open: true },
+    prompt: { query: 'arm=trendLine', open: false },
+    'prompt-fib': { query: 'arm=fibRetracement', open: false }
+} as const;
+
+test.describe('drawings: docked controls', () => {
+    // A finger is the primary pointer, so the rail's buttons are a finger's size too, as on a phone.
+    test.use({ hasTouch: true });
+
+    for (const theme of ['dark', 'light'] as const) {
+        const suffix = theme === 'light' ? '-light' : '';
+        const themeQuery = theme === 'light' ? '&theme=light' : '';
+        for (const [name, size, pictures] of [
+            ['390', '390x560', ['bar', 'style', 'fib', 'prompt']],
+            ['320', '320x360', ['note', 'style', 'fib', 'prompt-fib']],
+            ['wide', '900x560', ['style', 'prompt']]
+        ] as const) {
+            for (const picture of pictures) {
+                test(`drawings-docked-${picture}-${name}${suffix}`, async ({ page }) => {
+                    const { query, open } = DOCKED_PICTURES[picture];
+                    await openFixture(page, `drawings.html?case=tools&size=${size}&${query}${themeQuery}`);
+                    if (open) await page.getByRole('button', { name: 'Style', exact: true }).tap();
+                    await twoFrames(page);
+                    await expect(page.locator('#chart')).toHaveScreenshot(`drawings-docked-${picture}-${name}${suffix}.png`);
+                });
+            }
+        }
+    }
+
+    test('the toolbar is one row of finger-sized buttons inside the chart, from 320 pixels wide', async ({ page }) => {
+        for (const width of [320, 340, 341, 390, 480, 575, 576, 900]) {
+            for (const select of ['trend', 'fib', 'note']) {
+                await openFixture(page, `drawings.html?case=tools&layout=docked&size=${width}x480&select=${select}`);
+                const where = `${select} at ${width}`;
+                const chart = await boxOf(page, '#chart');
+                const row = await boxOf(page, DOCKED_ROW);
+                expect([row.left - chart.left, chart.right - row.right, chart.bottom - row.bottom], where).toEqual([8, 8, 8]);
+                expect(row.bottom - row.top, where).toBe(52);
+                const buttons = await buttonBoxes(page, DOCKED_ROW);
+                expect(buttons.at(-1)?.name).toBe('Done');
+                let end = row.left;
+                for (const button of buttons) {
+                    expect(button.left, `${button.name}, ${where}`).toBeGreaterThanOrEqual(end);
+                    expect(button.right - button.left, `${button.name}, ${where}`).toBeGreaterThanOrEqual(44);
+                    expect(button.bottom - button.top, `${button.name}, ${where}`).toBe(44);
+                    end = button.right;
+                }
+                expect(end, where).toBeLessThanOrEqual(row.right);
+                // Nothing in the row is wider than the place it has.
+                const cut = await page.evaluate(
+                    (selector) =>
+                        Array.from(document.querySelectorAll(`${selector}, ${selector} button`)).filter(
+                            (e) => e.scrollWidth > e.clientWidth
+                        ).length,
+                    DOCKED_ROW
+                );
+                expect(cut, where).toBe(0);
+            }
+        }
+    });
+
+    test('the style panel fits above the row in a chart 320 by 360, and scrolls to its last level', async ({ page }) => {
+        for (const select of ['trend', 'fib']) {
+            await openFixture(page, `drawings.html?case=tools&size=320x360&select=${select}`);
+            await page.getByRole('button', { name: 'Style', exact: true }).tap();
+            const selector = '[role="group"][aria-label="Style"]';
+            const chart = await boxOf(page, '#chart');
+            const panel = await boxOf(page, selector);
+            const row = await boxOf(page, DOCKED_ROW);
+            expect(panel.top, select).toBeGreaterThanOrEqual(chart.top + 8);
+            expect(panel.bottom, select).toBeLessThanOrEqual(row.top);
+            expect([panel.left, panel.right], select).toEqual([row.left, row.right]);
+            for (const button of await buttonBoxes(page, selector)) {
+                expect(button.right, button.name).toBeLessThanOrEqual(panel.right);
+                expect(Math.min(button.right - button.left, button.bottom - button.top), button.name).toBeGreaterThanOrEqual(44);
+            }
+            const last = page.locator(`${selector} button`).last();
+            await last.scrollIntoViewIfNeeded();
+            const pressed = await last.getAttribute('aria-pressed');
+            await last.tap();
+            expect(await last.getAttribute('aria-pressed'), select).not.toBe(pressed);
+        }
+    });
+
+    test('the rail at the side ends above the row, whose place is kept free for it', async ({ page }) => {
+        for (const what of ['select=trend', 'arm=trendLine']) {
+            await openFixture(page, `drawings.html?case=tools&size=390x560&${what}`);
+            const rail = await boxOf(page, '[data-tapeplot-controls="rail"]');
+            const row = await boxOf(page, what.startsWith('arm') ? `${PROMPT} > :last-child` : DOCKED_ROW);
+            expect(rail.bottom, what).toBeLessThanOrEqual(row.top - 8);
+        }
+        // Its last tool is reached by scrolling it.
+        const last = page.getByRole('button', { name: 'Remove all drawings', exact: true });
+        await last.tap();
+        await expect(page.getByRole('button', { name: 'Remove all 3 drawings', exact: true })).toBeVisible();
+    });
+
+    test('the prompt gives each step of a placement, lets a tap through to the chart, and gives way to the toolbar', async ({ page }) => {
+        await openFixture(page, 'drawings.html?case=play&size=390x560');
+        const status = page.getByRole('status').filter({ hasText: /^(Drag|Tap)/ });
+        await page.getByRole('button', { name: 'Parallel channel', exact: true }).tap();
+        await expect(status).toHaveText('Drag to draw a parallel channel');
+        const prompt = await boxOf(page, `${PROMPT} > :last-child`);
+        expect(prompt.bottom - prompt.top).toBe(46);
+        const chart = await boxOf(page, '#chart');
+        await page.touchscreen.tap(chart.left + 120, chart.top + 300);
+        await expect(status).toHaveText('Tap the other end');
+        await page.touchscreen.tap(chart.left + 240, chart.top + 200);
+        await expect(status).toHaveText('Tap to set the width');
+        await expect(page.locator(DOCKED_ROW)).toHaveCount(0);
+        await page.touchscreen.tap(chart.left + 180, chart.top + 340);
+        await expect(status).toHaveCount(0);
+        expect((await documentOf(page)).drawings.map((drawing) => drawing.tool)).toEqual(['parallelChannel']);
+        await expect(page.locator(DOCKED_ROW)).toHaveAttribute('aria-label', 'Parallel channel options');
+
+        // A press on the line's words is the chart's; one on Cancel is not.
+        await page.getByRole('button', { name: 'Ruler', exact: true }).tap();
+        const under = await page.evaluate(({ x, y }) => document.elementFromPoint(x, y)?.tagName, {
+            x: prompt.left + 60,
+            y: (prompt.top + prompt.bottom) / 2
+        });
+        expect(under).toBe('CANVAS');
+        await page.getByRole('button', { name: 'Cancel', exact: true }).tap();
+        expect(await toolOf(page)).toBeNull();
+        expect((await documentOf(page)).drawings).toHaveLength(1);
+
+        await page.getByRole('button', { name: 'Done', exact: true }).tap();
+        await expect(page.locator(DOCKED_ROW)).toHaveCount(0);
+        expect(await page.evaluate(() => window.tapeplotViewport?.drawings.selection)).toBeNull();
+        await expect(page.locator('#chart canvas')).toBeFocused();
+    });
+
+    test('a press on the row or its panel never reaches the chart', async ({ page }) => {
+        await openFixture(page, 'drawings.html?case=tools&size=390x560');
+        await page.getByRole('button', { name: 'Style', exact: true }).tap();
+        const range = await settledRange(page);
+        const panel = await boxOf(page, '[role="group"][aria-label="Style"]');
+        const row = await boxOf(page, DOCKED_ROW);
+        const touch = await touchScreen(page);
+        for (const y of [panel.bottom - 10, row.top + 26]) {
+            await touch.down({ x: row.right - 110, y });
+            await touch.move([{ x: row.right - 190, y }], 6);
+            await touch.up();
+        }
+        expect(await settledRange(page)).toEqual(range);
+        expect(await page.evaluate(() => window.tapeplotViewport?.drawings.selection)).toBe('trend');
+    });
+
+    test('the row keeps off the safe area where the chart fills the screen, and only there', async ({ page, browserName }) => {
+        test.skip(browserName !== 'chromium', 'Only the DevTools protocol can give a page a safe area');
+        await page.setViewportSize({ width: 390, height: 700 });
+        const devtools = await page.context().newCDPSession(page);
+        await devtools.send('Emulation.setSafeAreaInsetsOverride', { insets: { top: 47, bottom: 34, left: 0, right: 0 } });
+        /** How far the row is from the chart's bottom, and the rail from the row, with the chart at these places in the window. */
+        const below = async (top: number, height: number): Promise<{ row: number; rail: number }> => {
+            await page.evaluate(
+                ({ top, height }) => {
+                    const chart = document.querySelector<HTMLElement>('#chart');
+                    if (!chart) throw new Error('No chart');
+                    Object.assign(chart.style, { position: 'fixed', left: '0', margin: '0', top: `${top}px`, height: `${height}px` });
+                    window.dispatchEvent(new Event('resize'));
+                },
+                { top, height }
+            );
+            await twoFrames(page);
+            const row = await boxOf(page, DOCKED_ROW);
+            const rail = await boxOf(page, '[data-tapeplot-controls="rail"]');
+            return { row: top + height - row.bottom, rail: row.top - rail.bottom };
+        };
+        await openFixture(page, 'drawings.html?case=tools&size=390x700');
+        expect(await below(0, 700)).toEqual({ row: 42, rail: 8 });
+        // 20 pixels of the area's 34 are below a chart that ends 20 short of the window's bottom.
+        expect(await below(0, 680)).toEqual({ row: 22, rail: 8 });
+        expect(await below(0, 600)).toEqual({ row: 8, rail: 8 });
     });
 });
 

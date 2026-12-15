@@ -167,16 +167,48 @@ export function ChartWithDrawings({ bars, saved }: { bars: readonly Bar[]; saved
 }
 ```
 
-`<DrawingTools>` puts the rail (`rail="left"`, `"top"` or `"none"`), the toolbar and the callout editor over the chart.
-Leave `document` out for the chart to keep it (`defaultDocument` to start from); `tool` and `selection` follow their
-props when given, and every change is reported. A chart made again keeps the document and switches. The pieces work
-alone: `<DrawingRail drawings theme />` anywhere (outside a chart too), `<DrawingToolbar>` and `<CalloutEditor>` inside
-a `<Chart>`; `useChartDrawings()` gives the chart's `ChartDrawings` and `useDrawings(drawings)` its state. Without
-React, build your own controls on `viewport.drawings` alone: `arm`, `setSwitches`, `apply`, `undo`, `redo`,
-`duplicateSelection`, `removeSelection`, `selectionBounds` (to place a toolbar, in chart CSS pixels) and
-`textEditRequest` / `onTextEditRequest` with `commitText` and `cancelText` (to put an editor over a callout). The rail
-and the toolbar share one `<style>` element; a page with a Content-Security-Policy gives them its `nonce` or allows the
-element by hash (see [Content Security Policy](react.md#content-security-policy)).
+`<DrawingTools>` puts the rail (`rail="left"`, `"top"` or `"none"`), the toolbar, the prompt and the callout editor
+over the chart. Leave `document` out for the chart to keep it (`defaultDocument` to start from); `tool` and
+`selection` follow their props when given, and every change is reported. A chart made again keeps the document and
+switches. The pieces work alone: `<DrawingRail drawings theme />` anywhere (outside a chart too), `<DrawingToolbar>`,
+`<DrawingPrompt>` and `<CalloutEditor>` inside a `<Chart>`; `useChartDrawings()` gives the chart's `ChartDrawings` and
+`useDrawings(drawings)` its state. Without React, build your own controls on `viewport.drawings` alone: `arm`,
+`setSwitches`, `apply`, `undo`, `redo`, `duplicateSelection`, `removeSelection`, `selectionBounds` (to place a
+toolbar, in chart CSS pixels) and `textEditRequest` / `onTextEditRequest` with `commitText` and `cancelText` (to put
+an editor over a callout). The rail, the toolbar and the prompt share one `<style>` element; a page with a
+Content-Security-Policy gives them its `nonce` or allows the element by hash (see [Content Security
+Policy](react.md#content-security-policy)).
+
+### The selected drawing's toolbar
+
+The toolbar has two layouts, set with `layout` on `<DrawingTools>` or `<DrawingToolbar>`:
+
+- **`floating`**: one bar by the drawing, with its colors, widths, dashes and options, then Lock, Duplicate, Delete and
+  Close. It follows the drawing as the chart moves, and is hidden while the drawing is out of view.
+- **`docked`**: one row along the bottom of the chart, over the time axis: Style, Edit text (for a callout), Lock,
+  Duplicate, Delete and **Done**. It never wraps in a chart 320 pixels wide or more, and shows every button's name where
+  there is room. Style opens a panel above the row with the colors, widths, dashes, options and a retracement's levels.
+  The panel scrolls in a short chart, and closes with Style, Escape or Done, or when another drawing is selected. Every
+  button is at least 44 CSS pixels each way. The row stays while the drawing is out of view.
+
+`auto`, the default, docks the toolbar where the primary pointer is a finger (`pointer: coarse`) or the chart is narrower
+than 480 pixels (`DRAWING_CHROME.dockedBelow`), and follows a change of either. A rail at the left then ends above the
+row, and scrolls when it is taller than that.
+
+Done and Close clear the selection, and so does Escape in the toolbar (with the Style panel open, Escape closes the
+panel first). After Done, Close or Delete, the chart has the keyboard's focus.
+
+Where the chart reaches the edge of the window, the docked controls keep off the safe area there (a phone's home
+indicator or notch). That needs `viewport-fit=cover` in the page's viewport `<meta>`, without which the browser keeps the
+page off it. A chart elsewhere on the page gets no extra space.
+
+### The prompt
+
+While a tool is armed and the layout is docked, `<DrawingTools>` shows a `<DrawingPrompt>` in the toolbar's place: one
+line that says how to place the next point ("Drag to draw a trend line", then "Tap the other end"), and **Cancel**, which
+puts the tool down. Only Cancel takes the pointer, so you can draw through the rest of the line. The instruction is a
+polite live region. `prompt={false}` leaves it out. Used alone, `<DrawingPrompt>` shows whenever a tool is armed,
+whatever the layout.
 
 The [Getting started](getting-started.md#3-drawing-tools-and-a-saved-document) guide builds a small toolbar on
 `viewport.drawings` without React and saves the document in `localStorage`.

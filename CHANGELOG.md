@@ -4,6 +4,27 @@ Every change to what the packages export or do is listed here, in the format of
 [Keep a Changelog](https://keepachangelog.com/en/1.1.0/). Until 1.0, a minor version may change or remove exports,
 and each such change is listed here (see [docs/api.md](docs/api.md)).
 
+## Unreleased
+
+### Added
+
+- **Drawing on phones**: the selected drawing's toolbar has a `docked` layout: one row of finger-sized buttons along the
+  bottom of the chart, with the drawing's look in a panel that Style opens, and Done to finish. `layout` on
+  `<DrawingTools>` and `<DrawingToolbar>` is `'auto'`, `'floating'` or `'docked'` (`DrawingToolbarLayout`).
+- `<DrawingPrompt>`: one line that says how to place an armed tool's next point, with a Cancel button. `<DrawingTools>`
+  shows it where the layout is docked; `prompt={false}` leaves it out.
+- `DRAWING_CHROME` gains `dockedButton`, `dockedBelow` and `dockedFontSize`.
+
+### Changed
+
+- The layout is `'auto'` by default, so the toolbar is now docked where the primary pointer is a finger or the chart is
+  narrower than 480 pixels. `layout="floating"` keeps the bar by the drawing everywhere.
+- The floating toolbar ends with a Close button, and Escape in the toolbar closes it. The chart has the keyboard's focus
+  after Close, Done or Delete.
+- The drawing controls show their hover colors only where the primary pointer can hover, so a tapped button does not stay
+  lit.
+- The text of `DRAWING_CONTROLS_STYLE` changed. If your Content-Security-Policy allows it by hash, work the hash out again.
+
 ## 0.2.0 - 2026-12-15
 
 ### Changed

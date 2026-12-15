@@ -10,7 +10,7 @@ import {
     type DrawingTool
 } from '@tapeplot/core';
 import { defaultDrawingOptions } from '@tapeplot/core/internal';
-import { Chart, DrawingTools, MainPane, useChartDrawings } from '@tapeplot/react';
+import { Chart, DrawingTools, MainPane, useChartDrawings, type DrawingToolbarLayout } from '@tapeplot/react';
 import { AXIS_FONT_FAMILY, createCanvasViewport, darkTheme, lightTheme, tradeRibbonStyle, type CanvasViewportHandle } from '@tapeplot/web';
 import { useEffect, useState, type ReactNode } from 'react';
 import { flushSync } from 'react-dom';
@@ -29,7 +29,8 @@ import { chartElement, markFailed, markReady } from './ready';
 //   scene     drawings among trade ribbons and level lines
 //   labels    the grid's retracement and anchored VWAP on its bars at full size, the VWAP selected so its axis chip shows
 //   tools     the React drawing tools on a chart: the rail at the left (&rail=top along the top), a selected trend
-//             line with its toolbar; &narrow=on in a narrow chart
+//             line with its toolbar; &narrow=on in a narrow chart, &size=390x560 in one of that size; &layout= sets the
+//             toolbar's layout; &select=fib or note selects a retracement or a callout instead, and &arm=<tool> arms a tool
 //   play      an empty chart with the drawing tools, for the browser tests; &controlled=on keeps the document in the
 //             host's state, which accepts each proposal unless told to refuse
 // window.tapeplotViewports holds the charts; window.drawingsPage what the tests read and change.
@@ -311,24 +312,56 @@ function publish(viewport: CanvasViewportHandle | null): void {
     window.tapeplotViewport = viewport ?? undefined;
 }
 
-/** Selects `id` once the chart's drawings hold it. */
-function SelectOnce({ id }: { id: string }): null {
+/** Selects `id` once the chart's drawings hold it, and then arms `tool`, if one is given. */
+function SelectOnce({ id, tool }: { id: string; tool: DrawingTool | null }): null {
     const drawings = useChartDrawings();
     useEffect(() => {
-        if (drawings && drawings.selection === null) drawings.select(id);
-    }, [drawings, id]);
+        if (!drawings || drawings.selection !== null) return;
+        drawings.select(id);
+        if (tool) drawings.arm(tool);
+    }, [drawings, id, tool]);
     return null;
+}
+
+/** The `&layout=` of the toolbar, `auto` by default. */
+function layoutAsked(): DrawingToolbarLayout {
+    const layout = query.get('layout') ?? 'auto';
+    if (layout !== 'auto' && layout !== 'floating' && layout !== 'docked')
+        throw new Error(`?layout must be auto, floating or docked, got "${layout}"`);
+    return layout;
+}
+
+/** The `&arm=` tool, or null. */
+function toolAsked(): DrawingTool | null {
+    const name = query.get('arm');
+    if (name === null) return null;
+    const tool = ALL_TOOLS.find((each) => each === name);
+    if (!tool) throw new Error(`?arm must be a drawing tool, got "${name}"`);
+    return tool;
+}
+
+/** Gives the chart the `&size=` asked for, such as 390x560. */
+function sizeChart(element: HTMLElement): void {
+    const size = query.get('size');
+    if (size === null) return;
+    const [, width, height] = /^(\d+)x(\d+)$/.exec(size) ?? [];
+    if (width === undefined || height === undefined) throw new Error(`?size must be a width and a height such as 390x560, got "${size}"`);
+    element.style.width = `${width}px`;
+    element.style.height = `${height}px`;
 }
 
 function ToolsPage({ bars }: { bars: Bar[] }): ReactNode {
     const at = placer(bars);
+    const selected = query.get('select') ?? 'trend';
     const trend = createDrawing('trendLine', 'trend', [at(60, 0.25), at(240, 0.7)], MINUTE);
     const document: DrawingDocument = {
         version: 1,
         drawings: [
             createDrawing('zone', 'zone', [at(260, 0.3), at(340, 0.55)], MINUTE),
             { ...trend, style: { ...trend.style, color: 'blue', width: 2 } },
-            createDrawing('horizontalLine', 'line', [at(100, 0.8)], MINUTE)
+            createDrawing('horizontalLine', 'line', [at(100, 0.8)], MINUTE),
+            ...(selected === 'fib' ? [createDrawing('fibRetracement', 'fib', [at(60, 0.2), at(240, 0.8)], MINUTE)] : []),
+            ...(selected === 'note' ? [createDrawing('callout', 'note', [at(150, 0.5), at(120, 0.75)], MINUTE)] : [])
         ]
     };
     const rail = query.get('rail') === 'top' ? 'top' : 'left';
@@ -347,8 +380,9 @@ function ToolsPage({ bars }: { bars: Bar[] }): ReactNode {
                 defaultSwitches={{ magnet: true }}
                 shortcuts={{ t: 'trendLine', h: 'horizontalLine' }}
                 rail={rail}
+                layout={layoutAsked()}
             />
-            <SelectOnce id="trend" />
+            <SelectOnce id={selected} tool={toolAsked()} />
         </Chart>
     );
 }
@@ -389,6 +423,7 @@ function PlayPage({ bars, controlled }: { bars: Bar[]; controlled: boolean }): R
                 {...(controlled ? { document, onDocumentChange } : {})}
                 shortcuts={{ t: 'trendLine', h: 'horizontalLine', v: 'verticalLine' }}
                 rail={rail}
+                layout={layoutAsked()}
             />
         </Chart>
     );
@@ -429,6 +464,7 @@ async function main(): Promise<void> {
         case 'play': {
             const element = chartElement();
             if (query.get('narrow') === 'on') element.className = 'narrow';
+            sizeChart(element);
             // A long page, so a test can tell the page never scrolls under the chart's keys.
             const end = document.createElement('div');
             end.id = 'page-end';

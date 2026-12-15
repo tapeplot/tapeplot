@@ -19,8 +19,11 @@ export type {
 } from './components';
 export type { Crosshair, PanePoint, PaneSettings } from './controllers';
 export { DRAWING_CHROME, DRAWING_CONTROLS_STYLE } from './drawingChrome';
+export type { DrawingToolbarLayout } from './drawingDock';
 export { DrawingGlyph } from './drawingGlyphs';
 export type { DrawingGlyphName } from './drawingGlyphs';
+export { DrawingPrompt } from './drawingPrompt';
+export type { DrawingPromptProps } from './drawingPrompt';
 export { DrawingRail } from './drawingRail';
 export type { DrawingRailProps } from './drawingRail';
 export { useChartDrawings, useDrawings, useSelectionBounds, useTextEditRequest } from './drawingState';

@@ -1,5 +1,5 @@
 import type { Bar } from '@tapeplot/core';
-import { darkTheme, type CanvasViewportOptions } from '@tapeplot/web';
+import { darkTheme, type CanvasViewportOptions, type DrawingBox } from '@tapeplot/web';
 import { act, Component, type ReactNode } from 'react';
 import { createRoot } from 'react-dom/client';
 import { FakeViewport } from './fakeViewport';
@@ -92,6 +92,25 @@ export async function mount(ui: ReactNode, { shadow = false }: { shadow?: boolea
 /** Runs a change from outside React, such as a feed update or a viewport event, and lets React finish with it. */
 export async function outside(change: () => void): Promise<void> {
     await act(async () => change());
+}
+
+/** Gives the fake's drawings fixed boxes on screen, as a drawn chart would, and announces a frame. */
+export async function drawn(viewport: FakeViewport, box: DrawingBox): Promise<void> {
+    viewport.drawings.attachView({ bounds: () => box, calloutBox: () => box, space: () => null });
+    await outside(() => viewport.drawings.framed());
+}
+
+/** The button under `container` with this name, given by a label or by its own text. Throws when there is none. */
+export function button(container: HTMLElement, name: string): HTMLButtonElement {
+    const found = Array.from(container.querySelectorAll('button')).find(
+        (element) => (element.getAttribute('aria-label') ?? element.textContent) === name
+    );
+    if (!found) throw new Error(`No button named "${name}"`);
+    return found;
+}
+
+export async function click(element: HTMLElement): Promise<void> {
+    await outside(() => element.click());
 }
 
 /** Shows the message of the error that reached it. */
