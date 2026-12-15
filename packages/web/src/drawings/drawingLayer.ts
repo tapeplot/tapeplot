@@ -8,6 +8,7 @@ import {
     hitTestDrawings,
     indexToX,
     layOutDrawingLabels,
+    locatePoint,
     paneLabel,
     priceChangeText,
     scaleToPrice,
@@ -33,6 +34,7 @@ import type {
     UnixSeconds
 } from '@tapeplot/core';
 import type { ChartPoint, GestureHandlers, KeyModifiers, PointerDetails } from '../renderer/gestures';
+import type { MagnifierSpot } from '../renderer/magnifier';
 import type { ChartTheme } from '../theme/tokens';
 import { ChartDrawings, type DrawingBox, type DrawingView } from './chartDrawings';
 import type { FrameDrawings } from './drawDrawings';
@@ -106,6 +108,8 @@ export class DrawingLayer implements DrawingView {
     private readonly vwapsSeen = new Set<string>();
     /** Whether the drawings took the drag under way. */
     private dragging = false;
+    /** Where the finger whose drag the drawings took is now, in the price pane's pixels; null for a mouse, a pen or none. */
+    private finger: { at: ChartPoint; modifiers: KeyModifiers } | null = null;
 
     constructor(host: DrawingLayerHost, drawings: ChartDrawings) {
         this.host = host;
@@ -299,9 +303,31 @@ export class DrawingLayer implements DrawingView {
     }
 
     /**
+     * What the magnifier shows: where a finger is that places a point or drags a drawing's handle, and the point it picks,
+     * snapped, both in chart pixels. Null at any other time, and always for a mouse or a pen.
+     */
+    magnified(): MagnifierSpot | null {
+        const { finger, drawings } = this;
+        if (!finger || !drawings.state.captured) return null;
+        const { gesture } = drawings.state;
+        const placing = gesture.kind === 'placing' && gesture.finger !== null;
+        if (!placing && !(gesture.kind === 'dragging' && gesture.handle !== null)) return null;
+        const space = this.space();
+        if (!space) return null;
+        const { at, modifiers } = finger;
+        const magnet = drawings.switches.magnet !== (modifiers.ctrl || modifiers.meta);
+        const picked = (placing && gesture.preview) || locatePoint(space, at.x, at.y, magnet);
+        const top = this.host.mainBox().top;
+        const point = { x: space.slotX(picked.slot), y: space.priceY(picked.price) + top };
+        // A price the scale cannot place, as zero on a log scale, has no point to show.
+        return Number.isFinite(point.y) ? { finger: { x: at.x, y: at.y + top }, point } : null;
+    }
+
+    /**
      * The chart's gesture handlers with the drawings first: a press, click, double click or drag the drawings take never
      * reaches the chart, and a key they use is not the chart's. The pointer still moves the crosshair, and wheel, pinch
-     * and glides are always the chart's, so it zooms and pans while a tool is armed.
+     * and glides are always the chart's, so it zooms and pans while a tool is armed. A press the drawings took, and any
+     * press while a tool is armed, is never the page's and never becomes the hold that shows the crosshair.
      */
     handlers(base: GestureHandlers): GestureHandlers {
         return {
@@ -321,9 +347,18 @@ export class DrawingLayer implements DrawingView {
             },
             press: (point, details) => {
                 this.dragging = false;
+                // Asked first: a mouse press can place a tool's last point and so put the tool down.
+                const armed = this.drawings.tool !== null;
                 const local = this.local(point, true);
                 if (local) this.send({ type: 'press', x: local.x, y: local.y, pointer: details.pointerType, modifiers: details.modifiers });
-                base.press?.(point, details);
+                const terms = base.press(point, details);
+                const { captured, gesture } = this.drawings.state;
+                const taken = local !== null && captured;
+                if (!taken && !armed) return terms;
+                const places = taken && gesture.kind === 'placing' && gesture.finger !== null;
+                // So that the crosshair a finger clears as it starts to place does not take its preview away.
+                this.dragging = places;
+                return { page: 'none', holds: false, places };
             },
             click: (point, details) => {
                 if (this.pointerEvent('click', point, details)) return;
@@ -337,6 +372,7 @@ export class DrawingLayer implements DrawingView {
                 if (intent.phase === 'start') this.dragging = this.drawings.state.captured;
                 if (!this.dragging) return base.drag(intent);
                 const local = this.local(intent.point, false)!;
+                this.finger = intent.pointerType === 'touch' && intent.phase !== 'end' ? { at: local, modifiers: intent.modifiers } : null;
                 this.send({
                     type: 'drag',
                     phase: intent.phase,

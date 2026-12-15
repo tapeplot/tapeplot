@@ -4,7 +4,7 @@ import { PaneStack, SlotAxis } from '@tapeplot/core/internal';
 import { ChartDrawings } from '../src/drawings/chartDrawings';
 import { DrawingLayer, type DrawingLayerHost } from '../src/drawings/drawingLayer';
 import { DRAWING_HUES, drawingColor } from '../src/drawings/drawingLook';
-import type { ChartPoint, DragIntent, GestureHandlers, KeyModifiers, PointerDetails } from '../src/renderer/gestures';
+import type { ChartPoint, DragIntent, GestureHandlers, KeyModifiers, PointerDetails, PressTerms } from '../src/renderer/gestures';
 import { contrastRatio, darkTheme, lightTheme } from '../src/theme/tokens';
 
 const MINUTE = 60;
@@ -18,6 +18,9 @@ const bars: Bar[] = Array.from({ length: 100 }, (_, i) => ({
 }));
 const NO_KEYS: KeyModifiers = { shift: false, alt: false, ctrl: false, meta: false };
 const mouse: PointerDetails = { pointerType: 'mouse', modifiers: NO_KEYS };
+const touch: PointerDetails = { pointerType: 'touch', modifiers: NO_KEYS };
+/** What the chart makes of a press the drawings leave it. */
+const CHART_TERMS: PressTerms = { page: 'vertical', holds: true, places: false };
 
 /** A layer over a 500 by 300 price pane of 100 bars, 5 pixels apart, with the chart's own handlers recording what reaches them. */
 function harness() {
@@ -49,7 +52,10 @@ function harness() {
     const reached: string[] = [];
     const base: GestureHandlers = {
         hover: (point) => void reached.push(point ? 'hover' : 'leave'),
-        press: () => void reached.push('press'),
+        press: () => {
+            reached.push('press');
+            return CHART_TERMS;
+        },
         click: () => void reached.push('click'),
         doubleClick: () => void reached.push('doubleClick'),
         drag: (intent: DragIntent) => {
@@ -80,13 +86,13 @@ function harness() {
     if (!scale) throw new Error('The pane has no scale');
     const y = (price: number): number => ((scale.max - price) / (scale.max - scale.min)) * 300;
     const point = (slot: number, price: number): ChartPoint => ({ x: slot * 5, y: y(price) });
-    const drag = (phase: DragIntent['phase'], at: ChartPoint): DragIntent => ({
+    const drag = (phase: DragIntent['phase'], at: ChartPoint, pointerType: DragIntent['pointerType'] = 'mouse'): DragIntent => ({
         phase,
         point: at,
         origin: at,
         dx: 0,
         dy: 0,
-        pointerType: 'mouse',
+        pointerType,
         modifiers: NO_KEYS,
         canceled: false
     });
@@ -102,7 +108,7 @@ describe('the drawing layer hands gestures to the drawings first', () => {
         });
         h.layer.compose();
         const on = h.point(50, 100);
-        h.handlers.press!(on, mouse);
+        h.handlers.press(on, mouse);
         expect(h.drawings.selection).toBe('line');
         h.handlers.drag(h.drag('start', on));
         h.handlers.drag(h.drag('move', h.point(50, 100.5)));
@@ -116,7 +122,7 @@ describe('the drawing layer hands gestures to the drawings first', () => {
         const h = harness();
         h.layer.compose();
         const off = h.point(20, 100);
-        h.handlers.press!(off, mouse);
+        h.handlers.press(off, mouse);
         h.handlers.drag(h.drag('start', off));
         h.handlers.drag(h.drag('move', h.point(30, 100)));
         h.handlers.drag(h.drag('end', h.point(30, 100)));
@@ -128,7 +134,7 @@ describe('the drawing layer hands gestures to the drawings first', () => {
         h.drawings.arm('horizontalLine');
         h.layer.compose();
         const at = h.point(40, 100.2);
-        h.handlers.press!(at, mouse);
+        h.handlers.press(at, mouse);
         h.handlers.click(at, mouse);
         expect(h.reached).not.toContain('click');
         expect(h.drawings.document.drawings.map((drawing) => drawing.tool)).toEqual(['horizontalLine']);
@@ -186,6 +192,116 @@ describe('the drawing layer hands gestures to the drawings first', () => {
         const bounds = h.drawings.selectionBounds();
         expect(bounds).not.toBeNull();
         expect(bounds!.left).toBeLessThanOrEqual(150);
+    });
+});
+
+describe('a finger on the drawings', () => {
+    const line = createDrawing('horizontalLine', 'line', [{ time: bars[50]!.time, price: 100 }], MINUTE);
+
+    test('a press is the chart’s as it says, unless a tool is armed or the selected drawing is under it', () => {
+        const h = harness();
+        h.drawings.setDocument({ version: 1, drawings: [line] });
+        h.layer.compose();
+        const on = h.point(50, 100);
+        const off = h.point(20, 100.9);
+        expect(h.handlers.press(off, touch)).toEqual(CHART_TERMS);
+        // Not selected yet, so a swipe over it is still the page's or the chart's.
+        expect(h.handlers.press(on, touch)).toEqual(CHART_TERMS);
+        h.drawings.select('line');
+        h.layer.compose();
+        expect(h.handlers.press(on, touch)).toEqual({ page: 'none', holds: false, places: false });
+        h.drawings.arm('trendLine');
+        expect(h.handlers.press(off, touch)).toEqual({ page: 'none', holds: false, places: true });
+        // Outside the price pane an armed tool places nothing, but the touch is still not the page's.
+        h.drawings.arm('trendLine');
+        expect(h.handlers.press({ x: 520, y: 100 }, touch)).toEqual({ page: 'none', holds: false, places: false });
+        // A mouse and a pen place on the press itself.
+        expect(h.handlers.press(off, mouse).places).toBe(false);
+    });
+
+    test('drawing by a drag never reaches the chart, and the crosshair it clears does not take the preview', () => {
+        const h = harness();
+        h.drawings.arm('trendLine');
+        const from = h.point(20, 99.5);
+        const to = h.point(60, 100.5);
+        h.handlers.press(from, touch);
+        h.handlers.hover(null);
+        h.handlers.drag(h.drag('start', from, 'touch'));
+        expect(h.drawings.shownDrawings(h.layer.space())).toHaveLength(1);
+        h.handlers.drag(h.drag('move', to, 'touch'));
+        h.handlers.drag(h.drag('end', to, 'touch'));
+        expect(h.drawings.document.drawings).toHaveLength(1);
+        expect(h.reached).toEqual(['press', 'leave']);
+    });
+
+    test('after a pinch takes a press back, the finger left pans the chart and places nothing', () => {
+        const h = harness();
+        h.drawings.arm('horizontalLine');
+        const at = h.point(20, 99.5);
+        h.handlers.press(at, touch);
+        h.handlers.drag(h.drag('start', at, 'touch'));
+        h.handlers.drag({ ...h.drag('end', at, 'touch'), canceled: true });
+        h.handlers.drag(h.drag('start', at, 'touch'));
+        h.handlers.drag(h.drag('end', h.point(40, 99.5), 'touch'));
+        expect(h.reached).toEqual(['press', 'drag start', 'drag end']);
+        expect(h.drawings.document.drawings).toHaveLength(0);
+        expect(h.drawings.tool).toBe('horizontalLine');
+    });
+
+    test('the magnifier shows for a finger placing a point, at the snapped point, and goes when it lifts', () => {
+        const h = harness();
+        h.drawings.arm('trendLine');
+        const at = h.point(20, 99.5);
+        const off = { x: at.x + 2, y: at.y };
+        expect(h.layer.magnified()).toBeNull();
+        h.handlers.press(off, touch);
+        h.handlers.drag(h.drag('start', off, 'touch'));
+        const first = h.layer.magnified();
+        expect(first!.finger).toEqual(off);
+        expect(first!.point.x).toBeCloseTo(at.x, 6);
+        expect(first!.point.y).toBeCloseTo(at.y, 0);
+        const to = h.point(60, 100.5);
+        h.handlers.drag(h.drag('move', to, 'touch'));
+        expect(h.layer.magnified()!.point.x).toBeCloseTo(to.x, 6);
+        h.handlers.drag(h.drag('end', to, 'touch'));
+        expect(h.layer.magnified()).toBeNull();
+        // Taken back by a second finger or the browser.
+        h.drawings.arm('trendLine');
+        h.handlers.press(off, touch);
+        h.handlers.drag(h.drag('start', off, 'touch'));
+        h.handlers.drag({ ...h.drag('end', off, 'touch'), canceled: true });
+        expect(h.layer.magnified()).toBeNull();
+        // Put down from outside while the finger is down.
+        h.handlers.press(off, touch);
+        h.handlers.drag(h.drag('start', off, 'touch'));
+        h.drawings.arm(null);
+        expect(h.layer.magnified()).toBeNull();
+    });
+
+    test('the magnifier shows for a handle and not for a body, and never for a mouse or a pen', () => {
+        for (const [pointerType, part, shown] of [
+            ['touch', 'handle', true],
+            ['touch', 'body', false],
+            ['mouse', 'handle', false],
+            ['pen', 'handle', false]
+        ] as const) {
+            const h = harness();
+            const ends = [
+                { time: bars[20]!.time, price: 99.5 },
+                { time: bars[80]!.time, price: 100.5 }
+            ];
+            h.drawings.setDocument({ version: 1, drawings: [createDrawing('trendLine', 'trend', ends, MINUTE)] });
+            h.drawings.select('trend');
+            h.layer.compose();
+            const on = part === 'handle' ? h.point(80, 100.5) : h.point(50, 100);
+            h.handlers.press(on, { pointerType, modifiers: NO_KEYS });
+            h.handlers.drag(h.drag('start', on, pointerType));
+            const to = { x: on.x, y: on.y - 20 };
+            h.handlers.drag(h.drag('move', to, pointerType));
+            expect(h.layer.magnified() !== null, `${pointerType} on the ${part}`).toBe(shown);
+            h.handlers.drag(h.drag('end', to, pointerType));
+            expect(h.layer.magnified()).toBeNull();
+        }
     });
 });
 

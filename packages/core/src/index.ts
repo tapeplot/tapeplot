@@ -53,7 +53,16 @@ export type {
 } from './drawingGeometry';
 export type { DrawingHit, PointerKind } from './drawingHitTest';
 export { DRAWING_ID_PREFIX, newDrawingId } from './drawingIds';
-export type { BarPrices, DrawingSpace, Gesture, InteractionEvent, InteractionState, LocatedPoint, Modifiers } from './drawingInteraction';
+export type {
+    BarPrices,
+    DrawingSpace,
+    FingerPlacement,
+    Gesture,
+    InteractionEvent,
+    InteractionState,
+    LocatedPoint,
+    Modifiers
+} from './drawingInteraction';
 export type { LinearTimeAxis } from './markerColumns';
 export type { BarExtent, MarkerSizes, SceneGeometry } from './markerPlacement';
 export type { PriceExtent } from './minMaxPyramid';

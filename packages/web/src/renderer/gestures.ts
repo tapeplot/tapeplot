@@ -27,6 +27,25 @@ export interface PointerDetails {
     modifiers: KeyModifiers;
 }
 
+/**
+ * What a press may become, settled by the handlers when it lands and kept until it ends, whatever changes meanwhile.
+ * A mouse's press is a click or a drag whatever `page` and `holds` say.
+ */
+export interface PressTerms {
+    /**
+     * What a moving finger or pen may do to the page: nothing, the gesture being wholly the chart's; `vertical`, scroll it
+     * by a swipe mainly up or down, while one mainly sideways is the chart's; or `any`, whatever the browser takes it for.
+     */
+    page: 'none' | 'vertical' | 'any';
+    /** Whether a finger or pen held still brings up the crosshair. */
+    holds: boolean;
+    /**
+     * Whether the press places something where it ends: it is then a drag from the moment it lands, however little it
+     * moves, and never a click or a hold; and a second finger takes it back, so its `end` comes canceled.
+     */
+    places: boolean;
+}
+
 /** A key pressed while the chart has focus, as the browser names it, with the modifiers held. */
 interface RawKey {
     key: string;
@@ -51,7 +70,10 @@ export interface DragIntent {
     dy: number;
     /** The modifier keys held now. */
     modifiers: KeyModifiers;
-    /** On `end`: whether the browser canceled the pointer, rather than the user releasing it. */
+    /**
+     * On `end`: whether the browser canceled the pointer, rather than the user releasing it, or a second finger took back a
+     * press that places something (`PressTerms.places`).
+     */
     canceled: boolean;
 }
 
@@ -104,10 +126,10 @@ export interface GestureHandlers {
     /** Where the crosshair belongs, or null when there is none: a mouse or pen hovering, or a touch hold. */
     hover(point: ChartPoint | null, details?: PointerDetails): void;
     /**
-     * A single pointer went down, before it is known to be a click, a drag or a hold. Optional: a handler that takes
-     * presses, such as drawings, decides here whether the drag that may follow is its own.
+     * A single pointer went down, before it is known to be a click, a drag or a hold. Returns what it may become; a
+     * handler that takes presses, such as drawings, decides here whether the drag that may follow is its own.
      */
-    press?(point: ChartPoint, details: PointerDetails): void;
+    press(point: ChartPoint, details: PointerDetails): PressTerms;
     /** A press and release that moved less than the click threshold. */
     click(point: ChartPoint, details?: PointerDetails): void;
     doubleClick(point: ChartPoint, details?: PointerDetails): void;
@@ -156,7 +178,8 @@ interface Press {
 
 /**
  * What the pressed pointers are doing.
- * - `pending`: one pointer is down and has not yet moved far enough to be a drag; it may still be a click or a hold.
+ * - `pending`: one pointer is down and has not yet moved far enough to be a drag; it may still be a click or a hold. A
+ *   finger that has moved, but mainly up or down where that is the page's, waits here for the browser to take it.
  * - `drag`, `hold`, `pinch`: the pointers have been recognized as that gesture.
  */
 type Mode =
@@ -167,6 +190,8 @@ type Mode =
     | { kind: 'pinch'; origin: ChartPoint; center: ChartPoint; distance: number };
 
 const IDLE: Mode = { kind: 'idle' };
+/** The terms before any press, which nothing reads until one sets its own. */
+const NO_TERMS: PressTerms = { page: 'none', holds: false, places: false };
 
 function pointerKind(type: string): PointerKind {
     if (type === 'mouse' || type === 'touch' || type === 'pen') return type;
@@ -233,6 +258,10 @@ export class Gestures {
     /** Pressed pointers by id: one is a click, drag or hold, two are a pinch. Further pointers are ignored. */
     private readonly presses = new Map<number, Press>();
     private mode: Mode = IDLE;
+    /** What the press under way may become. */
+    private terms: PressTerms = NO_TERMS;
+    /** Whether the browser may scroll the page with the touch under way unless it is told not to (see `onTouch`). */
+    private browserMayScroll = false;
     private holdTimer: ReturnType<typeof setTimeout> | null = null;
     /** Sideways speed of the press in pixels per millisecond, smoothed, and when it was last measured. */
     private speed = 0;
@@ -251,6 +280,11 @@ export class Gestures {
         canvas.addEventListener('pointerup', (event) => this.onPointerUp(event, true), listen);
         canvas.addEventListener('pointercancel', (event) => this.onPointerUp(event, false), listen);
         canvas.addEventListener('pointerleave', () => this.onPointerLeave(), listen);
+        // Never passive: the browser settles what `touch-action` allows when a touch begins, before the chart can know that
+        // it is a hold or a pinch, so a touch that turns out to be the chart's has to be kept from the page as it goes.
+        // Pointer events come before the touch events of the same movement, so the gesture is known by then.
+        canvas.addEventListener('touchstart', (event) => this.onTouch(event), { ...listen, passive: false });
+        canvas.addEventListener('touchmove', (event) => this.onTouch(event), { ...listen, passive: false });
         canvas.addEventListener('wheel', (event) => this.onWheel(event), { ...listen, passive: false });
         canvas.addEventListener(
             'dblclick',
@@ -316,9 +350,15 @@ export class Gestures {
         this.mode = { kind: 'pending', origin: point, travel: 0, clickable: true };
         this.speed = 0;
         this.speedTime = event.timeStamp;
-        this.handlers.press?.(point, { pointerType: type, modifiers: this.modifiers });
+        // Read before the press can change it: the browser goes by what it was as the touch began.
+        this.browserMayScroll = type !== 'mouse' && this.canvas.style.touchAction !== 'none';
+        this.terms = this.handlers.press(point, { pointerType: type, modifiers: this.modifiers });
+        if (this.terms.places) {
+            this.startDrag({ id: event.pointerId, type, point }, point);
+            return;
+        }
         // A finger cannot hover, so holding it still is how it asks for the crosshair.
-        if (type !== 'mouse') this.holdTimer = setTimeout(() => this.onHold(), HOLD_DELAY);
+        if (type !== 'mouse' && this.terms.holds) this.holdTimer = setTimeout(() => this.onHold(), HOLD_DELAY);
     }
 
     private onHold(): void {
@@ -364,6 +404,8 @@ export class Gestures {
                         modifiers: this.modifiers,
                         canceled: false
                     });
+                } else if (press.type !== 'mouse' && this.terms.page === 'vertical') {
+                    this.sharedMove(press, mode);
                 } else {
                     mode.travel += Math.abs(dx) + Math.abs(dy);
                     if (mode.travel >= CLICK_SLOP[press.type]) this.startDrag(press, mode.origin);
@@ -398,6 +440,41 @@ export class Gestures {
         }
     }
 
+    /**
+     * A finger moved that the page may yet scroll with: once it is past the click slop, mainly sideways is the chart's
+     * drag, and mainly up or down is left for the browser, which cancels the pointer when it starts to scroll. Nothing is
+     * moved meanwhile, so a swipe past the chart does not nudge it. Where the page has nothing to scroll no cancel comes,
+     * and the finger can still turn into a sideways drag.
+     */
+    private sharedMove(press: Press, mode: Extract<Mode, { kind: 'pending' }>): void {
+        const x = Math.abs(press.point.x - mode.origin.x);
+        const y = Math.abs(press.point.y - mode.origin.y);
+        if (Math.hypot(x, y) < CLICK_SLOP[press.type]) return;
+        if (x > y) {
+            this.startDrag(press, mode.origin);
+            return;
+        }
+        this.cancelHold();
+        mode.clickable = false;
+    }
+
+    /**
+     * Keeps the browser from scrolling or zooming the page with a touch that is the chart's. A single finger's
+     * `touchstart` is never prevented, as that would also take the tap's focus and double click; its first `touchmove` is
+     * in time, as the browser scrolls only once the finger has moved.
+     */
+    private onTouch(event: TouchEvent): void {
+        if (!this.browserMayScroll || !event.cancelable) return;
+        if (event.type === 'touchstart' ? this.mode.kind === 'pinch' && this.terms.page !== 'any' : this.ownsTouch())
+            event.preventDefault();
+    }
+
+    /** Whether the gesture under way is the chart's alone, as `terms` allow. */
+    private ownsTouch(): boolean {
+        if (this.mode.kind === 'idle') return false;
+        return this.mode.kind === 'pending' ? this.terms.page === 'none' : this.terms.page !== 'any';
+    }
+
     private startDrag(press: Press, origin: ChartPoint): void {
         this.cancelHold();
         this.mode = { kind: 'drag', origin };
@@ -428,7 +505,7 @@ export class Gestures {
                 dx: 0,
                 dy: 0,
                 modifiers: this.modifiers,
-                canceled: false
+                canceled: this.terms.places
             });
         } else if (mode.kind === 'hold') {
             this.handlers.hover(null);
@@ -472,10 +549,11 @@ export class Gestures {
                 return;
             case 'pinch': {
                 this.handlers.pinch({ phase: 'end', origin: mode.origin, center: mode.center, dx: 0, dy: 0, scale: 1 });
-                // The finger still down carries on as a drag from where it is, but the gesture is no longer a click.
+                // The finger still down carries on as a drag of the chart from where it is: no longer a click, and never the page's.
                 const remaining = [...this.presses.values()][0];
                 if (!remaining) throw new Error('A pinch ended with no finger left down');
                 this.mode = { kind: 'pending', origin: remaining.point, travel: 0, clickable: false };
+                this.terms = { page: this.terms.page === 'any' ? 'any' : 'none', holds: false, places: false };
                 this.speed = 0;
                 this.speedTime = event.timeStamp;
                 return;

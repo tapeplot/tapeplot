@@ -10,7 +10,15 @@ import {
     type Modifiers,
     type PointerKind
 } from '../src/index';
-import { MAGNET_DISTANCE, NO_MODIFIERS, PLACEMENT_POINTS, PREVIEW_ID, locatePoint } from '../src/drawingInteraction';
+import {
+    FINGER_LINE_MIN,
+    FINGER_TAP_SLOP,
+    MAGNET_DISTANCE,
+    NO_MODIFIERS,
+    PLACEMENT_POINTS,
+    PREVIEW_ID,
+    locatePoint
+} from '../src/drawingInteraction';
 import { drawingGeometry } from '../src/drawingGeometry';
 import { hitTestDrawings } from '../src/drawingHitTest';
 import { at, documentOf, everyTool, geometryInput, MINUTE, testSpace } from './drawingFixtures';
@@ -82,6 +90,35 @@ class Harness {
         this.send({ type: 'drag', phase: 'move', x: x2, y: y2, pointer, modifiers, canceled: false });
         this.send({ type: 'drag', phase: 'end', x: x2, y: y2, pointer, modifiers, canceled: options.cancel ?? false });
         return taken;
+    }
+
+    /**
+     * A finger's press while a tool is armed, as the web layer reports it: a drag from the moment it lands, through each
+     * point given, to the lift or, with `cancel`, to whatever took it back.
+     */
+    finger(points: readonly [number, number][], options: { cancel?: boolean; lift?: boolean; modifiers?: Modifiers } = {}): void {
+        const modifiers = options.modifiers ?? NO_MODIFIERS;
+        const pointer = 'touch';
+        const [first] = points;
+        const last = points.at(-1);
+        if (!first || !last) throw new Error('A finger needs a point to land on');
+        this.send({ type: 'press', x: first[0], y: first[1], pointer, modifiers });
+        this.send({ type: 'drag', phase: 'start', x: first[0], y: first[1], pointer, modifiers, canceled: false });
+        for (const [x, y] of points.slice(1)) this.send({ type: 'drag', phase: 'move', x, y, pointer, modifiers, canceled: false });
+        if (options.lift === false) return;
+        this.send({ type: 'drag', phase: 'end', x: last[0], y: last[1], pointer, modifiers, canceled: options.cancel ?? false });
+    }
+
+    /** The preview as it is drawn now, or null. */
+    preview(): Drawing | null {
+        return this.editor.shownDrawings(this.space).find((drawing) => drawing.id === PREVIEW_ID) ?? null;
+    }
+
+    /** How many points are placed for good. */
+    placed(): number {
+        const { gesture } = this.editor.state;
+        if (gesture.kind !== 'placing') throw new Error(`No tool is placing: the gesture is ${gesture.kind}`);
+        return gesture.points.length;
     }
 
     key(key: string, modifiers: Partial<Modifiers> = {}): boolean {
@@ -219,15 +256,255 @@ describe('placing each tool', () => {
         expect(h.drawings).toHaveLength(2);
         expect(h.editor.tool).toBe('horizontalLine');
     });
+});
 
-    test('on touch, taps place points and a drag pans the chart', () => {
+describe('placing with a finger', () => {
+    for (const tool of DRAWING_TOOLS) {
+        test(`${tool} by taps, each wobbling a little`, () => {
+            const h = new Harness();
+            h.editor.arm(tool);
+            for (const [slot, price] of placementPoints(tool)) {
+                const at: [number, number] = [h.x(slot), h.y(price)];
+                h.finger([at, [at[0] + 2, at[1] + 1], at]);
+            }
+            expect(h.drawings.map((drawing) => drawing.tool)).toEqual([tool]);
+            expect(h.drawings[0]!.anchors[0]).toEqual(at(...placementPoints(tool)[0]!));
+            expect(h.editor.tool).toBeNull();
+            expect(h.editor.state.captured).toBe(false);
+            h.editor.undo();
+            expect(h.drawings).toHaveLength(0);
+            expect(h.editor.canUndo).toBe(false);
+        });
+    }
+
+    test('a press and drag draws from where the finger landed to where it lifts, as one step', () => {
         const h = new Harness();
         h.editor.arm('trendLine');
-        expect(h.drag(h.x(10), h.y(100), h.x(30), h.y(104), { pointer: 'touch' })).toBe(false);
+        h.finger(
+            [
+                [h.x(20), h.y(97)],
+                [h.x(30), h.y(100)],
+                [h.x(40), h.y(103)]
+            ],
+            { lift: false }
+        );
+        // While the finger is down nothing is placed, and the line shows.
+        expect(h.placed()).toBe(0);
+        expect(h.preview()!.anchors).toEqual([at(20, 97), at(40, 103)]);
         expect(h.drawings).toHaveLength(0);
-        h.click(h.x(10), h.y(100), NO_MODIFIERS, 'touch');
-        h.click(h.x(30), h.y(104), NO_MODIFIERS, 'touch');
-        expect(h.drawings).toHaveLength(1);
+        h.editor.arm('trendLine');
+        h.finger([
+            [h.x(20), h.y(97)],
+            [h.x(40), h.y(103)]
+        ]);
+        expect(h.drawings[0]!.anchors).toEqual([at(20, 97), at(40, 103)]);
+        h.editor.undo();
+        expect(h.drawings).toHaveLength(0);
+        expect(h.editor.canUndo).toBe(false);
+    });
+
+    test('a channel takes two points from a drag, then its third from the next press', () => {
+        const h = new Harness();
+        h.editor.arm('parallelChannel');
+        h.finger([
+            [h.x(20), h.y(97)],
+            [h.x(40), h.y(103)]
+        ]);
+        expect(h.placed()).toBe(2);
+        h.finger(
+            [
+                [h.x(25), h.y(104)],
+                [h.x(30), h.y(106)]
+            ],
+            { lift: false }
+        );
+        expect(h.preview()!.anchors[2]).toEqual(at(30, 106));
+        h.finger([
+            [h.x(25), h.y(104)],
+            [h.x(30), h.y(106)]
+        ]);
+        expect(h.drawings[0]!.anchors).toEqual([at(20, 97), at(40, 103), at(30, 106)]);
+    });
+
+    test('the straight distance from where it landed tells a tap from a line, not the way it went', () => {
+        const x = 200;
+        const y = 150;
+        const lineShown = (dx: number): boolean => {
+            const h = new Harness();
+            h.editor.arm('trendLine');
+            h.finger(
+                [
+                    [x, y],
+                    [x + dx, y]
+                ],
+                { lift: false }
+            );
+            const { gesture } = h.editor.state;
+            return gesture.kind === 'placing' && gesture.finger!.drawing;
+        };
+        expect(lineShown(FINGER_TAP_SLOP - 1)).toBe(false);
+        expect(lineShown(FINGER_TAP_SLOP)).toBe(true);
+
+        // A finger that rocks back and forth for far more than the slop is still a tap where it landed.
+        const rocking = new Harness();
+        rocking.editor.arm('trendLine');
+        rocking.finger([[x, y], ...Array.from({ length: 20 }, (_, i): [number, number] => [x + (i % 2 ? 6 : -6), y])]);
+        expect(rocking.placed()).toBe(1);
+
+        for (const [distance, points] of [
+            [FINGER_LINE_MIN - 1, 1],
+            [FINGER_LINE_MIN, 0]
+        ] as const) {
+            const h = new Harness();
+            h.editor.arm('trendLine');
+            h.finger([
+                [x, y],
+                [x, y + 60],
+                [x, y + distance]
+            ]);
+            expect(h.drawings, `a drag that ends ${distance}px away`).toHaveLength(points === 0 ? 1 : 0);
+            if (points > 0) expect(h.placed()).toBe(points);
+        }
+    });
+
+    test('a tool with one point, and every later point, shows under the finger at once and lands where it lifts', () => {
+        const h = new Harness();
+        h.editor.arm('horizontalLine');
+        h.finger([[h.x(20), h.y(100)]], { lift: false });
+        expect(h.preview()!.anchors).toEqual([at(20, 100)]);
+        h.finger(
+            [
+                [h.x(20), h.y(100)],
+                [h.x(20), h.y(100) - 2]
+            ],
+            { lift: false }
+        );
+        expect(h.preview()!.anchors[0]!.price).toBeGreaterThan(100);
+        h.editor.arm('horizontalLine');
+        h.finger([
+            [h.x(20), h.y(100)],
+            [h.x(50), h.y(105)]
+        ]);
+        expect(h.drawings[0]!.anchors).toEqual([at(50, 105)]);
+
+        h.editor.arm('zone');
+        h.finger([[h.x(20), h.y(97)]]);
+        expect(h.placed()).toBe(1);
+        h.finger([[h.x(40), h.y(103)]], { lift: false });
+        expect(h.preview()!.anchors).toEqual([at(20, 97), at(40, 103)]);
+        expect(h.placed()).toBe(1);
+    });
+
+    test('a press taken back places nothing and keeps the points placed before it', () => {
+        const h = new Harness();
+        h.editor.arm('trendLine');
+        h.finger(
+            [
+                [h.x(20), h.y(97)],
+                [h.x(40), h.y(103)]
+            ],
+            { cancel: true }
+        );
+        expect(h.placed()).toBe(0);
+        expect(h.preview()).toBeNull();
+        h.finger([[h.x(20), h.y(97)]]);
+        h.finger([[h.x(40), h.y(103)]], { cancel: true });
+        expect(h.editor.tool).toBe('trendLine');
+        expect(h.placed()).toBe(1);
+        expect(h.drawings).toHaveLength(0);
+        h.finger([[h.x(40), h.y(103)]]);
+        expect(h.drawings[0]!.anchors).toEqual([at(20, 97), at(40, 103)]);
+        expect(h.editor.canUndo).toBe(true);
+    });
+
+    test('Escape or putting the tool down during a press leaves nothing for the lift to place', () => {
+        const h = new Harness();
+        h.editor.arm('trendLine');
+        const end = {
+            type: 'drag',
+            phase: 'end',
+            x: h.x(40),
+            y: h.y(103),
+            pointer: 'touch',
+            modifiers: NO_MODIFIERS,
+            canceled: false
+        } as const;
+        const line: [number, number][] = [
+            [h.x(20), h.y(97)],
+            [h.x(40), h.y(103)]
+        ];
+        h.finger(line, { lift: false });
+        expect(h.key('Escape')).toBe(true);
+        expect(h.editor.tool).toBe('trendLine');
+        h.editor.handle(end, h.space, () => null);
+        expect(h.placed()).toBe(0);
+        h.finger(line, { lift: false });
+        h.editor.arm(null);
+        h.editor.handle(end, h.space, () => null);
+        expect(h.drawings).toHaveLength(0);
+    });
+
+    test('a chart that lost its slots during the press places nothing and forgets the finger', () => {
+        const h = new Harness();
+        h.editor.arm('horizontalLine');
+        h.finger([[h.x(20), h.y(97)]], { lift: false });
+        h.editor.handle(
+            { type: 'drag', phase: 'end', x: h.x(20), y: h.y(97), pointer: 'touch', modifiers: NO_MODIFIERS, canceled: false },
+            null,
+            () => null
+        );
+        expect(h.drawings).toHaveLength(0);
+        expect(h.preview()).toBeNull();
+        expect(h.editor.state.captured).toBe(false);
+    });
+
+    test('keep drawing, the callout editor, Shift and the magnet work as with a mouse', () => {
+        const h = new Harness();
+        h.editor.setSwitches({ keepDrawing: true });
+        h.editor.arm('trendLine');
+        for (const price of [97, 99])
+            h.finger(
+                [
+                    [h.x(20), h.y(price)],
+                    [h.x(40), h.y(price + 3)]
+                ],
+                { modifiers: SHIFT }
+            );
+        expect(h.drawings.map((drawing) => drawing.anchors)).toEqual([
+            [at(20, 97), at(40, 97)],
+            [at(20, 99), at(40, 99)]
+        ]);
+        expect(h.editor.tool).toBe('trendLine');
+        expect(h.placed()).toBe(0);
+        h.editor.setSwitches({ keepDrawing: false });
+
+        h.editor.arm('callout');
+        h.finger([
+            [h.x(20), h.y(97)],
+            [h.x(40), h.y(104)]
+        ]);
+        expect(h.editor.editing).toBe(h.drawings.at(-1)!.id);
+
+        const bar = h.space.bar(20)!;
+        const nearHigh = h.y(bar.high) - 3;
+        h.editor.arm('horizontalLine');
+        h.finger([[h.x(20), nearHigh]], { modifiers: CTRL });
+        expect(h.drawings.at(-1)!.anchors[0]!.price).toBe(bar.high);
+        h.editor.setSwitches({ magnet: true });
+        h.editor.arm('trendLine');
+        h.finger([
+            [h.x(20), nearHigh],
+            [h.x(40), h.y(90)]
+        ]);
+        expect(h.drawings.at(-1)!.anchors[0]!.price).toBe(bar.high);
+    });
+
+    test('a click that began before the tool was armed places nothing', () => {
+        const h = new Harness();
+        h.editor.arm('horizontalLine');
+        h.editor.handle({ type: 'click', x: 100, y: 100, pointer: 'touch', modifiers: NO_MODIFIERS }, h.space, () => null);
+        expect(h.drawings).toHaveLength(0);
+        expect(h.editor.tool).toBe('horizontalLine');
     });
 });
 

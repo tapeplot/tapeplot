@@ -595,6 +595,14 @@ interface FinerBarSummary {
     readonly largestDifference: number | null;
 }
 
+// FingerPlacement: interface
+interface FingerPlacement {
+    x: number;
+    y: number;
+    landed: LocatedPoint;
+    drawing: boolean;
+}
+
 // fitFinerBars: function
 function fitFinerBars(bars: readonly Bar[], intervalSeconds: number, finer: FinerBars, closes?: ArrayLike<number>): FinerBarFit;
 
@@ -626,6 +634,7 @@ type Gesture = {
     points: LocatedPoint[];
     preview: LocatedPoint | null;
     pressed: boolean;
+    finger: FingerPlacement | null;
 }
  | {
     kind: 'pressed';
@@ -2364,6 +2373,7 @@ interface ViewportBehavior {
     wheel: boolean;
     pinch: boolean;
     dragPan: boolean;
+    touchPageScroll: boolean;
     priceAxisDrag: boolean;
     separatorDrag: boolean;
     keyboard: boolean;

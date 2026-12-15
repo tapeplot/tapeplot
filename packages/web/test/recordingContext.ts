@@ -149,8 +149,8 @@ export class RecordingContext {
         this.log.push(['fill', this.fillStyleValue], ...(path ?? this.current).calls);
     }
 
-    stroke(path: RecordingPath): void {
-        this.log.push(['stroke', this.strokeStyleValue, this.lineWidthValue], ...path.calls);
+    stroke(path?: RecordingPath): void {
+        this.log.push(['stroke', this.strokeStyleValue, this.lineWidthValue], ...(path ?? this.current).calls);
     }
 
     fillRect(x: number, y: number, width: number, height: number): void {

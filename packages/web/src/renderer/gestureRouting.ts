@@ -27,7 +27,17 @@ import type {
     ViewportBehavior
 } from '@tapeplot/core';
 import { CHROME } from '../theme/tokens';
-import type { ChartPoint, DragIntent, GestureHandlers, GlideIntent, KeyIntent, PinchIntent, WheelIntent } from './gestures';
+import type {
+    ChartPoint,
+    DragIntent,
+    GestureHandlers,
+    GlideIntent,
+    KeyIntent,
+    PinchIntent,
+    PointerDetails,
+    PressTerms,
+    WheelIntent
+} from './gestures';
 import type { ChartHit } from './hitTest';
 
 /**
@@ -98,7 +108,8 @@ interface ScaleGesture {
 
 /**
  * What a drag moves, decided by what lay under the point where it began.
- * - `time`: a pane or the time axis; the view pans, and a pane with a fixed range moves vertically as well.
+ * - `time`: a pane or the time axis; the view pans, and a pane with a fixed range moves vertically as well, except under a
+ *   finger on a chart the page scrolls past, where up and down are the page's.
  * - `priceAxis`: the pane's price scale stretches or squeezes about its middle.
  * - `separator`: height moves between the panes either side.
  */
@@ -128,6 +139,7 @@ export function gestureHandlers(router: GestureRouter, items: ItemGestures, requ
             router.hover(point);
             items.pointer(point);
         },
+        press: (point, details) => router.press(point, details),
         click: (point) => {
             router.click(point);
             items.click(point);
@@ -160,6 +172,8 @@ export class GestureRouter implements Omit<GestureHandlers, 'requestFrame'> {
     private pinchTarget: PinchTarget | null = null;
     /** What the current drag moves; null when no drag is under way or it began on something that does not move. */
     private dragTarget: DragTarget | null = null;
+    /** Whether the latest press was a finger's or pen's on a chart the page scrolls past. */
+    private sharedPress = false;
     /** The chart's own crosshair, from the pointer or the keyboard; null when it has none. */
     private target: CrosshairTarget | null = null;
 
@@ -237,6 +251,20 @@ export class GestureRouter implements Omit<GestureHandlers, 'requestFrame'> {
             index: xToIndex(view, hit.x),
             price: scale && box.height > 0 ? scaleToPrice(scale, box.height, hit.y) : null
         };
+    }
+
+    /**
+     * What a press may become. With `touchPageScroll` a finger's swipe up or down is the page's unless it begins on
+     * something the chart moves that way: a price axis or a separator.
+     */
+    press(point: ChartPoint, details: PointerDetails): PressTerms {
+        const { dragPan, pinch, touchPageScroll, priceAxisDrag } = this.host.behavior();
+        const moves = dragPan || pinch;
+        this.sharedPress = moves && touchPageScroll && details.pointerType !== 'mouse';
+        if (!moves) return { page: 'any', holds: true, places: false };
+        const { kind } = this.host.hit(point);
+        const gripped = (kind === 'priceAxis' && priceAxisDrag) || kind === 'separator';
+        return { page: touchPageScroll && !gripped ? 'vertical' : 'none', holds: true, places: false };
     }
 
     click(point: ChartPoint): void {
@@ -484,7 +512,7 @@ export class GestureRouter implements Omit<GestureHandlers, 'requestFrame'> {
                 return { kind: 'separator', above: hit.above, weights: this.panes.weights(), heights: this.panes.fixedHeights(), dy: 0 };
             case 'pane': {
                 if (!dragPan) return null;
-                const fixed = this.panes.panes[hit.pane]?.options.range !== 'auto';
+                const fixed = !this.sharedPress && this.panes.panes[hit.pane]?.options.range !== 'auto';
                 return { kind: 'time', fixed: fixed ? this.scaleGesture(hit.pane, 0) : null, glides: true };
             }
             // Dragging the time axis pans as dragging a pane does, but like every drag begun on an axis it

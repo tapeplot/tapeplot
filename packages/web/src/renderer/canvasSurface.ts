@@ -1,5 +1,5 @@
 import type { ViewportBehavior } from '@tapeplot/core';
-import { syncCanvasAccess } from './canvasAccess';
+import { syncCanvasAccess, syncTouchAction } from './canvasAccess';
 
 /**
  * The chart's canvas element and what belongs to it alone: its size in CSS and device pixels, the screen's
@@ -26,11 +26,11 @@ export class CanvasSurface {
         this.canvas = document.createElement('canvas');
         // The outline is drawn inside the canvas so a container that clips its content cannot hide it.
         this.canvas.style.cssText =
-            'display:block;width:100%;height:100%;touch-action:none;cursor:crosshair;user-select:none;-webkit-user-select:none;-webkit-touch-callout:none;outline-offset:-2px';
+            'display:block;width:100%;height:100%;cursor:crosshair;user-select:none;-webkit-user-select:none;-webkit-touch-callout:none;outline-offset:-2px';
         const ctx = this.canvas.getContext('2d', { alpha: false });
         if (!ctx) throw new Error('This browser did not provide a 2D canvas context');
         this.ctx = ctx;
-        this.syncAccess(behavior);
+        this.syncAccess(behavior, false);
         container.append(this.canvas);
     }
 
@@ -82,8 +82,10 @@ export class CanvasSurface {
         this.canvas.style.cursor = cursor;
     }
 
-    syncAccess(behavior: ViewportBehavior): void {
+    /** Follows the behavior, and whether a drawing tool is armed, which takes every touch. */
+    syncAccess(behavior: ViewportBehavior, toolArmed: boolean): void {
         syncCanvasAccess(this.canvas, behavior);
+        syncTouchAction(this.canvas, behavior, toolArmed);
     }
 
     /** Draws the focus ring, if it is shown, in `accent`: for a change of theme. */
@@ -96,7 +98,6 @@ export class CanvasSurface {
         this.syncFocusRing(accent);
     }
 
-    /** Stops following the container and takes the canvas off the page. */
     /** A copy of what the canvas shows now, at its full pixel size. */
     copy(): HTMLCanvasElement {
         const { canvas } = this;
@@ -109,6 +110,7 @@ export class CanvasSurface {
         return copy;
     }
 
+    /** Stops following the container and takes the canvas off the page. */
     destroy(): void {
         this.listeners.abort();
         this.resizeObserver?.disconnect();

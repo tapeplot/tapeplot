@@ -109,11 +109,12 @@ describe('scale padding', () => {
 });
 
 describe('behavior switches', () => {
-    test('changes keep the other switches, and the defaults are how the chart always behaved', () => {
+    test('changes keep the other switches, and every gesture is on by default', () => {
         expect(DEFAULT_BEHAVIOR).toEqual({
             wheel: true,
             pinch: true,
             dragPan: true,
+            touchPageScroll: true,
             priceAxisDrag: true,
             separatorDrag: true,
             keyboard: true,

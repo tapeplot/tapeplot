@@ -258,6 +258,9 @@ const LINE_TOLERANCE: Readonly<Record<PointerKind, number>>;
 // lineColumnExtent: function
 function lineColumnExtent(series: ValueSeries, first: number, last: number, out: PriceExtent): boolean;
 
+// locatePoint: function
+function locatePoint(space: DrawingSpace, x: number, y: number, magnet: boolean): LocatedPoint;
+
 // lowerBound: function
 function lowerBound(sorted: ArrayLike<number>, value: number): number;
 

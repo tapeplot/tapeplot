@@ -25,7 +25,7 @@ export type { DrawingLook, DrawingShowing, DrawingSources, DrawingText, Geometry
 export { DRAWING_HISTORY_DEPTH } from './drawingHistory';
 export { HANDLE_RADIUS, LINE_TOLERANCE, hitTestDrawings } from './drawingHitTest';
 export { isNumberedDrawingId } from './drawingIds';
-export { MAGNET_DISTANCE, MEASURE_ID, NO_MODIFIERS, PREVIEW_ID } from './drawingInteraction';
+export { MAGNET_DISTANCE, MEASURE_ID, NO_MODIFIERS, PREVIEW_ID, locatePoint } from './drawingInteraction';
 export { formatDuration } from './duration';
 export { MarkerColumnMerger } from './markerColumns';
 export type { MarkerColumnSink, MarkerFillSink } from './markerColumns';

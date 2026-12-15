@@ -61,6 +61,7 @@ import { renderFrame } from './frame';
 import { Gestures, type GestureHandlers, type KeyIntent } from './gestures';
 import { GestureRouter, gestureHandlers, type GestureCursor, type GestureHost } from './gestureRouting';
 import { paneCoordinates } from './paneCoordinates';
+import { drawMagnifier } from './magnifier';
 import { ItemTracker, type DrawnFrame, type ItemHost } from './itemTracker';
 import { lastPriceChangeText, type OverlayAxis } from './paneOverlays';
 import { settleLayout } from './settle';
@@ -157,6 +158,7 @@ class CanvasViewport implements CanvasViewportHandle {
         this.items = new ItemTracker(this.itemHost());
         this.barInterval = options.barIntervalSeconds;
         this.drawingLayer = new DrawingLayer(this.drawingHost(), this.drawings);
+        this.drawings.onToolChange(() => this.syncAccess());
         this.label = options.label ?? null;
         this.access = new ChartAccess(
             options.container,
@@ -325,7 +327,7 @@ class CanvasViewport implements CanvasViewportHandle {
         const before = this.behaviorState;
         const next = changeBehavior(before, changes);
         this.behaviorState = next;
-        this.surface.syncAccess(next);
+        this.syncAccess();
         this.access.takeKeys(next.keyboard);
         // A gesture the user can no longer make stops where it is.
         this.router.followBehavior(next);
@@ -504,8 +506,11 @@ class CanvasViewport implements CanvasViewportHandle {
 
     captureFrame(): HTMLCanvasElement {
         this.assertAlive();
-        this.draw();
-        return this.surface.copy();
+        this.draw(false);
+        const copy = this.surface.copy();
+        // A finger may be placing a point meanwhile: its magnifier goes back on the screen, and not into the picture.
+        this.drawMagnifier();
+        return copy;
     }
 
     setAccess(changes: Partial<ChartAccessSettings>): void {
@@ -692,6 +697,17 @@ class CanvasViewport implements CanvasViewportHandle {
         return true;
     }
 
+    /** Draws the magnifier over the frame on screen while a finger places a point or drags a handle. */
+    private drawMagnifier(): void {
+        const spot = this.drawingLayer.magnified();
+        if (spot && this.drawn) drawMagnifier(this.surface.ctx, this.drawn.frame, spot);
+    }
+
+    /** Matches the canvas to the behavior and to whether a drawing tool is armed. */
+    private syncAccess(): void {
+        this.surface.syncAccess(this.behaviorState, this.drawings.tool !== null);
+    }
+
     private invalidate(): void {
         this.settled = false;
         if (!this.destroyed) this.access.changed();
@@ -731,7 +747,8 @@ class CanvasViewport implements CanvasViewportHandle {
         return { view, paneWidth: this.geometry.paneWidth(), slots: this.slots.index, candles: this.axis.candles };
     }
 
-    private draw(): void {
+    /** Draws the chart, with the magnifier over a finger that is placing a point unless `magnify` is false. */
+    private draw(magnify = true): void {
         if (this.frameRequest !== null) cancelAnimationFrame(this.frameRequest);
         this.frameRequest = null;
         if (this.destroyed) return;
@@ -793,6 +810,7 @@ class CanvasViewport implements CanvasViewportHandle {
         const stats = renderFrame(ctx, frame);
         for (const [index, pane] of contents.entries()) this.stats.set(pane, stats[index] ?? null);
         this.drawn = { frame, panes: contents.slice() };
+        if (magnify) this.drawMagnifier();
         const panesWithData = panes.reduce((count, pane) => (pane.scale && pane.height > 0 ? count + 1 : count), 0);
         this.reportFrame({ slots: this.axis.length, panes: panes.length, panesWithData });
         this.marks.drawn(mark);

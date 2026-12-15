@@ -71,6 +71,14 @@ const DUPLICATE_OFFSET = 12;
 /** A nudge with Shift held moves this many slots or price steps. */
 const NUDGE_SHIFT_FACTOR = 10;
 
+/**
+ * A finger that armed a tool and travels less than this in a straight line, in CSS pixels, is tapping: it draws nothing
+ * until it is further from where it landed.
+ */
+export const FINGER_TAP_SLOP = 10;
+/** A finger that lifts nearer than this to where it landed tapped, so nobody gets a tiny line they did not mean. */
+export const FINGER_LINE_MIN = 16;
+
 /** How many points a pointer places for each tool; a tool's other anchors are worked out from them (`placementAnchors`). */
 export const PLACEMENT_POINTS: Readonly<Record<DrawingTool, number>> = {
     trendLine: 2,
@@ -91,13 +99,32 @@ export const PREVIEW_ID = '__placing';
 export const MEASURE_ID = '__measure';
 
 /**
+ * A finger pressed while a tool is armed. It places nothing until it lifts, so a second finger, a canceled touch or Escape
+ * can take it back.
+ */
+export interface FingerPlacement {
+    /** Where it landed, in CSS pixels from the price pane's top-left corner, and the point of data picked there. */
+    x: number;
+    y: number;
+    landed: LocatedPoint;
+    /**
+     * Whether it is drawing: the press that places the first of two or more points has been dragged away from where it
+     * landed. The shape then runs from `landed` to the preview under the finger.
+     */
+    drawing: boolean;
+}
+
+/**
  * What the pointer is doing with the drawings now, as `InteractionState.gesture`: nothing, placing, pressing, dragging,
  * editing or measuring.
  */
 export type Gesture =
     | { kind: 'none' }
-    /** A tool is armed. `pressed`: a mouse press placed the last point, and a drag from it places the next on release. */
-    | { kind: 'placing'; points: LocatedPoint[]; preview: LocatedPoint | null; pressed: boolean }
+    /**
+     * A tool is armed. `points` are the points placed for good. `pressed`: a mouse or pen press placed the last point, and
+     * a drag from it places the next on release. `finger`: the finger that will place what it shows when it lifts.
+     */
+    | { kind: 'placing'; points: LocatedPoint[]; preview: LocatedPoint | null; pressed: boolean; finger: FingerPlacement | null }
     /** A press on a drawing, taken by the drawings, not yet a drag. */
     | { kind: 'pressed'; id: string; handle: number | null; x: number; y: number }
     | { kind: 'dragging'; id: string; handle: number | null; x: number; y: number; original: Drawing; draft: Drawing }
@@ -146,6 +173,7 @@ export type InteractionEvent =
           y: number;
           pointer: PointerKind;
           modifiers: Modifiers;
+          /** On `end`: the browser canceled the pointer, or a second finger landed on a press that was placing a point. */
           canceled: boolean;
       }
     /** `key` as a keyboard event names it. */
@@ -277,11 +305,22 @@ function placementAnchors(tool: DrawingTool, points: readonly LocatedPoint[], sp
     return anchors;
 }
 
+/** A tool armed and nothing placed yet. */
+const placingNothing = (): Extract<Gesture, { kind: 'placing' }> => ({
+    kind: 'placing',
+    points: [],
+    preview: null,
+    pressed: false,
+    finger: null
+});
+
 /** The drawing a placement in progress shows: its placed points and the preview. Null before the first point. */
 export function placementDrawing(state: InteractionState, space: DrawingSpace): Drawing | null {
     const { gesture, tool } = state;
     if (gesture.kind !== 'placing' || tool === null) return null;
-    const points = gesture.preview ? [...gesture.points, gesture.preview] : gesture.points;
+    const points = [...gesture.points];
+    if (gesture.finger?.drawing) points.push(gesture.finger.landed);
+    if (gesture.preview) points.push(gesture.preview);
     if (points.length === 0) return null;
     return {
         id: PREVIEW_ID,
@@ -479,7 +518,7 @@ function finishPlacement(
         tool: keep ? tool : null,
         selection: id,
         hot: null,
-        gesture: keep ? { kind: 'placing', points: [], preview: null, pressed: false } : { kind: 'none' },
+        gesture: keep ? placingNothing() : { kind: 'none' },
         editing: tool === 'callout' ? id : state.editing
     };
     return result(next, true, { type: 'add', drawing });
@@ -494,11 +533,73 @@ function placePoint(
     context: StepContext,
     space: DrawingSpace
 ): StepResult {
-    const gesture =
-        state.gesture.kind === 'placing' ? state.gesture : { kind: 'placing' as const, points: [], preview: null, pressed: false };
+    const gesture = state.gesture.kind === 'placing' ? state.gesture : placingNothing();
     const points = [...gesture.points, constrainPlacement(tool, gesture.points, point, false)];
     if (points.length >= PLACEMENT_POINTS[tool]) return finishPlacement({ ...state, captured: pressed }, tool, points, context, space);
-    return result({ ...state, captured: pressed, gesture: { kind: 'placing', points, preview: null, pressed } }, true);
+    return result({ ...state, captured: pressed, gesture: { kind: 'placing', points, preview: null, pressed, finger: null } }, true);
+}
+
+/**
+ * A finger went down while a tool is armed: its point shows under it at once, and is placed when it lifts (see
+ * `liftFinger`). The press that places the first of several points shows where it landed and, dragged, draws from there.
+ */
+function pressFinger(state: InteractionState, tool: DrawingTool, x: number, y: number, at: LocatedPoint, shift: boolean): StepResult {
+    const gesture = state.gesture.kind === 'placing' ? state.gesture : placingNothing();
+    const landed = constrainPlacement(tool, gesture.points, at, shift);
+    return result(
+        {
+            ...state,
+            hot: null,
+            captured: true,
+            gesture: { ...gesture, preview: landed, pressed: false, finger: { x, y, landed, drawing: false } }
+        },
+        true
+    );
+}
+
+/** Whether a press is the first of a tool with several points, which a drag may draw from. */
+const startsShape = (tool: DrawingTool, points: readonly LocatedPoint[]): boolean => points.length === 0 && PLACEMENT_POINTS[tool] > 1;
+
+/** The finger moved: the preview follows it, from where it landed once it is far enough away to be drawing. */
+function moveFinger(
+    state: InteractionState,
+    tool: DrawingTool,
+    gesture: Extract<Gesture, { kind: 'placing' }>,
+    finger: FingerPlacement,
+    event: { x: number; y: number },
+    at: LocatedPoint,
+    shift: boolean
+): InteractionState {
+    if (!startsShape(tool, gesture.points))
+        return { ...state, gesture: { ...gesture, preview: constrainPlacement(tool, gesture.points, at, shift) } };
+    const drawing = finger.drawing || Math.hypot(event.x - finger.x, event.y - finger.y) >= FINGER_TAP_SLOP;
+    if (!drawing) return state;
+    return {
+        ...state,
+        gesture: { ...gesture, preview: constrainPlacement(tool, [finger.landed], at, shift), finger: { ...finger, drawing } }
+    };
+}
+
+/**
+ * The finger lifted, which places what it showed: the point under it, or, for the first press of a tool with several
+ * points, the point where it landed and, when it was dragged at least `FINGER_LINE_MIN` away, the one under it too.
+ */
+function liftFinger(
+    state: InteractionState,
+    tool: DrawingTool,
+    gesture: Extract<Gesture, { kind: 'placing' }>,
+    finger: FingerPlacement,
+    event: { x: number; y: number },
+    at: LocatedPoint,
+    shift: boolean,
+    context: StepContext,
+    space: DrawingSpace
+): StepResult {
+    const first = startsShape(tool, gesture.points);
+    const drew = first && Math.hypot(event.x - finger.x, event.y - finger.y) >= FINGER_LINE_MIN;
+    const placed = first ? finger.landed : constrainPlacement(tool, gesture.points, at, shift);
+    const one = placePoint(state, tool, placed, false, context, space);
+    return drew ? placePoint(one.state, tool, constrainPlacement(tool, [placed], at, shift), false, context, space) : one;
 }
 
 function armed(state: InteractionState, tool: DrawingTool | null): InteractionState {
@@ -507,7 +608,7 @@ function armed(state: InteractionState, tool: DrawingTool | null): InteractionSt
         tool,
         hot: null,
         editing: null,
-        gesture: tool === null ? { kind: 'none' } : { kind: 'placing', points: [], preview: null, pressed: false },
+        gesture: tool === null ? { kind: 'none' } : placingNothing(),
         captured: false
     };
 }
@@ -520,8 +621,8 @@ function onKey(state: InteractionState, key: string, modifiers: Modifiers, conte
         const { gesture } = state;
         if (gesture.kind === 'dragging') return result({ ...state, gesture: { kind: 'held' } }, true);
         if (gesture.kind === 'measuring') return result({ ...state, gesture: { kind: 'none' }, captured: false }, true);
-        if (gesture.kind === 'placing' && gesture.points.length > 0)
-            return result({ ...state, gesture: { ...gesture, points: [], preview: null, pressed: false }, captured: false }, true);
+        if (gesture.kind === 'placing' && (gesture.points.length > 0 || gesture.finger))
+            return result({ ...state, gesture: placingNothing(), captured: false }, true);
         if (state.tool !== null) return result(armed(state, null), true);
         if (state.selection !== null) return result({ ...state, selection: null }, true);
         return result(state, false);
@@ -590,7 +691,9 @@ export function stepDrawings(state: InteractionState, event: InteractionEvent, c
             // With points placed, the shape stays as the pointer left it, so the next point can be put back where it was;
             // with none, the shape that followed the pointer goes with it.
             const preview =
-                gesture.kind === 'placing' && !gesture.pressed && gesture.points.length === 0 ? { ...gesture, preview: null } : gesture;
+                gesture.kind === 'placing' && !gesture.pressed && !gesture.finger && gesture.points.length === 0
+                    ? { ...gesture, preview: null }
+                    : gesture;
             return result({ ...state, hot: null, gesture: preview }, false);
         }
         case 'hover': {
@@ -616,9 +719,9 @@ export function stepDrawings(state: InteractionState, event: InteractionEvent, c
             const cleared: InteractionState =
                 gesture.kind === 'measuring' && !gesture.active ? { ...state, gesture: { kind: 'none' } } : state;
             if (tool !== null) {
-                // A touch places its points by taps, so a touch drag still pans the chart.
-                if (event.pointer === 'touch' || !space) return result(cleared, false);
+                if (!space) return result(cleared, false);
                 const point = locatePoint(space, event.x, event.y, settings.magnet !== inverts(event.modifiers));
+                if (event.pointer === 'touch') return pressFinger(cleared, tool, event.x, event.y, point, event.modifiers.shift);
                 const placing = cleared.gesture.kind === 'placing' ? cleared.gesture : null;
                 const constrained = placing ? constrainPlacement(tool, placing.points, point, event.modifiers.shift) : point;
                 return placePoint(cleared, tool, constrained, true, context, space);
@@ -647,15 +750,20 @@ export function stepDrawings(state: InteractionState, event: InteractionEvent, c
             if (!state.captured) return result(state, false);
             const ending = event.phase === 'end';
             const released = (next: InteractionState): InteractionState => (ending ? { ...next, captured: false } : next);
+            // A finger's press that places nothing takes back only itself; the points placed before it stay.
+            if (gesture.kind === 'placing' && gesture.finger && ending && (event.canceled || !space))
+                return result(released({ ...state, gesture: { ...gesture, preview: null, finger: null } }), true);
             if (gesture.kind === 'placing' && tool !== null && space) {
-                if (!gesture.pressed) return result(released(state), true);
+                const { finger } = gesture;
+                if (!gesture.pressed && !finger) return result(released(state), true);
                 if (ending && event.canceled) return result(released(armed(state, tool)), true);
-                const point = constrainPlacement(
-                    tool,
-                    gesture.points,
-                    locatePoint(space, event.x, event.y, settings.magnet !== inverts(event.modifiers)),
-                    event.modifiers.shift
-                );
+                const at = locatePoint(space, event.x, event.y, settings.magnet !== inverts(event.modifiers));
+                const { shift } = event.modifiers;
+                if (finger)
+                    return ending
+                        ? liftFinger(state, tool, gesture, finger, event, at, shift, context, space)
+                        : result(moveFinger(state, tool, gesture, finger, event, at, shift), true);
+                const point = constrainPlacement(tool, gesture.points, at, shift);
                 if (!ending) return result({ ...state, gesture: { ...gesture, preview: point } }, true);
                 const placed = placePoint({ ...state, gesture: { ...gesture, pressed: false } }, tool, point, false, context, space);
                 return { ...placed, state: { ...placed.state, captured: false } };
@@ -709,18 +817,7 @@ export function stepDrawings(state: InteractionState, event: InteractionEvent, c
         }
         case 'click': {
             if (tool !== null) {
-                if (event.pointer === 'touch' && space) {
-                    const placing = gesture.kind === 'placing' ? gesture : null;
-                    const point = locatePoint(space, event.x, event.y, settings.magnet !== inverts(event.modifiers));
-                    return placePoint(
-                        state,
-                        tool,
-                        placing ? constrainPlacement(tool, placing.points, point, event.modifiers.shift) : point,
-                        false,
-                        context,
-                        space
-                    );
-                }
+                // A finger's press that was taken ends as a drag, so a finger's click is of a press made before the tool was armed.
                 const placing = gesture.kind === 'placing' ? { ...gesture, pressed: false } : gesture;
                 return result({ ...state, gesture: placing, captured: false }, true);
             }

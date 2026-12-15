@@ -13,8 +13,7 @@ export type LastPriceChange = 'previousClose' | 'none' | { text: string };
 
 /**
  * How the chart responds to the user and what it shows besides the data. Every switch can be changed
- * after the chart is made, with `CanvasViewportHandle.setBehavior`; the defaults are how the chart
- * always behaved.
+ * after the chart is made, with `CanvasViewportHandle.setBehavior`.
  */
 export interface ViewportBehavior {
     /**
@@ -27,6 +26,16 @@ export interface ViewportBehavior {
     pinch: boolean;
     /** A drag through a pane or along the time axis pans the chart, and a flick glides on. */
     dragPan: boolean;
+    /**
+     * A finger that swipes up or down over the chart scrolls the page, as it would anywhere else on it, while a sideways
+     * swipe pans the chart, two fingers pinch, and a finger held still shows the crosshair, which then follows it every
+     * way. A touch that begins on a price axis, a separator or the selected drawing, or while a drawing tool is armed, is
+     * the chart's whichever way it goes. A one-finger drag then never moves a price scale set by hand up or down; drag its
+     * axis instead. Off, the chart takes every touch, as suits a chart that fills the screen. A pen follows the same rule,
+     * and a mouse is unaffected. A change applies from the next touch. A chart that neither pans nor pinches leaves
+     * touches to the page whatever this says.
+     */
+    touchPageScroll: boolean;
     /** A drag, the wheel or a pinch on the price axis stretches that pane's scale. Off, the wheel there acts as it does over the pane. */
     priceAxisDrag: boolean;
     /** A drag on a separator moves height between the panes either side. */
@@ -60,6 +69,7 @@ export const DEFAULT_BEHAVIOR: Readonly<ViewportBehavior> = /* @__PURE__ */ deep
     wheel: true,
     pinch: true,
     dragPan: true,
+    touchPageScroll: true,
     priceAxisDrag: true,
     separatorDrag: true,
     keyboard: true,
@@ -70,7 +80,17 @@ export const DEFAULT_BEHAVIOR: Readonly<ViewportBehavior> = /* @__PURE__ */ deep
     rightMargin: 0
 });
 
-const SWITCHES = ['wheel', 'pinch', 'dragPan', 'priceAxisDrag', 'separatorDrag', 'keyboard', 'crosshairPrice', 'periodBands'] as const;
+const SWITCHES = [
+    'wheel',
+    'pinch',
+    'dragPan',
+    'touchPageScroll',
+    'priceAxisDrag',
+    'separatorDrag',
+    'keyboard',
+    'crosshairPrice',
+    'periodBands'
+] as const;
 const LAST_PRICE: readonly LastPriceDisplay[] = ['lineAndTag', 'tag', 'none'];
 
 /** The behavior with some switches changed. Throws, naming the switch, on a value it cannot take, and on a name it does not know. */
