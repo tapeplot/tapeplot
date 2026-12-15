@@ -86,11 +86,36 @@ The `behavior` option holds switches that `setBehavior` changes later. Their def
 
 - `wheel` (off leaves the wheel to the page), `pinch`, `dragPan`, `priceAxisDrag`, `separatorDrag` and `keyboard`:
   all on by default.
+- `touchPageScroll`: on. A finger's swipe up or down over the chart scrolls the page (see [Touch](#touch)).
 - `crosshairPrice`: on.
 - `lastPrice`: `lineAndTag`, `tag` or `none`.
 - `lastPriceChange`: `previousClose`, `none` or `{ text }`.
 - `periodBands`: on.
 - `rightMargin`: the number of empty slots after the last bar (0).
+
+### Touch
+
+With `touchPageScroll` on, the default, a page scrolls past its charts under a finger:
+
+| A finger                                                   | Does                                                                                |
+| ---------------------------------------------------------- | ----------------------------------------------------------------------------------- |
+| Swipes mainly up or down                                   | Scrolls the page; the chart does not move                                           |
+| Drags mainly sideways                                      | Pans time, and a flick glides on; never moves a price scale set by hand             |
+| Is held still                                              | Shows the crosshair, which then follows it every way while the page stays           |
+| Drags from a price axis, a separator, the selected drawing | Stretches the scale, resizes the panes, moves the drawing; the page stays           |
+| Taps                                                       | Clicks; twice on a price axis or the time axis, fits it again; never zooms the page |
+| Is joined by a second                                      | Pinches: zooms and pans time, or stretches the price scale from its axis            |
+
+While a drawing tool is armed every touch is the chart's (see [drawing with a finger](drawings.md#using-the-tools)).
+
+With `touchPageScroll` off the chart takes every touch, and one finger also moves a price scale set by hand up and down.
+Turn it off for a chart that fills the screen, where there is no page to scroll. A change applies from the next touch.
+
+A pen follows a finger's rules here, and a mouse is never affected. A chart with both `dragPan` and `pinch` off leaves
+every swipe to the page, whatever `touchPageScroll` says.
+
+The chart does this with the canvas's `touch-action` style (`pan-y`, or `none` where it takes every touch) and by
+preventing the touch events of a gesture that turns out to be its own. Don't set `touch-action` on the canvas yourself.
 
 ## Scenes
 

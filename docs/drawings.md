@@ -100,7 +100,8 @@ document and clears history. `onSelectionChange`, `onToolChange`, `onSwitchesCha
   point. A horizontal line, a vertical line and a VWAP take one point; a channel three (the second sets the first
   side's end, the third the other side's offset); every other tool two. A position's second point sets its right edge
   and target, with the stop at half that distance the other way. After a placement the pointer comes back unless
-  `keepDrawing` is on. Escape drops the points placed, then disarms, then clears the selection.
+  `keepDrawing` is on. Escape drops the points placed, then disarms, then clears the selection. With a finger, see
+  Touch below.
 - **Magnet** (`magnet` switch): time always snaps to a slot; with the magnet on, price snaps to the nearest open, high,
   low or close of that bar within 12 CSS pixels. Ctrl or Cmd held turns it the other way for the
   gesture. Shift keeps a trend line, ray, ruler or channel side level.
@@ -110,9 +111,23 @@ document and clears history. `onSelectionChange`, `onToolChange`, `onSwitchesCha
   under the pointer is drawn a pixel heavier and sets the cursor (move, grab over a handle, crosshair while placing).
 - **Reach**: a line is found within half its width plus 4 CSS pixels of a mouse or pen (10 for a finger), and a
   handle within 6 (22 for a finger).
-- **Touch**: a tap places a point, a tap on a drawing selects it, and a drag pans the chart unless it starts on the
-  selected drawing, which it then moves. There is no magnifying loupe: a finger covers the point it places, and the
-  magnet is the way to put a point on a bar's price exactly.
+- **Touch**: a tap on a drawing selects it, and a drag that starts on the selected drawing moves it. While a tool is
+  armed the chart takes every touch, so the page does not scroll, and a finger places a point when it lifts, however
+  long it was down:
+    - The first point of a tool with two or more: press and drag to draw. The first point is where the finger landed and
+      the second is under it as it lifts. A tap, or a drag that ends within 16 CSS pixels of where it began, places the
+      first point alone, where the finger landed.
+    - The only point of a tool with one, and every later point: the shape shows under the finger at once and follows it
+      until it lifts.
+    - A second finger takes back what the first was placing, and the two pinch the chart; points placed before stay. The
+      finger left after a pinch pans. A touch the browser cancels places nothing.
+- **Magnifier**: while a finger places a point or drags a handle, a round magnifier shows the chart under it at twice
+  the size, with a small crosshair at the exact point picked, snapped as it will be placed. It sits above the finger, or
+  beside or below it where there is no room, and always inside the chart. It is on the screen only: `captureFrame()`
+  and the exports never have it, and neither does a mouse or a pen.
+- **Reading the state**: `drawings.state.tool` is the armed tool and, while its `gesture.kind` is `placing`,
+  `gesture.points` are the points placed for good. What a finger still down would place is in `gesture.preview` and
+  `gesture.finger`.
 - **Keys** work while the chart has the focus, and never while the user types in an input, a text area or an editable
   element. A key the drawings use is not passed on, so it does not scroll the page:
 

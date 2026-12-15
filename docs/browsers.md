@@ -9,7 +9,11 @@ What the test suites run in, and what they do not:
   inside a worker, and WebKit at two device pixels to the CSS pixel.
 - **The Android System WebView**: a check of loading, pixel density and touch gestures that runs on a device or an
   emulator (below).
-- **Not tested**: Safari itself (only Playwright's WebKit build), iOS devices, and real Android phones. No screen
+- **Touches** made by the browser itself, which scroll the page or cancel the pointer, only in Chrome
+  (`touch.pw.ts`) and the Android WebView: no test can send them to Firefox or WebKit, where the pages get the pointer
+  events a touch screen gives instead.
+- **Not tested** by any suite: Safari itself (only Playwright's WebKit build), iOS devices, and real Android phones. The
+  touch rules were tried by hand in Mobile Safari in the iOS 27.2 Simulator, not on an iPhone. No screen
   reader has been run against the charts or the player.
 
 ## Other browsers
@@ -64,10 +68,12 @@ non-zero if any fails:
   canvas's backing store is its CSS size times that ratio, to the nearest pixel;
 - through touch events: a one-finger drag pans by exactly its distance over the slot width, with no glide after a
   finger held still; a 3x pinch triples the slot width and keeps the bar under the fingers, and the reverse pinch
-  restores the view; a pinch cannot zoom out past every bar; a vertical drag on the chart neither scrolls the page
-  nor moves the chart, while the same drag below it scrolls; a held finger shows the crosshair, which follows it and
-  goes when it lifts; dragging a separator moves height between the two panes beside it; a tap on a marker reports
-  `itemClick` with the marker's id.
+  restores the view; a pinch cannot zoom out past every bar; a vertical drag on the chart scrolls the page and does not
+  move the chart, and with `touchPageScroll` off does neither; a vertical drag on the price axis stretches the scale and
+  does not scroll; a held finger shows the crosshair, which follows it every way without the page scrolling and goes
+  when it lifts; dragging a separator moves height between the two panes beside it; with a tool armed, a press and drag
+  draws a line, a slow tap places a point and a pinch places nothing, none of them scrolling the page; a tap on a marker
+  reports `itemClick` with the marker's id.
 
 It prints the WebView's user agent and device pixel ratio. An emulator draws without a graphics processor (the
 check boots one with SwiftShader), so on an emulator it proves the charts are correct there, not that they are fast.

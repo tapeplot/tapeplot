@@ -4,6 +4,27 @@ Every change to what the packages export or do is listed here, in the format of
 [Keep a Changelog](https://keepachangelog.com/en/1.1.0/). Until 1.0, a minor version may change or remove exports,
 and each such change is listed here (see [docs/api.md](docs/api.md)).
 
+## Unreleased
+
+### Added
+
+- **Touch**: `ViewportBehavior` gains `touchPageScroll`, on by default. A finger's swipe up or down over a chart scrolls
+  the page; a sideways one pans, two fingers pinch, and a finger held still shows the crosshair, which then follows it
+  every way. Drags from a price axis, a separator or the selected drawing stay the chart's.
+- **Drawings**: a press and drag with a finger draws a line, and a tap of any length places a point. The chart takes
+  every touch while a tool is armed. `FingerPlacement` is the finger's part of the `placing` gesture.
+- **Drawings**: a magnifier over the finger while it places a point or drags a handle. It is on the screen only, never
+  in `captureFrame()` or an export.
+
+### Changed
+
+- **Touch**: a chart no longer takes a finger's swipe up or down, and a one-finger drag no longer moves a price scale set
+  by hand up or down. Set `touchPageScroll: false` for both as they were.
+- **Drawings**: with a tool armed, a one-finger drag draws instead of panning the chart; two fingers still pan and zoom.
+- **Drawings**: a finger or pen held still on a drawing it has taken, or while a tool is armed, no longer turns into the
+  crosshair, so a slow drag moves the drawing.
+- `Gesture`'s `placing` kind has a new field, `finger`; `points` are still the points placed for good.
+
 ## 0.2.0 - 2026-12-15
 
 ### Changed
