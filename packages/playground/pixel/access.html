@@ -1,0 +1,37 @@
+<!doctype html>
+<html lang="en">
+    <head>
+        <meta charset="utf-8" />
+        <title>Tapeplot: the chart for a screen reader</title>
+        <link rel="stylesheet" href="./page.css" />
+        <style>
+            #controls,
+            #mirror {
+                width: 1200px;
+                padding: 8px 0;
+                color: #d8d8d8;
+                font: 13px/1.5 sans-serif;
+            }
+            #mirror p {
+                margin: 4px 0;
+            }
+            #mirror strong {
+                color: #ffffff;
+            }
+        </style>
+    </head>
+    <body>
+        <div id="controls">
+            <label>Instrument <input id="instrument" value="DEMO" size="16" /></label>
+            <label><input id="announce" type="checkbox" checked /> Announce keyboard inspection</label>
+        </div>
+        <div id="chart"></div>
+        <!-- What the chart gives a screen reader, shown for sighted testers; hidden from screen readers, which read the chart's own. -->
+        <div id="mirror" aria-hidden="true">
+            <p><strong>Accessible name:</strong> <span id="name-mirror"></span></p>
+            <p><strong>Description:</strong> <span id="description-mirror"></span></p>
+            <p><strong>Last announcement:</strong> <span id="live-mirror"></span></p>
+        </div>
+        <script type="module" src="./access.tsx"></script>
+    </body>
+</html>

@@ -1,0 +1,24 @@
+<!doctype html>
+<html lang="en">
+    <head>
+        <meta charset="utf-8" />
+        <title>Pixel fixture: a log pane beside the same pane drawn linear once it holds a value at zero</title>
+        <link rel="stylesheet" href="./page.css" />
+        <style>
+            #chart {
+                display: flex;
+            }
+            .side {
+                width: 50%;
+                height: 100%;
+            }
+        </style>
+    </head>
+    <body>
+        <div id="chart">
+            <div id="positive" class="side"></div>
+            <div id="zero" class="side"></div>
+        </div>
+        <script type="module" src="./logFallback.ts"></script>
+    </body>
+</html>

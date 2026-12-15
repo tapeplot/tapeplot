@@ -1,0 +1,597 @@
+// @tapeplot/core/internal, for Tapeplot's own packages and outside the stability promise: every export and its
+// declaration, read from the declarations the build writes, comments and private members left out. Written by
+// `bun run api:report`; do not edit it by hand. A change here is reviewed like any other (docs/api.md).
+
+// AnchoredVwap: class
+class AnchoredVwap {
+    constructor(anchor: number);
+    get anchorBar(): number;
+    setAnchor(anchor: number): void;
+    sync(bars: BarSeries): void;
+    get lastBar(): number;
+    value(bar: number): number;
+}
+
+// anchorSlot: function
+function anchorSlot(time: UnixSeconds, drawnIntervalSeconds: number, chartIntervalSeconds: number, times: ArrayLike<number>): number;
+
+// BarReference: class
+class BarReference {
+    readonly extent: PriceExtent;
+    reset(): void;
+    read(geometry: SceneGeometry, index: number): boolean;
+}
+
+// BarSpan: interface
+interface BarSpan {
+    first: number;
+    last: number;
+}
+
+// CALLOUT_TEXT_LAYOUT: const
+const CALLOUT_TEXT_LAYOUT: {
+    readonly fontSize: number;
+    readonly lineHeight: number;
+    readonly padX: 8;
+    readonly padY: 6;
+};
+
+// calloutBox: function
+function calloutBox(drawn: DrawnDrawing): {
+    left: number;
+    top: number;
+    width: number;
+    height: number;
+} | null;
+
+// carryIndex: function
+function carryIndex(index: number, from: TimeMapping, to: TimeMapping): number | null;
+
+// changeBehavior: function
+function changeBehavior(current: Readonly<ViewportBehavior>, changes: Partial<ViewportBehavior>): ViewportBehavior;
+
+// changeChartAccess: function
+function changeChartAccess(current: Readonly<ChartAccessSettings>, changes: Partial<ChartAccessSettings>): ChartAccessSettings;
+
+// clampView: function
+function clampView(view: TimeView, barCount: number, width: number, keepBars: number): TimeView;
+
+// closesUp: function
+function closesUp(open: number, close: number, flat: FlatBar | undefined): boolean;
+
+// ColumnBand: interface
+interface ColumnBand {
+    left: number;
+    right: number;
+    fill: string;
+}
+
+// columnBars: function
+function columnBars(from: number, spacing: number, column: number, count: number, out: BarSpan): boolean;
+
+// crosshairReading: function
+function crosshairReading(series: PaneSeries, index: number): SeriesReading | null;
+
+// dayLineColumns: function
+function dayLineColumns(dayStarts: readonly number[], view: TimeView, ratio: number, columns: number): number[];
+
+// decimalsText: function
+function decimalsText(value: number, decimals: NonNullable<StoryNumberStyle['decimals']>, grouping?: boolean): string;
+
+// deepFreeze: function
+function deepFreeze<T>(value: T): T;
+
+// DEFAULT_CHART_ACCESS: const
+const DEFAULT_CHART_ACCESS: Readonly<ChartAccessSettings>;
+
+// defaultDrawingOptions: function
+function defaultDrawingOptions<T extends DrawingTool>(tool: T): DrawingOptionsByTool[T];
+
+// describeView: function
+function describeView(chart: DescribedChart, words?: ChartWords): string | null;
+
+// DRAWING_COLOR_NAMES: const
+const DRAWING_COLOR_NAMES: readonly DrawingColorName[];
+
+// DRAWING_DASHES: const
+const DRAWING_DASHES: readonly DrawingDash[];
+
+// DRAWING_HISTORY_DEPTH: const
+const DRAWING_HISTORY_DEPTH = 100;
+
+// DRAWING_TOOL_NAMES: const
+const DRAWING_TOOL_NAMES: Readonly<Record<DrawingTool, string>>;
+
+// DRAWING_TOOLS: const
+const DRAWING_TOOLS: readonly DrawingTool[];
+
+// DRAWING_WIDTHS: const
+const DRAWING_WIDTHS: readonly number[];
+
+// drawingGeometry: function
+function drawingGeometry(drawing: Drawing, input: GeometryInput, showing: DrawingShowing): DrawnDrawing | null;
+
+// DrawingLook: interface
+interface DrawingLook {
+    stroke(color: DrawingColor): string;
+    ink(color: DrawingColor): string;
+    tint(hex: string, opacity: number): string;
+    text: string;
+    label: string;
+    muted: string;
+    bg: string;
+    accent: string;
+    pos: string;
+    neg: string;
+    chipLine: string;
+}
+
+// DrawingShowing: interface
+interface DrawingShowing {
+    hot: boolean;
+    selected: boolean;
+}
+
+// DrawingSources: interface
+interface DrawingSources {
+    bars: BarSeries | null;
+    lastSlot: number;
+    vwap(drawing: DrawingOf<'anchoredVwap'>, anchorBar: number): AnchoredVwap | null;
+    lastPriceBand?: {
+        top: number;
+        bottom: number;
+    } | null;
+}
+
+// DrawingText: interface
+interface DrawingText {
+    price(value: number): string;
+    change(from: number, to: number): PriceChangeText;
+    time(time: UnixSeconds): string;
+    measure: MeasureText;
+}
+
+// evidenceKnownFrom: function
+function evidenceKnownFrom(evidence: StoryEvidence, times: ArrayLike<number>, interval: number): UnixSeconds;
+
+// evidenceTimes: function
+function evidenceTimes(evidence: StoryEvidence): number[];
+
+// ExactShapeSink: type
+type ExactShapeSink = (item: ShapeItem, style: number) => void;
+
+// fitView: function
+function fitView(barCount: number, width: number, limits: SlotWidthLimits): TimeView;
+
+// formatDuration: function
+function formatDuration(seconds: number): string;
+
+// GeometryInput: interface
+interface GeometryInput {
+    projection: DrawingProjection;
+    text: DrawingText;
+    look: DrawingLook;
+    sources: DrawingSources;
+}
+
+// gesturePanScale: function
+function gesturePanScale(scale: PriceScale, height: number, dy: number): PriceScale;
+
+// gestureSpacingLimits: function
+function gestureSpacingLimits(barCount: number, rightMargin: number, width: number, spacing: number, limits: SlotWidthLimits): SlotWidthLimits;
+
+// gestureZoomScale: function
+function gestureZoomScale(scale: PriceScale, height: number, anchorY: number, factor: number): PriceScale;
+
+// HANDLE_RADIUS: const
+const HANDLE_RADIUS: Readonly<Record<PointerKind, number>>;
+
+// hitScenePass: function
+function hitScenePass(scene: Scene, geometry: SceneGeometry, x: number, y: number, pass: ScenePass, options: SceneHitOptions): SceneHit;
+
+// hitTestDrawings: function
+function hitTestDrawings(drawn: readonly DrawnDrawing[], x: number, y: number, pointer: PointerKind): DrawingHit | null;
+
+// hitTestScene: function
+function hitTestScene(scene: Scene, geometry: SceneGeometry, x: number, y: number, options: SceneHitOptions): string | null;
+
+// indexToX: const
+const indexToX: (view: TimeView, index: number) => number;
+
+// isArrow: const
+const isArrow: (shape: MarkerShape) => boolean;
+
+// isNumberedDrawingId: const
+const isNumberedDrawingId: (id: string) => boolean;
+
+// joinedColumnExtent: function
+function joinedColumnExtent(series: ValueSeries, first: number, last: number, out: PriceExtent): boolean;
+
+// joinedFillExtent: function
+function joinedFillExtent(series: ValueSeries, first: number, last: number, out: PriceExtent): boolean;
+
+// LABEL_GAP: const
+const LABEL_GAP = 3;
+
+// labelHeight: const
+const labelHeight: (size: TextSize) => number;
+
+// labelLeft: function
+function labelLeft(placement: TextPlacement, radius: number, gap: number, width: number): number;
+
+// labelOwnerIsText: const
+const labelOwnerIsText: (owner: number) => boolean;
+
+// labelOwnerPosition: const
+const labelOwnerPosition: (owner: number) => number;
+
+// labelTextLeft: const
+const labelTextLeft: (boxLeft: number) => number;
+
+// labelTop: function
+function labelTop(placement: TextPlacement, radius: number, gap: number, height: number): number;
+
+// labelWidth: const
+const labelWidth: (textWidth: number) => number;
+
+// laneCount: function
+function laneCount(lane: SceneLane<SceneItem>, fromIndex: number, toIndex: number): number;
+
+// lastReading: function
+function lastReading(series: PaneSeries, bars: BarSeries | null): SeriesReading | null;
+
+// layOutDrawingLabels: function
+function layOutDrawingLabels(drawn: readonly DrawnDrawing[]): void;
+
+// LevelSpan: interface
+interface LevelSpan {
+    left: number | null;
+    right: number | null;
+}
+
+// levelSpan: function
+function levelSpan(level: LevelLine, slots: TimeIndex | null, view: TimeView, width: number): LevelSpan | null;
+
+// LINE_TOLERANCE: const
+const LINE_TOLERANCE: Readonly<Record<PointerKind, number>>;
+
+// lineColumnExtent: function
+function lineColumnExtent(series: ValueSeries, first: number, last: number, out: PriceExtent): boolean;
+
+// lowerBound: function
+function lowerBound(sorted: ArrayLike<number>, value: number): number;
+
+// MAGNET_DISTANCE: const
+const MAGNET_DISTANCE = 12;
+
+// MARKER_GAP: const
+const MARKER_GAP = 4;
+
+// MarkerColumnMerger: class
+class MarkerColumnMerger {
+    columns: number;
+    merge(lane: MarkerLane, range: SceneRange, geometry: SceneGeometry, fromIndex: number, toIndex: number, open: MarkerFillSink, sink: MarkerColumnSink): void;
+}
+
+// MarkerColumnSink: type
+type MarkerColumnSink = (fill: number, x: number, top: number, bottom: number) => void;
+
+// MarkerFillSink: type
+type MarkerFillSink = (fill: number) => void;
+
+// markerSizes: function
+function markerSizes(lane: MarkerLane, slotWidth: number): MarkerSizes;
+
+// markerY: function
+function markerY(lane: MarkerLane, i: number, geometry: SceneGeometry, bars: BarReference, sizes?: MarkerSizes): number;
+
+// MAX_CALLOUT_TEXT: const
+const MAX_CALLOUT_TEXT = 2000;
+
+// MEASURE_ID: const
+const MEASURE_ID = "__measure";
+
+// MERGED_MARKER_PAD: const
+const MERGED_MARKER_PAD = 2;
+
+// mergeTimes: function
+function mergeTimes(sets: readonly (readonly {
+    time: UnixSeconds;
+}[])[]): UnixSeconds[];
+
+// MINUS: const
+const MINUS = "\u2212";
+
+// NO_MODIFIERS: const
+const NO_MODIFIERS: Readonly<Modifiers>;
+
+// PaneBox: interface
+interface PaneBox {
+    top: number;
+    height: number;
+}
+
+// paneLabel: function
+function paneLabel(scale: PriceScale, price: number, options: PriceTextOptions): string;
+
+// PaneSizing: interface
+interface PaneSizing {
+    weights: number[];
+    fixed: (number | null)[];
+}
+
+// PaneStack: class
+class PaneStack {
+    constructor(axis: SlotAxis | BarSeries, decimals: number, onChange: () => void);
+    get panes(): readonly PaneContents[];
+    get count(): number;
+    pane(index: PaneIndex): PaneContents;
+    addPane(weight: number): PaneIndex;
+    removePane(index: PaneIndex): void;
+    movePane(from: PaneIndex, to: PaneIndex): void;
+    setSeriesOrder(index: PaneIndex, handles: readonly SeriesHandle<unknown>[]): void;
+    setWeight(index: PaneIndex, weight: number): void;
+    weights(): number[];
+    setWeights(weights: readonly number[]): void;
+    setFixedHeight(index: PaneIndex, height: number | null): void;
+    fixedHeights(): (number | null)[];
+    setSizes(weights: readonly number[], heights: readonly (number | null)[]): void;
+    setScene(index: PaneIndex, scene: Scene | null): void;
+    scaleOptions(index: PaneIndex): PriceScaleOptions;
+    setScaleOptions(index: PaneIndex, changes: Partial<PriceScaleOptions>): void;
+    assertTimesFit(): void;
+    resetScales(): void;
+    setBars(bars: readonly Bar[]): void;
+    setTimes(times: readonly UnixSeconds[]): void;
+    updateBar(bar: Bar): 'appended' | 'replaced';
+    appendTime(time: UnixSeconds): 'appended' | 'unchanged';
+    addLine(index: PaneIndex, style: LineSeriesStyle): ValueSeriesHandle<LineSeriesStyle>;
+    addArea(index: PaneIndex, style: AreaStyle): ValueSeriesHandle<AreaStyle>;
+    addHistogram(index: PaneIndex, style: HistogramStyle): ValueSeriesHandle<HistogramStyle>;
+    addRange(index: PaneIndex, style: RangeStyle): RangeSeriesHandle;
+    addLevel(index: PaneIndex, level: LevelLine): LevelHandle;
+    fit(range: BarRange): void;
+    destroy(): void;
+    drawnMode(index: PaneIndex, range: BarRange | null): PriceScaleMode;
+}
+
+// PaneTickOptions: interface
+interface PaneTickOptions extends PriceTextOptions {
+    floor?: number;
+}
+
+// paneTicks: function
+function paneTicks(scale: PriceScale, height: number, minSpacing: number, options: PaneTickOptions, labelHeight?: number): ScaleTick[];
+
+// paneValueAt: function
+function paneValueAt(pane: PaneContents, candles: BarSeries | null, index: number): number | null;
+
+// panView: const
+const panView: (view: TimeView, dx: number) => TimeView;
+
+// PREVIEW_ID: const
+const PREVIEW_ID = "__placing";
+
+// PriceChangeText: interface
+interface PriceChangeText {
+    amount: string;
+    percent: string | null;
+}
+
+// priceChangeText: function
+function priceChangeText(from: number, to: number, options: PriceTextOptions): PriceChangeText;
+
+// rangeView: function
+function rangeView(range: BarRange, width: number, limits: SlotWidthLimits): TimeView;
+
+// ratioText: function
+function ratioText(ratio: number): string;
+
+// resizeView: const
+const resizeView: (view: TimeView, oldWidth: number, newWidth: number) => TimeView;
+
+// ribbonEnd: function
+function ribbonEnd(lane: RibbonLane, position: number, lastIndex: number | undefined, toIndex: number): number;
+
+// ribbonsInView: function
+function ribbonsInView(lane: RibbonLane, fromIndex: number, toIndex: number, out: number[]): number[];
+
+// sameBox: const
+const sameBox: (a: SceneBox, b: SceneBox) => boolean;
+
+// sameBoxes: const
+const sameBoxes: (a: readonly SceneBox[], b: readonly SceneBox[]) => boolean;
+
+// scaleLabel: function
+function scaleLabel(scale: PriceScale, price: number, decimals: number): string;
+
+// ScaleTick: interface
+interface ScaleTick {
+    value: number;
+    label: string;
+}
+
+// scaleToPrice: function
+function scaleToPrice(scale: PriceScale, height: number, y: number): number;
+
+// scaleToY: function
+function scaleToY(scale: PriceScale, height: number, price: number): number;
+
+// scaleToYFunction: function
+function scaleToYFunction(scale: PriceScale, height: number): (price: number) => number;
+
+// SCENE_LABEL_PAD_X: const
+const SCENE_LABEL_PAD_X = 3;
+
+// SCENE_LABEL_PAD_Y: const
+const SCENE_LABEL_PAD_Y = 2;
+
+// sceneExtent: function
+function sceneExtent(scene: Scene, fromIndex: number, toIndex: number, out: PriceExtent): boolean;
+
+// SceneHit: type
+type SceneHit = string | null | undefined;
+
+// SceneHitOptions: interface
+interface SceneHitOptions {
+    fromIndex: number;
+    toIndex: number;
+    maxMarkers: number;
+    maxShapes?: number;
+    tolerance: number;
+    measureText?: MeasureText;
+    labels?: SceneLabels;
+    drawnLabels?: SceneLabels;
+}
+
+// ScenePass: type
+type ScenePass = 'above' | 'below';
+
+// SceneRange: interface
+interface SceneRange {
+    start: number;
+    end: number;
+}
+
+// sceneRange: function
+function sceneRange(scene: SortedSceneItems, fromIndex: number, toIndex: number): SceneRange;
+
+// SECONDS_PER_DAY: const
+const SECONDS_PER_DAY = 86400;
+
+// separatorSizes: function
+function separatorSizes(weights: readonly number[], fixed: readonly (number | null)[], above: number, dy: number, available: number, pixelRatio: number, minHeight: number, gap?: number): PaneSizing;
+
+// SeriesBox: interface
+interface SeriesBox {
+    scale: PriceScale;
+    top: number;
+    height: number;
+}
+
+// seriesBox: function
+function seriesBox(series: PaneSeries, paneScale: PriceScale | null, paneHeight: number): SeriesBox | null;
+
+// SeriesReading: interface
+interface SeriesReading {
+    value: number;
+    color: string;
+}
+
+// sessionBands: function
+function sessionBands(runs: readonly SessionRun[], view: TimeView, ratio: number, columns: number, fills: SessionFills): ColumnBand[];
+
+// SessionRun: interface
+interface SessionRun {
+    from: number;
+    to: number;
+    kind: SessionKind;
+    tradingDay: number;
+}
+
+// SessionRuns: class
+class SessionRuns {
+    constructor(calendar: SessionCalendar);
+    setTimes(times: readonly UnixSeconds[]): void;
+    runs(from: number, to: number): SessionRun[];
+    dayStarts(from: number, to: number): number[];
+}
+
+// ShapeColumns: class
+class ShapeColumns {
+    inView: number;
+    exact: number;
+    merged: number;
+    columns: number;
+    split(lane: ShapeLane, fromIndex: number, toIndex: number, slotWidth: number, maxShapes: number, exact: ExactShapeSink, column: ShapeColumnSink): void;
+}
+
+// ShapeColumnSink: type
+type ShapeColumnSink = (style: number, column: number, low: number, high: number, count: number) => void;
+
+// signedPercent: function
+function signedPercent(percent: number): string;
+
+// SlotAxis: class
+class SlotAxis {
+    readonly bars: BarSeries;
+    constructor(bars?: BarSeries);
+    get mode(): AxisMode;
+    get time(): readonly UnixSeconds[];
+    get length(): number;
+    get candles(): BarSeries | null;
+    setBars(bars: readonly Bar[]): void;
+    updateBar(bar: Bar): 'appended' | 'replaced';
+    setTimes(times: readonly UnixSeconds[]): void;
+    appendTime(time: UnixSeconds): 'appended' | 'unchanged';
+}
+
+// slotOpenTime: function
+function slotOpenTime(slot: number, chartInterval: number, times: ArrayLike<number>): UnixSeconds;
+
+// SlotWidthLimits: interface
+interface SlotWidthLimits {
+    min: number;
+    max: number;
+}
+
+// stackPanes: function
+function stackPanes(weights: readonly number[], available: number, pixelRatio: number, minHeight: number, fixed?: readonly (number | null)[], gap?: number): PaneBox[];
+
+// STORY_CALLS: const
+const STORY_CALLS: readonly StoryCall[];
+
+// storyResultInView: function
+function storyResultInView(prepared: PreparedStory, view: ReplayView<StoryItem>): LiveResult;
+
+// storyValueText: const
+const storyValueText: (value: number) => string;
+
+// TEXT_FONT_SIZES: const
+const TEXT_FONT_SIZES: Readonly<Record<TextSize, number>>;
+
+// textHoldsNumeral: function
+function textHoldsNumeral(text: StoryText): boolean;
+
+// TickRank: const
+const TickRank: {
+    readonly minute: 1;
+    readonly fiveMinutes: 2;
+    readonly quarterHour: 3;
+    readonly halfHour: 4;
+    readonly hour: 5;
+    readonly twoHours: 6;
+    readonly fourHours: 7;
+    readonly day: 8;
+    readonly week: 9;
+    readonly month: 10;
+    readonly quarter: 11;
+    readonly halfYear: 12;
+    readonly year: 13;
+    readonly fiveYears: 14;
+    readonly decade: 15;
+};
+
+// TimeMapping: interface
+interface TimeMapping {
+    indexToTime(index: number): UnixSeconds | null;
+    timeToIndex(time: UnixSeconds): number | null;
+}
+
+// tradeProfitPerUnit: function
+function tradeProfitPerUnit(trade: TradeSpan): number;
+
+// upperBound: function
+function upperBound(sorted: ArrayLike<number>, value: number): number;
+
+// viewAxis: const
+const viewAxis: (view: TimeView) => LinearTimeAxis;
+
+// viewRange: const
+const viewRange: (view: TimeView, width: number) => BarRange;
+
+// xToIndex: const
+const xToIndex: (view: TimeView, x: number) => number;
+
+// zoomView: function
+function zoomView(view: TimeView, anchorX: number, factor: number, limits: SlotWidthLimits): TimeView;

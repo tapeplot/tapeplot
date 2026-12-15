@@ -1,0 +1,159 @@
+// @tapeplot/web/internal, for Tapeplot's own packages and outside the stability promise: every export and its
+// declaration, read from the declarations the build writes, comments and private members left out. Written by
+// `bun run api:report`; do not edit it by hand. A change here is reviewed like any other (docs/api.md).
+
+// ACCESS_TIMING: const
+const ACCESS_TIMING: {
+    readonly describeQuietMs: 400;
+    readonly describeMaxWaitMs: 2000;
+    readonly announceSettleMs: 300;
+};
+
+// CardViewport: interface
+interface CardViewport {
+    coordinates(pane: PaneIndex): PaneCoordinates;
+    paneTop(pane: PaneIndex): number;
+    paneSizes(): PaneSize[];
+}
+
+// contrastRatio: function
+function contrastRatio(first: string, second: string): number;
+
+// inkOn: function
+function inkOn(fill: string, theme: Pick<ChartTheme, 'bg' | 'text'>): string;
+
+// loadStoryFonts: function
+function loadStoryFonts(fonts?: ExportFontSet, faces?: readonly StoryFontFace[]): Promise<void>;
+
+// MeasureContext: interface
+interface MeasureContext {
+    font: string;
+    measureText(text: string): {
+        width: number;
+    };
+}
+
+// measuredTextCount: const
+const measuredTextCount: () => number;
+
+// renderScene: function
+function renderScene(ctx: DrawContext, scene: Scene, projection: SceneProjection, options: RenderSceneOptions): RenderSceneStats;
+
+// RenderSceneOptions: interface
+interface RenderSceneOptions {
+    fromIndex: number;
+    toIndex: number;
+    maxMarkers: number;
+    maxShapes?: number;
+    layer: SceneLayer;
+    fontFamily?: string;
+    labels?: SceneLabels;
+    afterBands?: () => void;
+}
+
+// replayBehavior: function
+function replayBehavior(prices: StoryPrices): Partial<ViewportBehavior>;
+
+// resultHeadline: function
+function resultHeadline(result: LiveResult, theme: ChartTheme): {
+    text: string;
+    color: string;
+};
+
+// SceneProjection: type
+type SceneProjection = SceneGeometry;
+
+// sceneTextMeasure: function
+function sceneTextMeasure(ctx: MeasureContext, fontFamily: string): MeasureText;
+
+// STORY_CLIP_FORMATS: const
+const STORY_CLIP_FORMATS: readonly StoryFormatName[];
+
+// STORY_CLIP_FPS: const
+const STORY_CLIP_FPS = 30;
+
+// STORY_FORMAT_NAMES: const
+const STORY_FORMAT_NAMES: readonly StoryFormatName[];
+
+// STORY_LAYOUT_SIZES: const
+const STORY_LAYOUT_SIZES: {
+    readonly embedded: {
+        readonly width: 800;
+        readonly height: 500;
+    };
+    readonly preview: {
+        readonly width: 1200;
+        readonly height: 630;
+    };
+};
+
+// STORY_TITLE_CHIP: const
+const STORY_TITLE_CHIP: {
+    readonly height: 20;
+    readonly paddingX: 6;
+    readonly gap: 6;
+    readonly radius: 3;
+    readonly insetTop: 6;
+    readonly insetLeft: 8;
+    readonly title: {
+        family: string;
+        size: number;
+        line: number;
+        weight: number;
+        tracking: string;
+        caps: true;
+    };
+    readonly value: {
+        family: string;
+        size: number;
+        line: number;
+        weight: number;
+        tracking: string;
+    };
+};
+
+// storyCardAvoid: function
+function storyCardAvoid(viewport: CardViewport, card: NonNullable<StoryFrame['card']>, point: {
+    x: number;
+    y: number;
+}, chips: readonly CardBox[]): {
+    avoid: CardBox[];
+    keepOff: CardBox[];
+    protect: CardBox[];
+} | null;
+
+// StoryHeaderText: interface
+interface StoryHeaderText {
+    name: readonly string[];
+    basis: string | null;
+    headline: {
+        text: string;
+        color: string;
+    };
+    facts: readonly string[];
+}
+
+// storyHeaderText: function
+function storyHeaderText(input: {
+    prepared: PreparedStory;
+    result: LiveResult;
+    theme: ChartTheme;
+    illustrative: boolean;
+    blind: boolean;
+    basis: string | null;
+}): StoryHeaderText;
+
+// storyKeepClearBoxes: function
+function storyKeepClearBoxes(viewport: CardViewport, boxes: readonly CardBox[]): StoryKeepClear[];
+
+// storyPreviewText: function
+function storyPreviewText(prepared: PreparedStory, known?: {
+    cursorTime: number;
+    end: boolean;
+}): {
+    fills: string;
+    summary: string | null;
+};
+
+// VISUALLY_HIDDEN: const
+const VISUALLY_HIDDEN: Readonly<Record<string, string>>;

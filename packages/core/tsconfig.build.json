@@ -1,0 +1,15 @@
+{
+    // `bun run build` (scripts/build.ts): the package's declarations, from src/ into dist/. Bun bundles the JavaScript.
+    "extends": "./tsconfig.json",
+    "compilerOptions": {
+        "noEmit": false,
+        "declaration": true,
+        "emitDeclarationOnly": true,
+        "noEmitOnError": true,
+        "rootDir": "src",
+        "outDir": "dist",
+        // A declaration whose doc comment says `@internal` is left out of dist/: it is the package's own business.
+        "stripInternal": true
+    },
+    "include": ["src"]
+}

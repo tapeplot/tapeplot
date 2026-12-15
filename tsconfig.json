@@ -1,0 +1,12 @@
+{
+    // Lists the projects for editors and type-aware lint; `bun run type-check` checks each one.
+    "files": [],
+    "references": [
+        { "path": "./tsconfig.node.json" },
+        { "path": "./packages/core/tsconfig.json" },
+        { "path": "./packages/web/tsconfig.json" },
+        { "path": "./packages/react/tsconfig.json" },
+        { "path": "./packages/playground/tsconfig.json" },
+        { "path": "./packages/site/tsconfig.json" }
+    ]
+}

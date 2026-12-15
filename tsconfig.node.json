@@ -1,0 +1,26 @@
+{
+    // The Vite config and the build and pack scripts, which run in Bun rather than in the page.
+    "compilerOptions": {
+        "tsBuildInfoFile": "./node_modules/.tmp/tsconfig.node.tsbuildinfo",
+        "target": "ES2022",
+        "lib": ["ES2023"],
+        "module": "Node16",
+        "skipLibCheck": true,
+        "types": ["node"],
+        "moduleResolution": "node16",
+        "allowImportingTsExtensions": true,
+        "isolatedModules": true,
+        "moduleDetection": "force",
+        "noEmit": true,
+        "strict": true,
+        "noUnusedLocals": true,
+        "noUnusedParameters": true,
+        "noFallthroughCasesInSwitch": true,
+        "noUncheckedSideEffectImports": true,
+        "allowSyntheticDefaultImports": true,
+        "esModuleInterop": true
+    },
+    "include": ["vite.config.ts", "scripts/*.ts"],
+    // Tests run under `bun test`, whose types are not installed, as in the packages.
+    "exclude": ["scripts/*.test.ts"]
+}

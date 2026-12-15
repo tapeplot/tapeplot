@@ -1,0 +1,216 @@
+<!doctype html>
+<html lang="en">
+    <head>
+        <!--#include head-->
+        <title>Tapeplot: a chart library for market data</title>
+        <meta
+            name="description"
+            content="Tapeplot is a chart library for market data, written in TypeScript. It draws candles, series, panes, axes, drawings and trade marks on a Canvas 2D context, and it has no runtime dependencies."
+        />
+        <link rel="canonical" href="https://tapeplot.dev/" />
+        <meta property="og:type" content="website" />
+        <meta property="og:site_name" content="Tapeplot" />
+        <meta property="og:url" content="https://tapeplot.dev/" />
+        <meta property="og:title" content="Tapeplot: a chart library for market data" />
+        <meta
+            property="og:description"
+            content="A chart library for market data, written in TypeScript: candles, panes, drawings and trade stories replayed bar by bar, drawn on Canvas 2D with no dependencies."
+        />
+        <meta property="og:image" content="https://tapeplot.dev/og.png" />
+        <meta property="og:image:type" content="image/png" />
+        <meta property="og:image:width" content="1200" />
+        <meta property="og:image:height" content="630" />
+        <meta
+            property="og:image:alt"
+            content="A synthetic long trade replayed by Tapeplot's story player, on synthetic five-minute bars, with its result, its fills and the chart."
+        />
+        <meta name="twitter:card" content="summary_large_image" />
+        <meta name="twitter:title" content="Tapeplot: a chart library for market data" />
+        <meta
+            name="twitter:description"
+            content="A chart library for market data, written in TypeScript: candles, panes, drawings and trade stories replayed bar by bar, drawn on Canvas 2D with no dependencies."
+        />
+        <meta name="twitter:image" content="https://tapeplot.dev/og.png" />
+        <meta
+            name="twitter:image:alt"
+            content="A synthetic long trade replayed by Tapeplot's story player, on synthetic five-minute bars, with its result, its fills and the chart."
+        />
+        <script type="module" src="/src/main.ts"></script>
+    </head>
+    <body>
+        <!--#include header-->
+        <main id="main">
+            <section class="hero" aria-labelledby="title">
+                <div class="wrap">
+                    <h1 id="title">Tapeplot is a chart library for market data, written in TypeScript.</h1>
+                    <p class="lede">
+                        It draws candles, series, panes, axes, drawings and trade marks on a Canvas 2D context, and it has no runtime
+                        dependencies.
+                    </p>
+                    <p class="lede-links">
+                        <a href="https://github.com/tapeplot/tapeplot/blob/main/docs/getting-started.md">Getting started</a>
+                        <a href="#install">Install</a>
+                    </p>
+                </div>
+                <figure class="wrap wrap--wide demo">
+                    <div class="chart chart--hero" id="hero-chart" data-chart="waiting">
+                        <p class="chart__alt">
+                            A candle chart of a day of synthetic one-minute bars, with a 20-bar moving average over them and a volume pane
+                            under them. Tapeplot draws it in the page with script.
+                        </p>
+                    </div>
+                    <figcaption>
+                        Synthetic one-minute bars, not market data. Drag to pan; scroll or pinch to zoom. With the chart focused, Enter and
+                        the arrow keys read it out bar by bar.
+                    </figcaption>
+                </figure>
+            </section>
+
+            <section class="section" aria-labelledby="stories">
+                <div class="wrap">
+                    <h2 id="stories">Trade stories</h2>
+                    <div class="prose">
+                        <p>
+                            A trade story is one JSON document that holds a trade (its fills, its stops, why it was taken) and the market
+                            around it. Tapeplot replays it bar by bar without look-ahead: nothing on screen depends on anything after the
+                            moment shown. Evidence appears on the chart as it becomes known, and a decision card shows what the trade was
+                            decided on.
+                        </p>
+                        <p>
+                            The trade below is synthetic: a long trade on five-minute bars, taken on a break above the range of the first
+                            twelve bars. Press play to start it. Space plays and pauses, and the arrow keys step a bar. With reduced motion
+                            turned on, it plays a chapter at a time.
+                            <a href="https://github.com/tapeplot/tapeplot/blob/main/docs/story-player.md">Playing a story</a>
+                        </p>
+                    </div>
+                </div>
+                <div class="wrap wrap--wide demo">
+                    <div class="chart chart--story" id="story-player" data-chart="waiting">
+                        <p class="chart__alt">
+                            The story player: a synthetic long trade on five-minute bars, played bar by bar from the opening range through
+                            the entry to the exit, with its result above the chart and each step's caption under it. Tapeplot draws it in
+                            the page with script.
+                        </p>
+                    </div>
+                </div>
+            </section>
+
+            <section class="section" aria-labelledby="drawings">
+                <div class="wrap">
+                    <h2 id="drawings">Drawing tools</h2>
+                    <div class="prose">
+                        <p>
+                            Eleven tools, from trend lines to Fibonacci retracements and risk-reward boxes, saved as a plain JSON document
+                            in prices and times, with undo and redo.
+                        </p>
+                        <p>
+                            Pick the trend line or the zone on the rail at the left of the chart, then click two points, or press, drag and
+                            let go. Click a drawing to select it, and drag it to move it. Delete removes it, and Cmd or Ctrl+Z undoes. The
+                            bars are synthetic.
+                            <a href="https://github.com/tapeplot/tapeplot/blob/main/docs/drawings.md">Drawings</a>
+                        </p>
+                    </div>
+                </div>
+                <div class="wrap wrap--wide demo">
+                    <div class="chart chart--drawings" id="drawings-chart" data-chart="waiting">
+                        <p class="chart__alt">
+                            A candle chart of synthetic five-minute bars with the drawing tools: a rail of eleven tools at its left, from
+                            the trend line and the zone to the callout. Tapeplot draws it in the page with script.
+                        </p>
+                    </div>
+                </div>
+            </section>
+
+            <section class="section" aria-labelledby="install">
+                <div class="wrap">
+                    <h2 id="install">Install</h2>
+                    <div class="commands">
+                        <div class="command">
+                            <pre
+                                class="command__line"
+                            ><code><span class="command__run">npm install @tapeplot/core @tapeplot/web</span><span class="command__note">                                  # charts without React</span></code></pre>
+                            <button
+                                type="button"
+                                class="command__copy"
+                                data-copy="npm install @tapeplot/core @tapeplot/web"
+                                aria-label="Copy npm install @tapeplot/core @tapeplot/web"
+                                hidden
+                            >
+                                Copy
+                            </button>
+                        </div>
+                        <div class="command">
+                            <pre
+                                class="command__line"
+                            ><code><span class="command__run">npm install @tapeplot/core @tapeplot/web @tapeplot/react react react-dom</span><span class="command__note">  # with React 19.2 or later</span></code></pre>
+                            <button
+                                type="button"
+                                class="command__copy"
+                                data-copy="npm install @tapeplot/core @tapeplot/web @tapeplot/react react react-dom"
+                                aria-label="Copy npm install @tapeplot/core @tapeplot/web @tapeplot/react react react-dom"
+                                hidden
+                            >
+                                Copy
+                            </button>
+                        </div>
+                        <p class="visually-hidden" id="copy-status" role="status"></p>
+                    </div>
+                    <div class="prose">
+                        <p>
+                            Install the packages you import, all at the same version. Each package is ES modules only, ships TypeScript
+                            declarations, and has no style sheet to import.
+                        </p>
+                    </div>
+                    <div class="packages-wrap">
+                        <table class="packages">
+                            <thead>
+                                <tr>
+                                    <th scope="col">Package</th>
+                                    <th scope="col">What it holds</th>
+                                </tr>
+                            </thead>
+                            <tbody>
+                                <tr>
+                                    <th scope="row">
+                                        <a href="https://www.npmjs.com/package/@tapeplot/core"><code>@tapeplot/core</code></a>
+                                    </th>
+                                    <td>Trade stories, drawings, scenes, bar storage and price-scale math. No DOM.</td>
+                                </tr>
+                                <tr>
+                                    <th scope="row">
+                                        <a href="https://www.npmjs.com/package/@tapeplot/web"><code>@tapeplot/web</code></a>
+                                    </th>
+                                    <td>The canvas renderer, drawing tools, replay, PNG and MP4 export, and the themes.</td>
+                                </tr>
+                                <tr>
+                                    <th scope="row">
+                                        <a href="https://www.npmjs.com/package/@tapeplot/react"><code>@tapeplot/react</code></a>
+                                    </th>
+                                    <td>React components and hooks, the drawing controls and the trade-story player.</td>
+                                </tr>
+                            </tbody>
+                        </table>
+                    </div>
+                </div>
+            </section>
+
+            <section class="section" aria-labelledby="status">
+                <div class="wrap">
+                    <h2 id="status">Status</h2>
+                    <div class="prose">
+                        <p>
+                            Version 0.1.0, the first release. Until 1.0, a minor version may change or remove exports, and every such change
+                            is listed in the <a href="https://github.com/tapeplot/tapeplot/blob/main/CHANGELOG.md">changelog</a>.
+                        </p>
+                        <p>
+                            Tapeplot needs a browser with ES2022 and Canvas 2D. It is tested in Chrome and in Playwright's Firefox and
+                            WebKit builds. It has not been tested in Safari itself, on iOS or Android devices, or with a screen reader.
+                            <a href="https://github.com/tapeplot/tapeplot/blob/main/docs/browsers.md">Testing in other browsers</a>
+                        </p>
+                    </div>
+                </div>
+            </section>
+        </main>
+        <!--#include footer-->
+    </body>
+</html>

@@ -1,0 +1,26 @@
+node_modules
+dist
+coverage/
+*.log
+*.tgz
+
+# Local environment files
+.env*
+
+# Editor and system files
+.idea
+.DS_Store
+*.sw?
+
+# Playwright output (the pixel baselines are committed; failure artifacts and reports are not)
+packages/playground/pixel/test-results
+packages/playground/pixel/test-results-browsers
+packages/site/test-results
+playwright-report/
+blob-report/
+# A benchmark run of some modes only; a full run writes results/latest.json, which is committed
+packages/playground/bench/results/partial.json
+# A benchmark run with --data: its rows describe a private data file kept outside the repository
+packages/playground/bench/results/real-data.json
+# The Android check's build output: the shell app's package, classes and throwaway signing key, and the emulator log
+packages/playground/android/build

@@ -1,0 +1,864 @@
+// The public API of @tapeplot/web: every export and its declaration, read from the declarations the build
+// writes, comments and private members left out. Written by `bun run api:report`; do not edit it by hand. A change
+// here is a change to what users of the package can import, to be reviewed as such (docs/api.md).
+
+// AXIS_FONT_FAMILY: const
+const AXIS_FONT_FAMILY = "'JetBrains Mono', ui-monospace, SFMono-Regular, Menlo, monospace";
+
+// AxisLabel: interface
+interface AxisLabel {
+    at: number;
+    text: string;
+}
+
+// BlindFrame: interface
+interface BlindFrame {
+    time: PlayMs;
+    position: number;
+    chapter: number;
+    caption: string;
+    cursorTime: UnixSeconds;
+    illustrative: boolean;
+}
+
+// BlindStoryChart: class
+class BlindStoryChart {
+    readonly decision: StoryDecision;
+    constructor(viewport: ReplayViewport, bars: ReplaySource<unknown>, decision: StoryDecision, theme: ChartTheme);
+    show(playMs: PlayMs, chapterSteps?: boolean): BlindFrame;
+    setTheme(theme: ChartTheme): void;
+    dispose(): void;
+}
+
+// blueOrangeDark: const
+const blueOrangeDark: Readonly<DirectionPreset>;
+
+// blueOrangeLight: const
+const blueOrangeLight: Readonly<DirectionPreset>;
+
+// CanvasViewportHandle: interface
+interface CanvasViewportHandle extends PanedViewport<HTMLCanvasElement> {
+    readonly drawings: ChartDrawings;
+    sceneStats(pane: PaneIndex): RenderSceneStats | null;
+    setTheme(theme: ChartTheme): void;
+    setBehavior(changes: Partial<ViewportBehavior>): void;
+    behavior(): ViewportBehavior;
+    setAccess(changes: Partial<ChartAccessSettings>): void;
+    accessSettings(): ChartAccessSettings;
+    description(): ChartDescription;
+    isDestroyed(): boolean;
+    fitAll(): void;
+    setVisibleRange(range: BarRange): void;
+    measurePriceAxis(): void;
+}
+
+// CanvasViewportOptions: interface
+interface CanvasViewportOptions {
+    container: HTMLElement;
+    theme: ChartTheme;
+    barIntervalSeconds: number;
+    timeZone: string;
+    fontFamily?: string;
+    maxMarkers?: number;
+    minSlotWidth?: number;
+    maxSlotWidth?: number;
+    priceDecimals?: number;
+    label?: string;
+    access?: Partial<ChartAccessSettings>;
+    sessions?: SessionShadingOptions;
+    behavior?: Partial<ViewportBehavior>;
+}
+
+// CARD_CLEAR_BARS: const
+const CARD_CLEAR_BARS = 12;
+
+// CardBox: interface
+interface CardBox {
+    left: number;
+    top: number;
+    right: number;
+    bottom: number;
+}
+
+// CardFitInput: interface
+interface CardFitInput {
+    width: number;
+    height: number;
+    paneWidth: number;
+    paneHeight: number;
+    maxShare: number;
+    margin?: number;
+}
+
+// CardPlacement: interface
+interface CardPlacement {
+    left: number;
+    top: number;
+    side: 'left' | 'right' | 'above' | 'below';
+}
+
+// CardPlacementInput: interface
+interface CardPlacementInput {
+    x: number;
+    y: number;
+    width: number;
+    height: number;
+    paneWidth: number;
+    paneHeight: number;
+    avoid?: readonly CardBox[];
+    keepOff?: readonly CardBox[];
+    protect?: readonly CardBox[];
+    gap?: number;
+    margin?: number;
+}
+
+// ChartDrawings: class
+class ChartDrawings extends DrawingEditor {
+    constructor(options?: DrawingEditorOptions);
+    attachView(view: DrawingView): void;
+    duplicateSelection(): void;
+    removeSelection(): void;
+    selectionBounds(): DrawingBox | null;
+    textEditRequest(): DrawingTextEditRequest | null;
+    onTextEditRequest(listener: (request: DrawingTextEditRequest | null) => void): Unsubscribe;
+    framed(): void;
+    onFramed(listener: () => void): Unsubscribe;
+}
+
+// ChartTheme: interface
+interface ChartTheme {
+    bg: string;
+    panel: string;
+    line: string;
+    grid: string;
+    text: string;
+    muted: string;
+    up: string;
+    down: string;
+    accent: string;
+    onAccent: string;
+    pos: string;
+    neg: string;
+    label: string;
+    chipLine: string;
+    crosshairLine?: string;
+}
+
+// CHROME: const
+const CHROME: {
+    readonly chipHeight: 18;
+    readonly chipInset: 4;
+    readonly chipRadius: 2;
+    readonly chipDotRadius: 2.5;
+    readonly chipDotInset: 8.5;
+    readonly chipTextInset: 16;
+    readonly plainChipTextInset: 8;
+    readonly timeChipPadding: 7;
+    readonly tagNotch: 8;
+    readonly tagTextInset: 16;
+    readonly tagHeight: 19;
+    readonly tagHeightWithChange: 33;
+    readonly tagFontSize: 12;
+    readonly tagChangeFontSize: 9;
+    readonly lastPriceDot: 1;
+    readonly lastPricePeriod: 4;
+    readonly lastPriceFadeStart: 0.35;
+    readonly gridDot: 1;
+    readonly gridPeriod: 4;
+    readonly periodBandOpacity: 0.022;
+    readonly crosshairOpacity: 0.6;
+    readonly paneGap: 8;
+    readonly levelTitleFontSize: 10;
+    readonly levelPriceFontSize: 11;
+    readonly levelLabelGap: 6;
+    readonly levelLabelInset: 8;
+    readonly levelLabelOffset: 3;
+    readonly levelLabelHeight: 10;
+    readonly ribbonTintOpacity: 0.1;
+    readonly flagHeight: 18;
+    readonly flagNotch: 6;
+    readonly flagPadding: 5;
+    readonly flagOffset: 14;
+    readonly flagFontSize: 11;
+};
+
+// COMPANION_BARS: const
+const COMPANION_BARS = 40;
+
+// CompanionChart: class
+class CompanionChart {
+    readonly companion: PreparedCompanion;
+    readonly bars: number;
+    constructor(viewport: CompanionViewport, companion: PreparedCompanion, theme: ChartTheme, options?: CompanionChartOptions);
+    show(cursorTime: UnixSeconds, trade?: boolean): CompanionFrame;
+    setTheme(theme: ChartTheme): void;
+    dispose(): void;
+}
+
+// CompanionChartOptions: interface
+interface CompanionChartOptions {
+    readonly bars?: number;
+}
+
+// CompanionFrame: interface
+interface CompanionFrame {
+    readonly cursorTime: UnixSeconds;
+    readonly closedBars: number;
+    readonly forming: boolean;
+    readonly range: BarRange | null;
+}
+
+// CompanionViewport: type
+type CompanionViewport = ReplayViewport;
+
+// createCanvasViewport: function
+function createCanvasViewport(options: CanvasViewportOptions): CanvasViewportHandle;
+
+// darkTheme: const
+const darkTheme: Readonly<ChartTheme>;
+
+// decisionCardFits: function
+function decisionCardFits(input: CardFitInput): boolean;
+
+// decisionCardPlacement: function
+function decisionCardPlacement(input: CardPlacementInput): CardPlacement;
+
+// DirectionPreset: type
+type DirectionPreset = Pick<ChartTheme, 'up' | 'down' | 'pos' | 'neg'>;
+
+// DrawContext: type
+type DrawContext = CanvasRenderingContext2D | OffscreenCanvasRenderingContext2D;
+
+// DrawingBox: interface
+interface DrawingBox {
+    left: number;
+    top: number;
+    width: number;
+    height: number;
+}
+
+// drawingColor: function
+function drawingColor(color: DrawingColor, theme: ChartTheme): string;
+
+// DrawingTextEditRequest: interface
+interface DrawingTextEditRequest {
+    id: string;
+    text: string;
+    box: DrawingBox;
+}
+
+// DrawingView: interface
+interface DrawingView {
+    bounds(id: string): DrawingBox | null;
+    calloutBox(id: string): DrawingBox | null;
+    space(): DrawingSpace | null;
+}
+
+// ExportFontFace: interface
+interface ExportFontFace {
+    readonly status: string;
+    readonly weight: string;
+}
+
+// ExportFontSet: interface
+interface ExportFontSet {
+    load(font: string, text?: string): Promise<readonly ExportFontFace[]>;
+}
+
+// exportStoryClip: function
+function exportStoryClip(prepared: PreparedStory, options: StoryClipOptions): Promise<StoryClip>;
+
+// exportStoryStill: function
+function exportStoryStill(prepared: PreparedStory, options: StoryStillOptions): Promise<StoryStill>;
+
+// Frame: interface
+interface Frame {
+    width: number;
+    height: number;
+    pixelRatio: number;
+    paneWidth: number;
+    timeAxisTop: number;
+    theme: ChartTheme;
+    fontFamily: string;
+    view: TimeView;
+    lastIndex: number;
+    timeTicks: readonly TimeTick[];
+    panes: readonly FramePane[];
+    maxMarkers: number;
+    sessions: FrameSessions | null;
+    periods: FramePeriods | null;
+    crosshair: FrameCrosshair | null;
+    drawings?: FrameDrawings | null;
+}
+
+// FrameBand: interface
+interface FrameBand {
+    left: number;
+    right: number;
+    fill: string;
+}
+
+// FrameBar: interface
+interface FrameBar {
+    index: number;
+    high: number;
+    low: number;
+}
+
+// FrameCrosshair: interface
+interface FrameCrosshair {
+    x: number;
+    timeText: string;
+    level: FrameCrosshairLevel | null;
+}
+
+// FrameCrosshairLevel: interface
+interface FrameCrosshairLevel {
+    pane: number;
+    y: number;
+    priceText: string | null;
+}
+
+// FrameDot: interface
+interface FrameDot {
+    y: number;
+    color: string;
+    radius: number;
+}
+
+// FrameDrawings: interface
+interface FrameDrawings {
+    pane: number;
+    drawn: readonly DrawnDrawing[];
+    priceChips: readonly DrawingPriceChip[];
+    timeChips: readonly DrawingTimeChip[];
+}
+
+// FrameLevel: interface
+interface FrameLevel {
+    price: number;
+    color: string;
+    style: LevelStyle;
+    width: number | null;
+    left: number | null;
+    right: number | null;
+    title: string | null;
+    titleEnd: 'left' | 'right';
+    titleSide: 'above' | 'below';
+    titlePrice: string | null;
+    label: string | null;
+    id?: string;
+}
+
+// FrameOrigin: interface
+interface FrameOrigin {
+    readonly x: number;
+    readonly y: number;
+}
+
+// FramePane: interface
+interface FramePane {
+    top: number;
+    height: number;
+    scale: PriceScale | null;
+    priceLabels: readonly AxisLabel[];
+    bars: BarSeries | null;
+    series: readonly PaneSeries[];
+    levels: readonly FrameLevel[];
+    lastPrice: {
+        price: number;
+        text: string;
+        change: string | null;
+        rising: boolean;
+        line: boolean;
+    } | null;
+    seriesTags: readonly FrameSeriesTag[];
+    crosshairDots: readonly FrameDot[];
+    scene: Scene | null;
+    sceneLabels?: SceneLabels;
+    levelLabels?: PlacedLevelLabel[];
+}
+
+// FramePeriods: interface
+interface FramePeriods {
+    lines: readonly number[];
+    bands: readonly {
+        left: number;
+        right: number;
+    }[];
+}
+
+// FrameSeriesTag: interface
+interface FrameSeriesTag {
+    y: number;
+    color: string;
+    text: string;
+    title: string | null;
+    tag: boolean;
+    line: boolean;
+}
+
+// FrameSessions: interface
+interface FrameSessions {
+    bands: readonly FrameBand[];
+    dayLines: readonly number[];
+    dayLineColor: string | null;
+}
+
+// lightTheme: const
+const lightTheme: Readonly<ChartTheme>;
+
+// linkCharts: function
+function linkCharts<TFrame>(viewports: readonly PanedViewport<TFrame>[], options?: LinkChartsOptions): () => void;
+
+// LinkChartsOptions: interface
+interface LinkChartsOptions {
+    visibleRange?: boolean;
+    sharePriceAxisWidth?: boolean;
+}
+
+// MIN_TEXT_CONTRAST: const
+const MIN_TEXT_CONTRAST = 4.5;
+
+// MotionQuery: interface
+interface MotionQuery {
+    readonly matches: boolean;
+    addEventListener(type: 'change', listener: () => void): void;
+    removeEventListener(type: 'change', listener: () => void): void;
+}
+
+// PlacedLevelLabel: interface
+interface PlacedLevelLabel {
+    level: number;
+    title: string;
+    price: string | null;
+    titleWidth: number;
+    left: number;
+    right: number;
+    baseline: number;
+    top: number;
+    bottom: number;
+}
+
+// renderFrame: function
+function renderFrame(ctx: DrawContext, frame: Frame, origin?: FrameOrigin): (RenderSceneStats | null)[];
+
+// RenderSceneStats: interface
+interface RenderSceneStats {
+    candidates: number;
+    markers: number;
+    merged: boolean;
+    bands: number;
+    shapes: number;
+    exactShapes: number;
+    mergedShapes: number;
+    shapeColumns: number;
+    polygons: number;
+    ribbons: number;
+    flags: number;
+    labelCandidates: number;
+    labels: number;
+    labelsMeasured: number;
+}
+
+// REPLAY_BEHAVIOR: const
+const REPLAY_BEHAVIOR: Readonly<Partial<ViewportBehavior>>;
+
+// ReplayDriver: class
+class ReplayDriver {
+    readonly clock: ReplayClock;
+    constructor(clock: ReplayClock, options?: ReplayDriverOptions);
+    get reducedMotion(): boolean;
+    get scheduled(): boolean;
+    get disposed(): boolean;
+    current(): ReplayFrameTime;
+    subscribe(listener: (frame: ReplayFrameTime) => void): Unsubscribe;
+    play(): void;
+    pause(): void;
+    toggle(): void;
+    seek(playMs: PlayMs): void;
+    setSpeed(speed: number): void;
+    setReducedMotion(reduced: boolean | null): void;
+    dispose(): void;
+}
+
+// ReplayDriverHost: interface
+interface ReplayDriverHost {
+    now(): number;
+    requestFrame(callback: () => void): number;
+    cancelFrame(handle: number): void;
+    document: VisibilitySource | null;
+    reducedMotionQuery: MotionQuery | null;
+}
+
+// ReplayDriverOptions: interface
+interface ReplayDriverOptions {
+    chapterEnd?: (playMs: PlayMs) => PlayMs;
+    reducedMotion?: boolean | null;
+    host?: Partial<ReplayDriverHost>;
+}
+
+// ReplayFrameTime: interface
+interface ReplayFrameTime {
+    time: PlayMs;
+    playing: boolean;
+    reducedMotion: boolean;
+}
+
+// ReplayViewport: type
+type ReplayViewport = Pick<CanvasViewportHandle, 'setBehavior' | 'setBars' | 'updateBar' | 'setScene' | 'measurePriceAxis' | 'setVisibleRange' | 'setTheme' | 'isDestroyed'>;
+
+// SessionShadingOptions: interface
+interface SessionShadingOptions {
+    calendar: SessionCalendar;
+    fills: SessionFills;
+    dayLine?: string;
+}
+
+// STORY_CARD: const
+const STORY_CARD: {
+    readonly margin: 8;
+    readonly float: {
+        readonly padding: 12;
+        readonly kind: readonly [11, 14];
+        readonly label: readonly [16, 22];
+        readonly detail: readonly [14, 20];
+        readonly lines: readonly [13, 18];
+        readonly gap: 4;
+        readonly linesGap: 6;
+        readonly lineGap: 2;
+    };
+    readonly dock: {
+        readonly paddingX: 12;
+        readonly paddingY: 8;
+        readonly kind: readonly [11, 14];
+        readonly label: readonly [14, 18];
+        readonly detail: readonly [13, 18];
+        readonly lines: readonly [12, 16];
+        readonly gap: 4;
+        readonly kindGap: 8;
+    };
+};
+
+// STORY_CHROME: const
+const STORY_CHROME: {
+    readonly result: {
+        readonly size: 68;
+        readonly line: 68;
+        readonly weight: 700;
+        readonly tracking: '-0.03em';
+    };
+    readonly resultEmbedded: {
+        readonly size: 40;
+        readonly line: 44;
+        readonly weight: 700;
+        readonly tracking: '-0.03em';
+    };
+    readonly captionTitle: {
+        readonly size: 22;
+        readonly line: 28;
+        readonly weight: 700;
+        readonly tracking: '-0.01em';
+    };
+    readonly captionText: {
+        readonly size: 16;
+        readonly line: 22;
+        readonly weight: 400;
+        readonly tracking: '0';
+    };
+    readonly label: {
+        readonly size: 14;
+        readonly line: 16;
+        readonly weight: 500;
+        readonly tracking: '0.08em';
+    };
+    readonly data: {
+        readonly size: 13;
+        readonly line: 16;
+        readonly weight: 400;
+        readonly tracking: '0';
+    };
+    readonly badge: 26;
+    readonly chipHeight: 30;
+    readonly buttonSize: 36;
+    readonly speedWidth: 52;
+    readonly sliderMinWidth: {
+        readonly full: 80;
+        readonly compact: 40;
+    };
+    readonly radius: 4;
+    readonly focusRing: 2;
+    readonly cardWidth: 260;
+    readonly cardReadingRoom: {
+        readonly x: 96;
+        readonly y: 12;
+    };
+    readonly cardMaxShare: 0.4;
+    readonly dockMaxShare: 0.4;
+    readonly padding: {
+        readonly full: 24;
+        readonly embedded: 16;
+        readonly preview: 40;
+    };
+};
+
+// STORY_EXPORT_FACES: const
+const STORY_EXPORT_FACES: readonly Readonly<StoryFontFace>[];
+
+// STORY_FONT_FAMILY: const
+const STORY_FONT_FAMILY = "'Space Grotesk', ui-sans-serif, system-ui, -apple-system, 'Segoe UI', Roboto, sans-serif";
+
+// STORY_FORMATS: const
+const STORY_FORMATS: Readonly<Record<StoryFormatName, StoryFormat>>;
+
+// STORY_PANES: const
+const STORY_PANES: {
+    readonly share: readonly number[];
+};
+
+// StoryCardRule: type
+type StoryCardRule = 'none' | 'floatOrDock' | 'dockSlot';
+
+// StoryCardShown: type
+type StoryCardShown = 'none' | 'float' | 'dock';
+
+// StoryChart: class
+class StoryChart {
+    readonly prepared: PreparedStory;
+    constructor(viewport: StoryViewport, prepared: PreparedStory, theme: ChartTheme);
+    show(playMs: PlayMs, chapterSteps?: boolean): StoryFrame;
+    keepClear(boxes: readonly StoryKeepClear[]): void;
+    setTheme(theme: ChartTheme): void;
+    dispose(): void;
+}
+
+// StoryClearance: interface
+interface StoryClearance {
+    readonly pane: PaneIndex;
+    readonly index: number;
+    readonly price: number;
+    readonly left: number;
+    readonly top: number;
+    readonly right: number;
+    readonly bottom: number;
+    readonly trade?: true;
+    readonly flips?: true;
+}
+
+// StoryClip: interface
+interface StoryClip {
+    mp4: Blob;
+    width: number;
+    height: number;
+    frames: number;
+    durationMs: number;
+    codec: string;
+    profile: StoryClipProfile;
+}
+
+// StoryClipOptions: interface
+interface StoryClipOptions extends StoryFrameOptions {
+    signal?: AbortSignal;
+    onProgress?: (progress: StoryClipProgress) => void;
+    fonts?: ExportFontSet;
+}
+
+// StoryClipProfile: type
+type StoryClipProfile = (typeof PROFILES)[number]['name'];
+
+// StoryClipProgress: interface
+interface StoryClipProgress {
+    frame: number;
+    frames: number;
+}
+
+// StoryClipSize: interface
+interface StoryClipSize {
+    format: StoryFormatName;
+    pixelRatio?: number;
+}
+
+// StoryClipSupport: type
+type StoryClipSupport = {
+    supported: true;
+    width: number;
+    height: number;
+    profile: StoryClipProfile;
+    codec: string;
+    config: VideoEncoderConfig;
+} | {
+    supported: false;
+    reason: string;
+};
+
+// storyClipSupport: function
+function storyClipSupport(size: StoryClipSize): Promise<StoryClipSupport>;
+
+// storyClipTimes: function
+function storyClipTimes(duration: PlayMs): PlayMs[];
+
+// StoryExportError: class
+class StoryExportError extends Error {
+    readonly reason: 'fonts' | 'format' | 'canvas' | 'image' | 'codec';
+    constructor(reason: StoryExportError['reason'], message: string, options?: ErrorOptions);
+}
+
+// StoryFontFace: interface
+interface StoryFontFace {
+    family: string;
+    weight: number;
+}
+
+// StoryFormat: interface
+interface StoryFormat {
+    readonly name: StoryFormatName;
+    readonly width: number;
+    readonly height: number;
+    readonly pixelRatio: number;
+    readonly margin: {
+        readonly top: number;
+        readonly right: number;
+        readonly bottom: number;
+        readonly left: number;
+    };
+    readonly gap: number;
+    readonly result: typeof STORY_CHROME.result | typeof STORY_CHROME.resultEmbedded;
+    readonly nameLines: number;
+    readonly facts: {
+        readonly place: 'beside' | 'under';
+        readonly lines: number;
+    };
+    readonly caption: {
+        readonly textLines: number;
+    } | null;
+    readonly strip: boolean;
+    readonly footer: boolean;
+    readonly card: StoryCardRule;
+    readonly dockDetailLines: number;
+}
+
+// StoryFormatName: type
+type StoryFormatName = 'preview' | 'portrait' | 'landscape';
+
+// storyFormatSize: function
+function storyFormatSize(format: StoryFormatName, pixelRatio?: number): {
+    width: number;
+    height: number;
+};
+
+// StoryFrame: interface
+interface StoryFrame {
+    time: PlayMs;
+    position: number;
+    chapter: number;
+    caption: string;
+    cursorTime: number;
+    result: LiveResult;
+    illustrative: boolean;
+    card: {
+        evidence: StoryEvidence<string>;
+        index: number;
+        price: number;
+        pane: PaneIndex;
+        avoid: readonly FrameBar[];
+        clear: readonly StoryClearance[];
+    } | null;
+    panes: readonly StoryPaneFrame[];
+}
+
+// StoryFrameDrawn: interface
+interface StoryFrameDrawn {
+    frame: StoryFrame;
+    card: StoryCardShown;
+    cardCut: readonly ('detail' | 'lines')[];
+    captionCut: boolean;
+    texts: readonly string[];
+    chart: {
+        readonly x: number;
+        readonly y: number;
+        readonly width: number;
+        readonly height: number;
+    };
+}
+
+// StoryFrameOptions: interface
+interface StoryFrameOptions {
+    format: StoryFormatName;
+    theme: ChartTheme;
+    pixelRatio?: number;
+    attribution?: string;
+}
+
+// StoryFrameRenderer: class
+class StoryFrameRenderer {
+    readonly prepared: PreparedStory;
+    readonly format: StoryFormat;
+    readonly width: number;
+    readonly height: number;
+    readonly pixelRatio: number;
+    constructor(ctx: DrawContext, prepared: PreparedStory, options: StoryFrameOptions);
+    draw(playMs: PlayMs): StoryFrameDrawn;
+    dispose(): void;
+}
+
+// StoryKeepClear: interface
+interface StoryKeepClear extends SceneBox {
+    readonly pane: PaneIndex;
+}
+
+// StoryPaneFrame: interface
+interface StoryPaneFrame {
+    id: string;
+    pane: PaneIndex;
+    title: string;
+    value: string | null;
+    color: string | null;
+}
+
+// storyPaneWeight: function
+function storyPaneWeight(count: number): number;
+
+// StoryStill: interface
+interface StoryStill {
+    png: Blob;
+    width: number;
+    height: number;
+    drawn: StoryFrameDrawn;
+}
+
+// StoryStillOptions: interface
+interface StoryStillOptions extends StoryFrameOptions {
+    time?: PlayMs;
+    fonts?: ExportFontSet;
+}
+
+// StoryViewport: type
+type StoryViewport = ReplayViewport & Pick<CanvasViewportHandle, 'addArea' | 'addLine' | 'addHistogram' | 'addPane' | 'removePane' | 'paneWeights' | 'setPriceScale'>;
+
+// tradeRibbonStyle: function
+function tradeRibbonStyle(theme: ChartTheme): TradeRibbonStyle;
+
+// VisibilitySource: interface
+interface VisibilitySource {
+    readonly visibilityState: DocumentVisibilityState;
+    addEventListener(type: 'visibilitychange', listener: () => void): void;
+    removeEventListener(type: 'visibilitychange', listener: () => void): void;
+}
+
+// withAlpha: function
+function withAlpha(hex: string, alpha: number): string;
+
+// PROFILES (not exported, in export/storyClip.d.ts): const, reached through exportStoryClip, StoryClip, StoryClipProfile, StoryClipSupport, storyClipSupport
+const PROFILES: readonly [{
+    readonly name: 'High';
+    readonly idc: 100;
+    readonly constraints: 0;
+}, {
+    readonly name: 'Main';
+    readonly idc: 77;
+    readonly constraints: 0;
+}, {
+    readonly name: 'Constrained Baseline';
+    readonly idc: 66;
+    readonly constraints: 224;
+}];

@@ -1,0 +1,15 @@
+{
+    // The site: its pages' scripts, its build and its browser test. Checked under the packages' strict settings, as
+    // the examples are, since it too is proof that the public entries are enough.
+    "extends": "../tsconfig.base.json",
+    "compilerOptions": {
+        "tsBuildInfoFile": "../../node_modules/.tmp/tsconfig.site.tsbuildinfo",
+        "lib": ["ES2023", "DOM", "DOM.Iterable"],
+        "jsx": "react-jsx",
+        "types": ["node", "vite/client"],
+        "allowImportingTsExtensions": true
+    },
+    "include": ["."],
+    // Tests run under `bun test`, whose types are not installed, as in the packages.
+    "exclude": ["dist", "**/*.test.ts"]
+}

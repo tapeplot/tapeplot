@@ -1,0 +1,51 @@
+{
+    "name": "tapeplot",
+    "private": true,
+    "version": "0.1.0",
+    "description": "Tapeplot, a chart library for market data: the core, the canvas renderer, the React bindings and their playground.",
+    "license": "Apache-2.0",
+    "author": "Meteoric, LLC",
+    "type": "module",
+    "packageManager": "bun@1.4.5",
+    "engines": {
+        "bun": ">=1.4.5"
+    },
+    "scripts": {
+        "dev": "vite",
+        "build": "bun scripts/build.ts",
+        "pack:check": "bun scripts/packCheck.ts",
+        "pack:check:npm": "bun scripts/packCheck.ts --npm",
+        "pack:check:managers": "bun scripts/packCheck.ts --managers",
+        "release:check": "bun scripts/release.ts check",
+        "release:publish": "bun scripts/release.ts publish",
+        "api:report": "bun scripts/apiReport.ts",
+        "type-check": "bun check -p tsconfig.node.json && bun check -p packages/core/tsconfig.json && bun check -p packages/web/tsconfig.json && bun check -p packages/react/tsconfig.json && bun check -p packages/playground/tsconfig.json && bun check -p examples/tsconfig.json && bun check -p packages/site/tsconfig.json",
+        "test": "bun test",
+        "lint": "oxlint --disable-nested-config --deny-warnings --report-unused-disable-directives-severity=error --ignore-pattern 'packages/boundary-fixtures/**' .",
+        "lint:fix": "oxlint --disable-nested-config --fix --deny-warnings --report-unused-disable-directives-severity=error --ignore-pattern 'packages/boundary-fixtures/**' .",
+        "format": "bun fmt .",
+        "format:check": "bun fmt --check .",
+        "pixels": "playwright test -c packages/playground/pixel/playwright.config.ts",
+        "pixels:update": "playwright test -c packages/playground/pixel/playwright.config.ts --update-snapshots",
+        "pixels:browsers": "playwright test -c packages/playground/pixel/playwright.browsers.config.ts",
+        "bench": "bun packages/playground/bench/run.ts",
+        "android:check": "bun packages/playground/android/check.ts",
+        "site:dev": "vite --config packages/site/vite.config.ts",
+        "site:build": "vite build --config packages/site/vite.config.ts",
+        "site:image": "bun packages/site/scripts/linkPreview.ts",
+        "site:browser": "playwright test -c packages/site/playwright.config.ts"
+    },
+    "devDependencies": {
+        "@playwright/test": "1.66.0",
+        "@types/node": "26.6.12",
+        "@types/react": "19.3.3",
+        "@types/react-dom": "19.3.0",
+        "happy-dom": "21.0.4",
+        "oxlint": "1.97.0",
+        "oxlint-tsgolint": "7.0.2009",
+        "react": "19.3.1",
+        "react-dom": "19.3.1",
+        "typescript": "7.0.2",
+        "vite": "8.4.2"
+    }
+}

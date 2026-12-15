@@ -1,0 +1,8 @@
+{
+    // Compiles the core fixtures under the core's own settings, to prove that DOM use does not compile there.
+    "extends": "../core/tsconfig.json",
+    "compilerOptions": {
+        "tsBuildInfoFile": "../../node_modules/.tmp/tsconfig.boundary-fixtures.tsbuildinfo"
+    },
+    "include": ["core/usesDom.ts"]
+}

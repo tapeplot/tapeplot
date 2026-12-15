@@ -1,0 +1,11 @@
+/* Shared by the pixel-diff pages. Fixed sizes and no web fonts, so a screenshot depends only on the chart code. */
+html,
+body {
+    margin: 0;
+    background: #101010;
+}
+#chart {
+    position: relative;
+    width: 1200px;
+    height: 640px;
+}

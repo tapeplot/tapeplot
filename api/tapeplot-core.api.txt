@@ -1,0 +1,2405 @@
+// The public API of @tapeplot/core: every export and its declaration, read from the declarations the build
+// writes, comments and private members left out. Written by `bun run api:report`; do not edit it by hand. A change
+// here is a change to what users of the package can import, to be reviewed as such (docs/api.md).
+
+// alwaysOpen: function
+function alwaysOpen(timeZone: string): SessionCalendar;
+
+// AnchoredVwapOptions: interface
+interface AnchoredVwapOptions {
+    label: boolean;
+}
+
+// AreaGradient: interface
+interface AreaGradient {
+    top: string;
+    bottom: string;
+}
+
+// AreaStyle: interface
+interface AreaStyle extends LineSeriesStyle {
+    fill: string | AreaGradient;
+    base?: number;
+    belowBase?: {
+        color: string;
+        fill: string | AreaGradient;
+    };
+}
+
+// AxisMode: type
+type AxisMode = 'bars' | 'times';
+
+// BandItem: interface
+interface BandItem {
+    kind: 'band';
+    id?: string;
+    fromIndex: number;
+    toIndex: number;
+    fill: string;
+    layer?: SceneLayer;
+}
+
+// Bar: interface
+interface Bar {
+    time: UnixSeconds;
+    open: number;
+    high: number;
+    low: number;
+    close: number;
+    volume: number;
+}
+
+// BarAnchor: interface
+interface BarAnchor {
+    index: number;
+    bar: 'above' | 'below' | 'inside';
+    gap?: number;
+}
+
+// barCloses: function
+function barCloses(times: ArrayLike<number>, intervalSeconds: number, atNextOpen?: boolean): Float64Array;
+
+// BarExtent: type
+type BarExtent = (from: number, to: number, out: PriceExtent) => boolean;
+
+// BarPrices: interface
+interface BarPrices {
+    open: number;
+    high: number;
+    low: number;
+    close: number;
+}
+
+// BarRange: interface
+interface BarRange {
+    from: number;
+    to: number;
+}
+
+// BarSeries: class
+class BarSeries {
+    readonly time: number[];
+    readonly open: number[];
+    readonly high: number[];
+    readonly low: number[];
+    readonly close: number[];
+    readonly volume: number[];
+    get revision(): number;
+    get length(): number;
+    setBars(bars: readonly Bar[]): void;
+    update(bar: Bar): 'appended' | 'replaced';
+    extent(from: number, to: number, out: PriceExtent): boolean;
+}
+
+// BarWords: interface
+interface BarWords {
+    time: string;
+    ohlc: {
+        open: string;
+        high: string;
+        low: string;
+        close: string;
+    } | null;
+    change: string | null;
+    volume: string | null;
+}
+
+// basePeriodRank: function
+function basePeriodRank(intervalSeconds: number): number;
+
+// buildScene: function
+function buildScene(items: readonly SceneItem[], options?: SceneOptions): Scene;
+
+// CalloutOptions: interface
+interface CalloutOptions {
+    text: string;
+}
+
+// cameraRange: function
+function cameraRange(camera: ReplayCamera, position: number): BarRange;
+
+// ChangeWords: interface
+interface ChangeWords {
+    direction: 'up' | 'down' | 'unchanged';
+    amount: string;
+    percent: string | null;
+}
+
+// chapterCaption: function
+function chapterCaption(chapter: ReplayChapter, position: number): string;
+
+// CHART_WORD_KEYS: const
+const CHART_WORD_KEYS: readonly (keyof ChartWords)[];
+
+// ChartAccessSettings: interface
+interface ChartAccessSettings {
+    instrument: string | null;
+    interval: string | null;
+    announce: boolean;
+    words: ChartWords;
+}
+
+// ChartDescription: interface
+interface ChartDescription {
+    summary: string;
+    details: readonly string[];
+    text: string;
+}
+
+// ChartSubject: interface
+interface ChartSubject {
+    instrument: string | null;
+    interval: string | null;
+}
+
+// ChartWords: interface
+interface ChartWords {
+    name(subject: ChartSubject): string;
+    empty(subject: ChartSubject): string;
+    outOfView(p: {
+        subject: ChartSubject;
+        count: number;
+        bars: boolean;
+        first: string;
+        last: string;
+    }): string;
+    summary(p: {
+        subject: ChartSubject;
+        count: number;
+        bars: boolean;
+        from: string;
+        to: string;
+        change: ChangeWords | null;
+    }): string;
+    closes(p: {
+        first: string;
+        last: string;
+        change: ChangeWords;
+    }): string;
+    extremes(p: {
+        high: string;
+        highTime: string;
+        low: string;
+        lowTime: string;
+    }): string;
+    lastBar(p: BarWords): string;
+    newestOutOfView(p: {
+        time: string;
+        bars: number;
+    }): string;
+    values(p: {
+        panes: readonly PaneValueWords[];
+    }): string;
+    scale(p: ScaleWords): string;
+    keys(): string;
+    pair(first: string, second: string): string;
+    bar(p: BarWords & {
+        series: readonly SeriesValueWords[];
+        edge: 'first' | 'last' | 'only' | null;
+    }): string;
+    view(p: {
+        count: number;
+        bars: boolean;
+        from: string;
+        to: string;
+    }): string;
+    inspectOff(): string;
+}
+
+// cmeGlobex: function
+function cmeGlobex(): SessionCalendar;
+
+// COMPANION_MIN_SPACING: const
+const COMPANION_MIN_SPACING = 0.5;
+
+// CompanionMark: interface
+interface CompanionMark {
+    readonly id: string;
+    readonly kind: Exclude<ExecutionKind, 'stop'>;
+    readonly time: UnixSeconds;
+    readonly price: number | null;
+    readonly outcome: 'profit' | 'loss' | null;
+}
+
+// ConfluenceEvidence: interface
+interface ConfluenceEvidence<Text extends StoryText = StoryText> extends EvidenceCommon<Text> {
+    type: 'confluence';
+    time: UnixSeconds;
+    price?: number;
+    items: string[];
+}
+
+// createDrawing: function
+function createDrawing(tool: DrawingTool, id: string, anchors: readonly DrawingAnchor[], intervalSeconds: number): Drawing;
+
+// CrosshairMark: interface
+interface CrosshairMark {
+    source: CrosshairSource;
+    index: number;
+    time: UnixSeconds;
+}
+
+// CrosshairSource: type
+type CrosshairSource = 'pointer' | 'keyboard' | 'link';
+
+// CustomEvidence: interface
+interface CustomEvidence<Text extends StoryText = StoryText> extends EvidenceCommon<Text> {
+    type: 'custom';
+    name: string;
+    time: UnixSeconds;
+    price?: number;
+}
+
+// DashStyle: type
+type DashStyle = 'solid' | 'dashed' | 'dotted' | 'longDashed';
+
+// DEFAULT_BEHAVIOR: const
+const DEFAULT_BEHAVIOR: Readonly<ViewportBehavior>;
+
+// defaultStoryboard: function
+function defaultStoryboard(trade: StoryboardTrade): ReplayChapter[];
+
+// describeBar: function
+function describeBar(chart: DescribedChart, index: number, words?: ChartWords): string;
+
+// describeChart: function
+function describeChart(chart: DescribedChart, words?: ChartWords): ChartDescription;
+
+// DescribedChart: interface
+interface DescribedChart {
+    subject: ChartSubject;
+    candles: BarSeries | null;
+    times: readonly UnixSeconds[];
+    panes: readonly PaneContents[];
+    range: BarRange | null;
+    keyboard: boolean;
+    timeText(time: UnixSeconds): string;
+}
+
+// Drawing: type
+type Drawing = {
+    [T in DrawingTool]: DrawingOf<T>;
+}[DrawingTool];
+
+// DRAWING_ID_PREFIX: const
+const DRAWING_ID_PREFIX = "tp-";
+
+// DrawingAnchor: interface
+interface DrawingAnchor {
+    time: UnixSeconds;
+    price: number;
+}
+
+// DrawingChanges: interface
+interface DrawingChanges {
+    anchors?: DrawingAnchor[];
+    style?: Partial<DrawingStyle>;
+    options?: Partial<DrawingOptionsByTool[DrawingTool]>;
+    intervalSeconds?: number;
+    locked?: boolean;
+    hidden?: boolean;
+}
+
+// DrawingColor: type
+type DrawingColor = DrawingColorName | `#${string}`;
+
+// DrawingColorName: type
+type DrawingColorName = 'neutral' | 'ink' | 'blue' | 'violet' | 'pink';
+
+// DrawingCommand: type
+type DrawingCommand =
+{
+    type: 'add';
+    drawing: Drawing;
+    index?: number;
+}
+ | {
+    type: 'update';
+    id: string;
+    changes: DrawingChanges;
+} | {
+    type: 'remove';
+    id: string;
+}
+ | {
+    type: 'reorder';
+    id: string;
+    index: number;
+}
+ | {
+    type: 'replaceAll';
+    drawings: readonly Drawing[];
+};
+
+// DrawingDash: type
+type DrawingDash = 'solid' | 'dashed' | 'dotted';
+
+// DrawingDocument: interface
+interface DrawingDocument {
+    readonly version: 1;
+    readonly drawings: readonly Drawing[];
+}
+
+// DrawingDocumentError: class
+class DrawingDocumentError extends Error {
+    readonly path: string;
+    constructor(path: string, problem: string);
+}
+
+// DrawingEditor: class
+class DrawingEditor {
+    constructor(options?: DrawingEditorOptions);
+    get isControlled(): boolean;
+    setControlled(controlled: boolean): void;
+    get revision(): number;
+    get document(): DrawingDocument;
+    setDocument(document: DrawingDocument): void;
+    apply(command: DrawingCommand): void;
+    get canUndo(): boolean;
+    get canRedo(): boolean;
+    undo(): void;
+    redo(): void;
+    removeAll(): void;
+    get selection(): string | null;
+    get selectedDrawing(): Drawing | null;
+    select(id: string | null): void;
+    get tool(): DrawingTool | null;
+    arm(tool: DrawingTool | null): void;
+    get switches(): DrawingSwitches;
+    setSwitches(changes: Partial<DrawingSwitches>): void;
+    setShortcuts(shortcuts: Readonly<Record<string, DrawingTool | 'pointer'>> | null): void;
+    get shortcuts(): Readonly<Record<string, DrawingTool | 'pointer'>> | null;
+    get state(): InteractionState;
+    get editing(): string | null;
+    editText(id: string): void;
+    commitText(text: string): void;
+    cancelText(): void;
+    handle(event: InteractionEvent, space: DrawingSpace | null, hit: (x: number, y: number, pointer: PointerKind) => DrawingHit | null): DrawingEventResult;
+    get cursor(): string | null;
+    shownDrawings(space: DrawingSpace | null): readonly Drawing[];
+    onDocumentChange(listener: (document: DrawingDocument) => void): Unsubscribe;
+    onSelectionChange(listener: (id: string | null) => void): Unsubscribe;
+    onToolChange(listener: (tool: DrawingTool | null) => void): Unsubscribe;
+    onSwitchesChange(listener: (switches: DrawingSwitches) => void): Unsubscribe;
+    onEditingChange(listener: (id: string | null) => void): Unsubscribe;
+    onViewChange(listener: () => void): Unsubscribe;
+    newId(): string;
+}
+
+// DrawingEditorOptions: interface
+interface DrawingEditorOptions {
+    document?: DrawingDocument;
+    controlled?: boolean;
+    historyDepth?: number;
+    newId?: () => string;
+}
+
+// DrawingEventResult: interface
+interface DrawingEventResult {
+    handled: boolean;
+}
+
+// DrawingHit: interface
+interface DrawingHit {
+    id: string;
+    handle: number | null;
+}
+
+// DrawingOf: interface
+interface DrawingOf<T extends DrawingTool> {
+    id: string;
+    tool: T;
+    pane: DrawingPane;
+    intervalSeconds: number;
+    anchors: DrawingAnchor[];
+    style: DrawingStyle;
+    options: DrawingOptionsByTool[T];
+    locked: boolean;
+    hidden: boolean;
+}
+
+// DrawingOptionsByTool: interface
+interface DrawingOptionsByTool {
+    trendLine: TrendLineOptions;
+    ray: RayOptions;
+    horizontalLine: HorizontalLineOptions;
+    verticalLine: VerticalLineOptions;
+    zone: ZoneOptions;
+    parallelChannel: ParallelChannelOptions;
+    fibRetracement: FibonacciOptions;
+    position: PositionOptions;
+    anchoredVwap: AnchoredVwapOptions;
+    ruler: RulerOptions;
+    callout: CalloutOptions;
+}
+
+// DrawingPane: type
+type DrawingPane = 'price';
+
+// DrawingPriceChip: interface
+interface DrawingPriceChip {
+    price: number;
+    text: string;
+    color: string;
+}
+
+// DrawingPrimitive: type
+type DrawingPrimitive = LinePrimitive | PathPrimitive | FillPrimitive | TextPrimitive | HandlePrimitive;
+
+// DrawingProjection: interface
+interface DrawingProjection {
+    width: number;
+    height: number;
+    slotWidth: number;
+    fromSlot: number;
+    toSlot: number;
+    slotX(slot: number): number;
+    priceY(price: number): number;
+    anchorSlot(anchor: DrawingAnchor, intervalSeconds: number): number;
+}
+
+// DrawingSpace: interface
+interface DrawingSpace extends DrawingProjection {
+    intervalSeconds: number;
+    xToSlot(x: number): number;
+    yToPrice(y: number): number;
+    slotTime(slot: number): UnixSeconds;
+    bar(slot: number): BarPrices | null;
+    priceDecimals: number;
+}
+
+// DrawingStyle: interface
+interface DrawingStyle {
+    color: DrawingColor;
+    width: number;
+    dash: DrawingDash;
+    fill: number;
+}
+
+// DrawingSwitches: interface
+interface DrawingSwitches {
+    keepDrawing: boolean;
+    magnet: boolean;
+    hideAll: boolean;
+}
+
+// DrawingTimeChip: interface
+interface DrawingTimeChip {
+    x: number;
+    text: string;
+    color: string;
+}
+
+// DrawingTool: type
+type DrawingTool = 'trendLine' | 'ray' | 'horizontalLine' | 'verticalLine' | 'zone' | 'parallelChannel' | 'fibRetracement' | 'position' | 'anchoredVwap' | 'ruler' | 'callout';
+
+// DrawnDrawing: interface
+interface DrawnDrawing {
+    id: string;
+    drawing: Drawing;
+    primitives: DrawingPrimitive[];
+    priceChip: DrawingPriceChip | null;
+    timeChip: DrawingTimeChip | null;
+    left: number;
+    top: number;
+    right: number;
+    bottom: number;
+    outcome: PositionOutcome | null;
+}
+
+// EMPTY_DRAWING_DOCUMENT: const
+const EMPTY_DRAWING_DOCUMENT: DrawingDocument;
+
+// ENGLISH_CHART_WORDS: const
+const ENGLISH_CHART_WORDS: Readonly<ChartWords>;
+
+// EVIDENCE_CARD_LINES: const
+const EVIDENCE_CARD_LINES = 6;
+
+// EvidenceCommon: interface
+interface EvidenceCommon<Text extends StoryText = StoryText> {
+    id: string;
+    role: EvidenceRole;
+    label: Text;
+    detail?: Text;
+    lines?: Text[];
+    knownFrom?: UnixSeconds;
+    supersededAt?: UnixSeconds;
+    meta?: Record<string, EvidenceMetaValue>;
+}
+
+// EvidenceMetaValue: type
+type EvidenceMetaValue = string | number | boolean | null;
+
+// EvidenceRole: type
+type EvidenceRole = 'rule' | 'context';
+
+// ExecutionKind: type
+type ExecutionKind = 'entry' | 'scaleIn' | 'partialExit' | 'exit' | 'stop';
+
+// ExtentLevel: interface
+interface ExtentLevel {
+    readonly low: Float64Array;
+    readonly high: Float64Array;
+    readonly minEnd: Float64Array;
+    readonly maxEnd: Float64Array;
+}
+
+// FibonacciLevel: interface
+interface FibonacciLevel {
+    ratio: number;
+    visible: boolean;
+}
+
+// FibonacciOptions: interface
+interface FibonacciOptions {
+    levels: FibonacciLevel[];
+    extendRight: boolean;
+    labels: boolean;
+    spacing: 'price' | 'logPrice';
+}
+
+// FillPrimitive: interface
+interface FillPrimitive {
+    kind: 'fill';
+    xs: number[];
+    ys: number[];
+    fill: string;
+}
+
+// FINER_BAR_TOLERANCE: const
+const FINER_BAR_TOLERANCE = 0.0025;
+
+// FinerAgreement: type
+type FinerAgreement = 'whole' | 'open';
+
+// FinerBarFit: interface
+interface FinerBarFit {
+    readonly starts: Int32Array;
+    readonly counts: Int32Array;
+    readonly differences: Float64Array;
+}
+
+// FinerBars: interface
+interface FinerBars {
+    readonly bars: readonly Bar[];
+    readonly intervalSeconds: number;
+    readonly tolerance?: number;
+    readonly agreement?: FinerAgreement;
+}
+
+// FinerBarSummary: interface
+interface FinerBarSummary {
+    readonly bars: number;
+    readonly formed: number;
+    readonly largestDifference: number | null;
+}
+
+// fitFinerBars: function
+function fitFinerBars(bars: readonly Bar[], intervalSeconds: number, finer: FinerBars, closes?: ArrayLike<number>): FinerBarFit;
+
+// FlatBar: type
+type FlatBar = 'up' | 'down';
+
+// formatPrice: function
+function formatPrice(options: PriceTextOptions, price: number): string;
+
+// FormingSource: type
+type FormingSource = 'finer' | 'path';
+
+// FrameSummary: interface
+interface FrameSummary {
+    slots: number;
+    panes: number;
+    panesWithData: number;
+}
+
+// GapMode: type
+type GapMode = 'break' | 'join';
+
+// Gesture: type
+type Gesture = {
+    kind: 'none';
+}
+ | {
+    kind: 'placing';
+    points: LocatedPoint[];
+    preview: LocatedPoint | null;
+    pressed: boolean;
+}
+ | {
+    kind: 'pressed';
+    id: string;
+    handle: number | null;
+    x: number;
+    y: number;
+} | {
+    kind: 'dragging';
+    id: string;
+    handle: number | null;
+    x: number;
+    y: number;
+    original: Drawing;
+    draft: Drawing;
+}
+ | {
+    kind: 'held';
+}
+ | {
+    kind: 'measuring';
+    from: LocatedPoint;
+    to: LocatedPoint;
+    active: boolean;
+};
+
+// HandlePrimitive: interface
+interface HandlePrimitive {
+    kind: 'handle';
+    x: number;
+    y: number;
+    handle: number;
+}
+
+// HigherTimeframeInput: interface
+interface HigherTimeframeInput {
+    readonly id: string;
+    readonly bucket: (time: UnixSeconds) => UnixSeconds;
+}
+
+// HighLowColumns: interface
+interface HighLowColumns {
+    high: ArrayLike<number>;
+    low: ArrayLike<number>;
+    length: number;
+}
+
+// HistogramColors: type
+type HistogramColors =
+{
+    by: 'single';
+    color: string;
+}
+ | {
+    by: 'sign';
+    above: string;
+    below: string;
+}
+ | {
+    by: 'barDirection';
+    up: string;
+    down: string;
+    flat?: FlatBar;
+};
+
+// HistogramStyle: interface
+interface HistogramStyle extends SeriesPlacement {
+    colors: HistogramColors;
+    base?: number;
+    lastValue?: LastValueMarks;
+}
+
+// HorizontalLineOptions: interface
+interface HorizontalLineOptions {
+    axisLabel: boolean;
+}
+
+// INDEX_BASE: const
+const INDEX_BASE = 100;
+
+// INDEXED_PRICE_TOLERANCE: const
+const INDEXED_PRICE_TOLERANCE = 0.05;
+
+// IndicatorEvidence: interface
+interface IndicatorEvidence<Text extends StoryText = StoryText> extends EvidenceCommon<Text> {
+    type: 'indicator';
+    time: UnixSeconds;
+    value: number;
+    price?: number;
+    seriesId?: string;
+    pane?: string;
+    unit?: StoryUnit;
+}
+
+// InteractionEvent: type
+type InteractionEvent = {
+    type: 'hover';
+    x: number;
+    y: number;
+    pointer: PointerKind;
+    modifiers: Modifiers;
+} | {
+    type: 'leave';
+} | {
+    type: 'press';
+    x: number;
+    y: number;
+    pointer: PointerKind;
+    modifiers: Modifiers;
+} | {
+    type: 'click';
+    x: number;
+    y: number;
+    pointer: PointerKind;
+    modifiers: Modifiers;
+} | {
+    type: 'doubleClick';
+    x: number;
+    y: number;
+    pointer: PointerKind;
+} | {
+    type: 'drag';
+    phase: 'start' | 'move' | 'end';
+    x: number;
+    y: number;
+    pointer: PointerKind;
+    modifiers: Modifiers;
+    canceled: boolean;
+}
+ | {
+    type: 'key';
+    key: string;
+    modifiers: Modifiers;
+}
+ | {
+    type: 'arm';
+    tool: DrawingTool | null;
+} | {
+    type: 'select';
+    id: string | null;
+};
+
+// InteractionState: interface
+interface InteractionState {
+    tool: DrawingTool | null;
+    selection: string | null;
+    hot: DrawingHit | null;
+    gesture: Gesture;
+    captured: boolean;
+    editing: string | null;
+}
+
+// ItemClick: interface
+interface ItemClick extends PointerEvent {
+    item: string | null;
+}
+
+// ItemHover: interface
+interface ItemHover {
+    pane: PaneIndex;
+    item: string;
+}
+
+// LastPriceChange: type
+type LastPriceChange = 'previousClose' | 'none' | {
+    text: string;
+};
+
+// LastPriceDisplay: type
+type LastPriceDisplay = 'lineAndTag' | 'tag' | 'none';
+
+// LastValueMarks: interface
+interface LastValueMarks {
+    tag?: boolean;
+    line?: boolean;
+    title?: string;
+}
+
+// LevelEvidence: interface
+interface LevelEvidence<Text extends StoryText = StoryText> extends EvidenceCommon<Text> {
+    type: 'level';
+    time: UnixSeconds;
+    price: number;
+    until?: UnixSeconds;
+    pane?: string;
+}
+
+// LevelHandle: interface
+interface LevelHandle {
+    pane(): PaneIndex;
+    update(level: LevelLine): void;
+    remove(): void;
+}
+
+// LevelLine: interface
+interface LevelLine {
+    price: number;
+    color: string;
+    style: LevelStyle;
+    axisLabel?: boolean;
+    title?: string;
+    titlePlacement?: LevelTitlePlacement;
+    titleSide?: LevelTitleSide;
+    autoFit?: boolean;
+    width?: number;
+    from?: UnixSeconds;
+    to?: UnixSeconds;
+    id?: string;
+}
+
+// LevelStyle: type
+type LevelStyle = 'solid' | 'dashed' | 'dotted' | 'longDashed';
+
+// LevelTitlePlacement: type
+type LevelTitlePlacement = 'left' | 'right' | 'tag';
+
+// LevelTitleSide: type
+type LevelTitleSide = 'above' | 'below';
+
+// LinearTimeAxis: interface
+interface LinearTimeAxis {
+    x0: number;
+    slotWidth: number;
+}
+
+// LinePrimitive: interface
+interface LinePrimitive {
+    kind: 'line';
+    x1: number;
+    y1: number;
+    x2: number;
+    y2: number;
+    color: string;
+    width: number;
+    dash: readonly number[] | null;
+}
+
+// LineSeriesStyle: interface
+interface LineSeriesStyle extends LineStyle, SeriesPlacement {
+    gaps?: GapMode;
+    lastValue?: LastValueMarks;
+    crosshairDot?: {
+        radius: number;
+    };
+}
+
+// LineStyle: interface
+interface LineStyle {
+    color: string;
+    width: number;
+    dash?: readonly number[];
+}
+
+// LiveResult: type
+type LiveResult = {
+    readonly state: 'flat';
+} | {
+    readonly state: 'open';
+    readonly percent: number;
+    readonly basis: number;
+    readonly price: number;
+} | {
+    readonly state: 'closed';
+    readonly percent: number;
+    readonly money: number | null;
+    readonly basis: number;
+    readonly price: number;
+};
+
+// LocalTime: interface
+interface LocalTime {
+    year: number;
+    month: number;
+    day: number;
+    hour: number;
+    minute: number;
+    weekday: number;
+    dayNumber: number;
+}
+
+// LocatedPoint: interface
+interface LocatedPoint {
+    slot: number;
+    time: UnixSeconds;
+    price: number;
+}
+
+// mapStoryTexts: function
+function mapStoryTexts<From extends StoryText, To extends StoryText>(story: TradeStory<From>, map: (text: From, field: StoryTextField) => To | undefined): TradeStory<To>;
+
+// MarkerAnchor: type
+type MarkerAnchor = PriceAnchor | BarAnchor;
+
+// MarkerItem: interface
+interface MarkerItem {
+    kind: 'marker';
+    id?: string;
+    at: MarkerAnchor;
+    shape: MarkerShape;
+    radius: number;
+    maxRadius?: number;
+    fill: string;
+    label?: SceneLabel;
+    priority?: number;
+}
+
+// MarkerLane: interface
+interface MarkerLane extends PricedLane<MarkerItem>, MarkerSizes {
+    readonly fills: readonly string[];
+    readonly fillIds: Uint32Array;
+    readonly fillPositions: readonly Uint32Array[];
+    readonly anchors: Uint8Array;
+    readonly prices: Float64Array;
+    readonly labelRanks: Int32Array;
+    readonly maxRadii: Float64Array;
+}
+
+// MarkerShape: type
+type MarkerShape = 'circle' | 'square' | 'triangleUp' | 'triangleDown' | 'arrowUp' | 'arrowDown';
+
+// MarkerSide: type
+type MarkerSide = 'above' | 'below';
+
+// MarkerSizes: interface
+interface MarkerSizes {
+    readonly radii: Float64Array;
+    readonly offsets: Float64Array;
+    readonly labelTops: Float64Array;
+    readonly maxRadius: number;
+}
+
+// MAX_FLAGGED_RIBBONS: const
+const MAX_FLAGGED_RIBBONS = 120;
+
+// MeasureText: interface
+interface MeasureText {
+    advance(size: TextSize, weight: TextWeight): number;
+    width(text: string, size: TextSize, weight: TextWeight): number;
+}
+
+// Modifiers: interface
+interface Modifiers {
+    shift: boolean;
+    alt: boolean;
+    ctrl: boolean;
+    meta: boolean;
+}
+
+// newDrawingId: function
+function newDrawingId(): string;
+
+// PaneBand: interface
+interface PaneBand {
+    top: number;
+    bottom: number;
+}
+
+// PaneContents: interface
+interface PaneContents {
+    readonly weight: number;
+    readonly height: number | null;
+    readonly options: Readonly<PriceScaleOptions>;
+    readonly scene: Scene | null;
+    readonly series: readonly PaneSeries[];
+    readonly levels: readonly LevelLine[];
+    readonly scale: PriceScale | null;
+}
+
+// PaneCoordinates: interface
+interface PaneCoordinates {
+    indexToX(index: number): number | null;
+    xToIndex(x: number): number | null;
+    priceToY(price: number): number | null;
+    yToPrice(y: number): number | null;
+    slotWidth(): number | null;
+    size(): PaneSize;
+}
+
+// PanedViewport: interface
+interface PanedViewport<TFrame> extends Viewport<TFrame> {
+    addPane(weight: number): PaneIndex;
+    removePane(pane: PaneIndex): void;
+    movePane(from: PaneIndex, to: PaneIndex): void;
+    setPaneWeight(pane: PaneIndex, weight: number): void;
+    paneWeights(): number[];
+    setPaneHeight(pane: PaneIndex, height: number | null): void;
+    fixedPaneHeights(): (number | null)[];
+    paneSizes(): PaneSize[];
+    paneTop(pane: PaneIndex): number;
+    setTimes(times: readonly UnixSeconds[]): void;
+    appendTime(time: UnixSeconds): void;
+    axisMode(): AxisMode;
+    addLine(pane: PaneIndex, style: LineSeriesStyle): ValueSeriesHandle<LineSeriesStyle>;
+    addArea(pane: PaneIndex, style: AreaStyle): ValueSeriesHandle<AreaStyle>;
+    addHistogram(pane: PaneIndex, style: HistogramStyle): ValueSeriesHandle<HistogramStyle>;
+    addRange(pane: PaneIndex, style: RangeStyle): RangeSeriesHandle;
+    addLevel(pane: PaneIndex, level: LevelLine): LevelHandle;
+    setSeriesOrder(pane: PaneIndex, series: readonly SeriesHandle<unknown>[]): void;
+    setPriceScale(pane: PaneIndex, options: Partial<PriceScaleOptions>): void;
+    priceScaleOptions(pane: PaneIndex): PriceScaleOptions;
+    priceScale(pane: PaneIndex): PriceScale | null;
+    showCrosshairAt(time: UnixSeconds): void;
+    clearCrosshair(): void;
+    crosshairMark(): CrosshairMark | null;
+    neededPriceAxisWidth(): number;
+    setMinPriceAxisWidth(width: number | null): void;
+    on<K extends keyof PanedViewportEvents>(event: K, handler: (payload: PanedViewportEvents[K]) => void): Unsubscribe;
+}
+
+// PanedViewportEvents: interface
+interface PanedViewportEvents extends ViewportEvents {
+    priceScaleChange: PriceScaleChange;
+    paneResize: PaneResize;
+    draw: FrameSummary;
+    neededPriceAxisWidthChange: number;
+    itemHover: ItemHover | null;
+    itemClick: ItemClick;
+    crosshairChange: CrosshairMark | null;
+}
+
+// PaneIndex: type
+type PaneIndex = number;
+
+// PaneResize: interface
+interface PaneResize {
+    weights: number[];
+    heights: (number | null)[];
+}
+
+// PaneSeries: type
+type PaneSeries = SeriesScale & ({
+    readonly kind: 'line';
+    readonly values: ValueSeries;
+    readonly style: LineSeriesStyle;
+} | {
+    readonly kind: 'area';
+    readonly values: ValueSeries;
+    readonly style: AreaStyle;
+} | {
+    readonly kind: 'histogram';
+    readonly values: ValueSeries;
+    readonly style: HistogramStyle;
+} | {
+    readonly kind: 'range';
+    readonly first: ValueSeries;
+    readonly second: ValueSeries;
+    readonly style: RangeStyle;
+});
+
+// PaneSize: interface
+interface PaneSize {
+    width: number;
+    height: number;
+}
+
+// PaneValueWords: interface
+interface PaneValueWords {
+    pane: number;
+    series: readonly SeriesValueWords[];
+}
+
+// ParallelChannelOptions: interface
+interface ParallelChannelOptions {
+    extendLeft: boolean;
+    extendRight: boolean;
+    midline: boolean;
+}
+
+// parseDrawingDocument: function
+function parseDrawingDocument(document: unknown): DrawingDocument;
+
+// parseReplaySession: function
+function parseReplaySession(value: unknown): ReplaySession;
+
+// parseTradeStory: function
+function parseTradeStory(document: unknown): TradeStory;
+
+// PathPrimitive: interface
+interface PathPrimitive {
+    kind: 'path';
+    xs: number[];
+    ys: number[];
+    color: string;
+    width: number;
+    dash: readonly number[] | null;
+}
+
+// PatternEvidence: interface
+interface PatternEvidence<Text extends StoryText = StoryText> extends EvidenceCommon<Text> {
+    type: 'pattern';
+    points: {
+        time: UnixSeconds;
+        price: number;
+    }[];
+}
+
+// PercentBase: type
+type PercentBase = 'pane' | 'own';
+
+// PlayMs: type
+type PlayMs = number;
+
+// PointerEvent: interface
+interface PointerEvent {
+    pane: PaneIndex;
+    x: number;
+    y: number;
+    index: number;
+    price: number | null;
+}
+
+// PointerKind: type
+type PointerKind = 'mouse' | 'pen' | 'touch';
+
+// PolygonItem: interface
+interface PolygonItem {
+    kind: 'polygon';
+    id?: string;
+    points: readonly ScenePoint[];
+    fill: string;
+    stroke?: string;
+    width?: number;
+    dash?: DashStyle | readonly number[];
+    layer?: SceneLayer;
+}
+
+// PolygonLane: interface
+interface PolygonLane extends PricedLane<PolygonItem> {
+    readonly dashes: readonly (readonly number[] | null)[];
+}
+
+// PositionOptions: interface
+interface PositionOptions {
+    outcome: boolean;
+}
+
+// PositionOutcome: interface
+interface PositionOutcome {
+    kind: PositionOutcomeKind;
+    bar: number | null;
+    expired: boolean;
+}
+
+// positionOutcome: function
+function positionOutcome(plan: PositionPlan, bars: HighLowColumns): PositionOutcome;
+
+// PositionOutcomeKind: type
+type PositionOutcomeKind = 'pending' | 'open' | 'target' | 'stop' | 'ambiguous';
+
+// PositionPlan: interface
+interface PositionPlan {
+    side: PositionSide;
+    entryBar: number;
+    endBar: number;
+    stop: number;
+    target: number;
+}
+
+// PositionSide: type
+type PositionSide = 'long' | 'short';
+
+// PreparedCompanion: interface
+interface PreparedCompanion {
+    readonly companion: StoryCompanion;
+    readonly bars: readonly Bar[];
+    readonly finerBars: readonly Bar[] | null;
+    readonly source: ReplaySource<CompanionMark>;
+    readonly price: (value: number) => string;
+    readonly prices: StoryPrices;
+    readonly priceFormat: PriceFormat | null;
+}
+
+// PreparedStory: interface
+interface PreparedStory {
+    readonly story: TradeStory<string>;
+    readonly prices: StoryPrices;
+    readonly bars: readonly Bar[];
+    readonly finerBars: readonly Bar[] | null;
+    readonly source: ReplaySource<StoryItem>;
+    readonly chapters: readonly ReplayChapter[];
+    readonly timeline: ReplayTimeline;
+    readonly entryBar: number;
+    readonly exitBar: number | null;
+    readonly entryTime: UnixSeconds;
+    readonly exitTime: UnixSeconds | null;
+    readonly outcome: ResolvedOutcome;
+    readonly finer: FinerBarSummary | null;
+    readonly companions: readonly PreparedCompanion[];
+    readonly price: (value: number) => string;
+    readonly priceFormat: PriceFormat | null;
+    readonly priceBasis: string | null;
+    valueText(unit: StoryUnit | undefined, style: 'reading' | 'axis'): (value: number) => string;
+    reading(evidence: IndicatorEvidence<string>): string;
+    paneUnit(paneId: string): StoryUnit | undefined;
+}
+
+// prepareStory: function
+function prepareStory(document: TradeStory, options?: PrepareStoryOptions): PreparedStory;
+
+// PrepareStoryOptions: interface
+interface PrepareStoryOptions {
+    camera?: {
+        span?: number;
+        maxSpan?: number;
+        room?: number;
+    };
+    finerTolerance?: number;
+}
+
+// PriceAnchor: interface
+interface PriceAnchor extends ScenePoint {
+    side?: MarkerSide;
+    gap?: number;
+}
+
+// PricedLane: interface
+interface PricedLane<T extends SceneItem> extends SceneLane<T> {
+    readonly lows: Float64Array;
+    readonly highs: Float64Array;
+    readonly extentLevels: readonly ExtentLevel[];
+}
+
+// PriceExtent: interface
+interface PriceExtent {
+    min: number;
+    max: number;
+}
+
+// PriceFormat: type
+type PriceFormat =
+{
+    kind: 'compact';
+    decimals?: number;
+}
+ | {
+    kind: 'percent';
+    decimals: number;
+}
+ | {
+    kind: 'custom';
+    format: (price: number) => string;
+    amount?: (change: number) => string;
+};
+
+// PriceRange: interface
+interface PriceRange {
+    min: number;
+    max: number;
+}
+
+// PriceScale: interface
+interface PriceScale {
+    mode: PriceScaleMode;
+    min: number;
+    max: number;
+    base: number;
+}
+
+// PriceScaleChange: interface
+interface PriceScaleChange {
+    pane: PaneIndex;
+    options: PriceScaleOptions;
+    drawnMode: PriceScaleMode;
+}
+
+// PriceScaleMode: type
+type PriceScaleMode = 'linear' | 'log' | 'percent';
+
+// PriceScaleOptions: interface
+interface PriceScaleOptions {
+    mode: PriceScaleMode;
+    range: 'auto' | PriceRange;
+    fitScene: boolean;
+    decimals: number;
+    format?: PriceFormat;
+    padding?: ScalePadding;
+    floor?: number;
+}
+
+// PriceTextOptions: interface
+interface PriceTextOptions {
+    decimals: number;
+    format?: PriceFormat;
+}
+
+// RangeEvidence: interface
+interface RangeEvidence<Text extends StoryText = StoryText> extends EvidenceCommon<Text> {
+    type: 'range';
+    from: UnixSeconds;
+    to: UnixSeconds;
+    high: number;
+    low: number;
+}
+
+// RangeSeriesHandle: interface
+interface RangeSeriesHandle extends SeriesHandle<RangeStyle> {
+    setValues(first: ArrayLike<number>, second: ArrayLike<number>): void;
+    setPoints(points: readonly TimedRange[]): void;
+    setValue(index: number, first: number, second: number): void;
+}
+
+// RangeStyle: interface
+interface RangeStyle extends SeriesPlacement {
+    fill: string;
+    fillBelow?: string;
+    firstLine?: LineStyle;
+    secondLine?: LineStyle;
+}
+
+// RayOptions: interface
+interface RayOptions {
+    measure: boolean;
+}
+
+// readDrawing: function
+function readDrawing(value: unknown, path: string): Drawing;
+
+// RectItem: interface
+interface RectItem {
+    kind: 'rect';
+    id?: string;
+    from: ScenePoint;
+    to: ScenePoint;
+    fill: string;
+    layer?: SceneLayer;
+}
+
+// RegimeEvidence: interface
+interface RegimeEvidence<Text extends StoryText = StoryText> extends EvidenceCommon<Text> {
+    type: 'regime';
+    from: UnixSeconds;
+    to?: UnixSeconds;
+    state: Text;
+}
+
+// REPLAY_SESSION_SPEED: const
+const REPLAY_SESSION_SPEED: {
+    readonly min: 0.001;
+    readonly max: 1000;
+};
+
+// ReplayBadge: interface
+interface ReplayBadge {
+    readonly index: number;
+    readonly price: number;
+}
+
+// ReplayBars: interface
+interface ReplayBars {
+    readonly length: number;
+    bar(index: number, out?: Bar): Bar;
+}
+
+// ReplayCamera: interface
+interface ReplayCamera {
+    readonly span: number;
+    readonly room: number;
+    readonly anchor?: number;
+    readonly maxSpan?: number;
+}
+
+// ReplayChapter: interface
+interface ReplayChapter {
+    readonly kind?: string;
+    readonly title: string;
+    readonly caption: string;
+    readonly lead?: string;
+    readonly from: number;
+    readonly to: number;
+    readonly pace: ReplayPace;
+    readonly pauseMs?: number;
+    readonly camera: ReplayCamera;
+    readonly spotlight?: readonly string[];
+    readonly card?: string;
+    readonly badge?: ReplayBadge;
+}
+
+// ReplayClock: class
+class ReplayClock {
+    readonly duration: PlayMs;
+    constructor(duration: PlayMs, start?: PlayMs);
+    get playing(): boolean;
+    get speed(): number;
+    time(now: number): PlayMs;
+    play(now: number): void;
+    pause(now: number): void;
+    seek(playMs: PlayMs, now: number): void;
+    setSpeed(speed: number, now: number): void;
+    settle(now: number): PlayMs;
+    subscribe(listener: (change: ReplayClockChange) => void): Unsubscribe;
+}
+
+// ReplayClockChange: type
+type ReplayClockChange = 'play' | 'pause' | 'seek' | 'speed' | 'end';
+
+// ReplayCursor: class
+class ReplayCursor<T = unknown> {
+    readonly view: ReplayView<T>;
+    constructor(source: ReplaySource<T>, position?: number);
+    get position(): number;
+    seek(position: number): void;
+    seekTime(time: UnixSeconds): void;
+}
+
+// ReplayItem: interface
+interface ReplayItem<T> {
+    readonly item: T;
+    readonly knownFrom: UnixSeconds;
+    readonly supersededAt?: UnixSeconds;
+}
+
+// ReplayPace: type
+type ReplayPace = {
+    readonly barsPerSecond: number;
+} | {
+    readonly durationMs: number;
+};
+
+// ReplaySeriesInput: interface
+interface ReplaySeriesInput {
+    readonly id: string;
+    readonly values: ArrayLike<number>;
+    readonly formingValues?: ArrayLike<number>;
+    readonly knownFrom?: UnixSeconds;
+    readonly supersededAt?: UnixSeconds;
+}
+
+// ReplaySession: interface
+interface ReplaySession {
+    readonly version: 1;
+    readonly time: UnixSeconds;
+    readonly speed: number;
+}
+
+// replaySession: function
+function replaySession(prepared: PreparedStory, playMs: PlayMs, speed: number): ReplaySession;
+
+// ReplaySessionError: class
+class ReplaySessionError extends Error {
+    readonly path: string;
+    constructor(path: string, problem: string);
+}
+
+// ReplaySource: class
+class ReplaySource<T = unknown> {
+    readonly length: number;
+    readonly barIntervalSeconds: number;
+    readonly formsAlongPath: boolean;
+    constructor(input: ReplaySourceInput<T>);
+    closeBefore(bars: number): UnixSeconds;
+    timeOf(index: number): UnixSeconds;
+    cursor(position?: number): ReplayCursor<T>;
+    positionOf(time: UnixSeconds): number;
+    finerSummary(from: number, to: number): FinerBarSummary;
+}
+
+// ReplaySourceInput: interface
+interface ReplaySourceInput<T> {
+    readonly bars: readonly Bar[];
+    readonly barIntervalSeconds: number;
+    readonly finer?: FinerBars;
+    readonly series?: readonly ReplaySeriesInput[];
+    readonly items?: readonly ReplayItem<T>[];
+    readonly higherTimeframes?: readonly HigherTimeframeInput[];
+    readonly formsAlongPath?: boolean;
+    readonly closesAtNextOpen?: boolean;
+}
+
+// ReplayTimeline: class
+class ReplayTimeline {
+    readonly chapters: readonly ReplayChapter[];
+    readonly starts: readonly PlayMs[];
+    readonly playMs: readonly number[];
+    readonly holdMs: readonly number[];
+    readonly duration: PlayMs;
+    readonly transitionMs: number;
+    constructor(chapters: readonly ReplayChapter[], options?: ReplayTimelineOptions);
+    get start(): number;
+    get end(): number;
+    chapterAt(playMs: PlayMs): number;
+    positionAt(playMs: PlayMs, chapterSteps?: boolean): number;
+    timeOf(position: number): PlayMs;
+    chapterStart(index: number): PlayMs;
+    cameraAt(playMs: PlayMs, chapterSteps?: boolean): BarRange;
+    stepTime(playMs: PlayMs, direction: 1 | -1): PlayMs;
+}
+
+// ReplayTimelineOptions: interface
+interface ReplayTimelineOptions {
+    readonly transitionMs?: number;
+}
+
+// ReplayView: class
+class ReplayView<T = unknown> implements ReplayBars {
+    private constructor();
+    get position(): number;
+    get closedBars(): number;
+    get fraction(): number;
+    get barIntervalSeconds(): number;
+    get length(): number;
+    get cursorTime(): UnixSeconds;
+    get forming(): Readonly<Bar> | null;
+    get formingSource(): FormingSource | null;
+    get illustrative(): boolean;
+    get formingOpen(): UnixSeconds | null;
+    bar(index: number, out?: Bar): Bar;
+    time(index: number): UnixSeconds;
+    lastClose(): number | null;
+    extent(from: number, to: number, out: PriceExtent): boolean;
+    seriesCurrent(id: string): boolean;
+    seriesLength(id: string): number;
+    seriesValue(id: string, index: number): number;
+    seriesForming(id: string): number | null;
+    seriesExtent(id: string, from: number, to: number, out: PriceExtent): boolean;
+    seriesIds(): string[];
+    items(): readonly T[];
+    get itemsVersion(): number;
+    higher(id: string): ReplayBars;
+}
+
+// resolveDash: function
+function resolveDash(dash: DashStyle | readonly number[] | undefined, width: number, where: string): readonly number[] | null;
+
+// ResolvedOutcome: interface
+interface ResolvedOutcome {
+    resultPercent: number | null;
+    resultMoney: number | null;
+    rMultiple: number | null;
+    maePercent: number;
+    mfePercent: number;
+    holdingSeconds: number;
+    open: boolean;
+}
+
+// restoreReplaySession: function
+function restoreReplaySession(prepared: PreparedStory, session: ReplaySession): SessionRestore;
+
+// RibbonFlag: interface
+interface RibbonFlag {
+    text: string;
+    fill: string;
+    ink: string;
+}
+
+// RibbonFlags: class
+class RibbonFlags {
+    count: number;
+    ribbons: Uint32Array<ArrayBuffer>;
+    exits: Uint8Array<ArrayBuffer>;
+    masts: Float64Array<ArrayBuffer>;
+    lines: Float64Array<ArrayBuffer>;
+    lefts: Float64Array<ArrayBuffer>;
+    rights: Float64Array<ArrayBuffer>;
+    tops: Float64Array<ArrayBuffer>;
+    bottoms: Float64Array<ArrayBuffer>;
+    directions: Int8Array<ArrayBuffer>;
+    textWidths: Float64Array<ArrayBuffer>;
+    laidOut(): Scene | null;
+    laidOutFor(scene: Scene, geometry: SceneGeometry): boolean;
+    layout(scene: Scene, geometry: SceneGeometry, fromIndex: number, toIndex: number, measure: MeasureText, sizes: RibbonFlagSizes): void;
+    idAt(x: number, y: number, tolerance: number): string | undefined;
+}
+
+// RibbonFlagSizes: interface
+interface RibbonFlagSizes {
+    height: number;
+    notch: number;
+    padding: number;
+    offset: number;
+}
+
+// RibbonItem: interface
+interface RibbonItem {
+    kind: 'ribbon';
+    id?: string;
+    entry: ScenePoint;
+    exit?: ScenePoint;
+    side: 'long' | 'short';
+    fill: string;
+    line: string;
+    entryFlag?: RibbonFlag;
+    exitFlag?: RibbonFlag;
+}
+
+// RibbonLane: interface
+interface RibbonLane extends PricedLane<RibbonItem> {
+    readonly open: Uint32Array;
+}
+
+// RulerOptions: type
+type RulerOptions = Record<string, never>;
+
+// ScalePadding: interface
+interface ScalePadding {
+    above: number;
+    below: number;
+}
+
+// ScaleWords: type
+type ScaleWords = {
+    pane: number;
+    mode: 'log';
+} | {
+    pane: number;
+    mode: 'percent';
+    base: string;
+};
+
+// Scene: interface
+interface Scene extends SortedSceneItems {
+    readonly markers: MarkerLane;
+    readonly shapes: Readonly<Record<SceneLayer, ShapeLane>>;
+    readonly bands: Readonly<Record<SceneLayer, SceneLane<BandItem>>>;
+    readonly polygons: Readonly<Record<SceneLayer, PolygonLane>>;
+    readonly texts: TextLane;
+    readonly ribbons: RibbonLane;
+    readonly labelOwners: Uint32Array;
+    readonly hasIds: boolean;
+    readonly keepClear: readonly SceneBox[];
+}
+
+// SceneBox: interface
+interface SceneBox {
+    readonly left: number;
+    readonly top: number;
+    readonly right: number;
+    readonly bottom: number;
+}
+
+// SceneGeometry: interface
+interface SceneGeometry extends LinearTimeAxis {
+    priceToY: (price: number) => number;
+    height: number;
+    barExtent?: BarExtent;
+    width?: number;
+    lastIndex?: number;
+}
+
+// SceneItem: type
+type SceneItem = MarkerItem | SegmentItem | RectItem | BandItem | PolygonItem | TextItem | RibbonItem;
+
+// SceneLabel: interface
+interface SceneLabel {
+    text: string;
+    color: string;
+    size?: TextSize;
+    weight?: TextWeight;
+    placement?: TextPlacement;
+    background?: string;
+}
+
+// SceneLabels: class
+class SceneLabels {
+    readonly flags: RibbonFlags;
+    count: number;
+    candidates: number;
+    measured: number;
+    x0: number;
+    owners: Uint32Array<ArrayBuffer>;
+    lefts: Float64Array<ArrayBuffer>;
+    tops: Float64Array<ArrayBuffer>;
+    widths: Float64Array<ArrayBuffer>;
+    heights: Float64Array<ArrayBuffer>;
+    static labelOf(scene: Scene, owner: number): SceneLabel;
+    static idOf(scene: Scene, owner: number): string | undefined;
+    layout(scene: Scene, geometry: SceneGeometry, fromIndex: number, toIndex: number, maxMarkers: number, measure: MeasureText | undefined): void;
+    find(x: number, y: number, tolerance: number): number;
+    idAt(x: number, y: number, tolerance: number): string | undefined;
+    laidOut(): Scene;
+}
+
+// SceneLane: interface
+interface SceneLane<T extends SceneItem> extends SortedSceneItems<T> {
+    readonly ends: Float64Array;
+    readonly sortedEnds: Float64Array;
+}
+
+// SceneLayer: type
+type SceneLayer = 'below' | 'above';
+
+// SceneOptions: interface
+interface SceneOptions {
+    readonly keepClear?: readonly SceneBox[];
+}
+
+// ScenePoint: interface
+interface ScenePoint {
+    index: number;
+    price: number;
+}
+
+// ScoreEvidence: interface
+interface ScoreEvidence<Text extends StoryText = StoryText> extends EvidenceCommon<Text> {
+    type: 'score';
+    time: UnixSeconds;
+    value: number;
+    max?: number;
+}
+
+// SegmentItem: interface
+interface SegmentItem {
+    kind: 'segment';
+    id?: string;
+    from: ScenePoint;
+    to: ScenePoint;
+    stroke: string;
+    width: number;
+    dash?: DashStyle | readonly number[];
+    layer?: SceneLayer;
+}
+
+// SeriesHandle: interface
+interface SeriesHandle<TStyle> {
+    pane(): PaneIndex;
+    setStyle(style: TStyle): void;
+    remove(): void;
+}
+
+// SeriesPlacement: interface
+interface SeriesPlacement {
+    name?: string;
+    band?: PaneBand;
+    percentBase?: PercentBase;
+    overSceneBands?: boolean;
+}
+
+// SeriesScale: interface
+interface SeriesScale {
+    readonly ownScale: PriceScale | null;
+}
+
+// SeriesValueWords: interface
+interface SeriesValueWords {
+    name: string;
+    value: string | null;
+}
+
+// SessionCalendar: interface
+interface SessionCalendar {
+    readonly timeZone: string;
+    kindAt(local: LocalTime): SessionKind;
+    tradingDay(local: LocalTime): number;
+}
+
+// SessionFills: type
+type SessionFills = Partial<Readonly<Record<SessionKind, string>>>;
+
+// SessionKind: type
+type SessionKind = 'regular' | 'pre' | 'post' | 'closed';
+
+// SessionRestore: type
+type SessionRestore = {
+    readonly applies: true;
+    readonly time: PlayMs;
+    readonly speed: number;
+} | {
+    readonly applies: false;
+    readonly reason: 'before' | 'after';
+    readonly first: UnixSeconds;
+    readonly last: UnixSeconds;
+};
+
+// SessionRule: interface
+interface SessionRule {
+    weekday: number;
+    start: number;
+    end: number;
+    kind: Exclude<SessionKind, 'closed'>;
+}
+
+// ShapeItem: type
+type ShapeItem = RectItem | SegmentItem;
+
+// ShapeLane: interface
+interface ShapeLane extends PricedLane<ShapeItem> {
+    readonly styles: readonly ShapeStyle[];
+    readonly styleIds: Uint32Array;
+}
+
+// ShapeStyle: interface
+interface ShapeStyle {
+    readonly kind: ShapeItem['kind'];
+    readonly color: string;
+    readonly width: number;
+    readonly dash: readonly number[] | null;
+    readonly key: string;
+}
+
+// shareStory: function
+function shareStory(story: TradeStory, options: StoryShare): TradeStory;
+
+// SortedSceneItems: interface
+interface SortedSceneItems<T extends SceneItem = SceneItem> {
+    readonly items: readonly T[];
+    readonly starts: Float64Array;
+    readonly maxSpan: number;
+}
+
+// spotlitSeries: function
+function spotlitSeries(story: TradeStory, spotlight: readonly string[] | undefined): Set<string>;
+
+// STORY_DECIMALS_MAX: const
+const STORY_DECIMALS_MAX = 12;
+
+// STORY_PANES_MAX: const
+const STORY_PANES_MAX = 2;
+
+// STORY_PRICE_BASIS: const
+const STORY_PRICE_BASIS: {
+    readonly entry: 'Prices: % from entry';
+    readonly decision: 'Prices: % from decision';
+};
+
+// STORY_TEXT_PART_KINDS: const
+const STORY_TEXT_PART_KINDS: readonly ["price", "amount", "volume", "number", "percent", "time"];
+
+// StoryBar: type
+type StoryBar = readonly [time: UnixSeconds, open: number, high: number, low: number, close: number, volume: number];
+
+// STORYBOARD: const
+const STORYBOARD: {
+    readonly setupBars: 20;
+    readonly contextShare: 0.5;
+    readonly contextBars: 8;
+    readonly afterBars: 20;
+    readonly setupMs: 4500;
+    readonly setupPauseMs: 600;
+    readonly signalMs: 1800;
+    readonly signalPauseMs: 600;
+    readonly waitMsPerBar: 300;
+    readonly waitMinMs: 1200;
+    readonly waitMaxMs: 3000;
+    readonly waitPauseMs: 400;
+    readonly entryMs: 2000;
+    readonly entryPauseMs: 800;
+    readonly holdingMsPerBar: 450;
+    readonly holdingMinMs: 2500;
+    readonly holdingMaxMs: 7000;
+    readonly holdingPauseMs: 500;
+    readonly exitMs: 2000;
+    readonly exitPauseMs: 1200;
+    readonly afterMsPerBar: 80;
+    readonly afterMinMs: 800;
+    readonly afterMaxMs: 1600;
+    readonly span: 60;
+    readonly room: 10;
+    readonly maxSpan: 400;
+};
+
+// StoryboardChapterKind: type
+type StoryboardChapterKind = 'setup' | 'signal' | 'wait' | 'entry' | 'holding' | 'exit' | 'after';
+
+// StoryboardSignal: interface
+interface StoryboardSignal {
+    readonly bar: number;
+    readonly until?: number;
+}
+
+// StoryboardTrade: interface
+interface StoryboardTrade {
+    readonly barCount: number;
+    readonly highs: ArrayLike<number>;
+    readonly entry: number;
+    readonly exit: number | null;
+    readonly setup?: {
+        readonly from: number;
+        readonly to: number;
+    };
+    readonly signal?: StoryboardSignal | null;
+}
+
+// StoryCall: type
+type StoryCall = 'long' | 'short' | 'pass';
+
+// storyCallText: function
+function storyCallText(call: StoryCall, side: 'long' | 'short', result: string | null): string;
+
+// StoryChapter: interface
+interface StoryChapter<Text extends StoryText = StoryText> extends StoryChapterPace {
+    title: Text;
+    caption: Text;
+    lead?: Text;
+    from: UnixSeconds;
+    to: UnixSeconds;
+    pauseMs?: number;
+    spotlight?: string[];
+    card?: string;
+}
+
+// StoryChapterPace: interface
+interface StoryChapterPace {
+    durationMs?: number;
+    barsPerSecond?: number;
+}
+
+// StoryChapterText: interface
+interface StoryChapterText<Text extends StoryText = StoryText> {
+    caption?: Text;
+    card?: string;
+}
+
+// StoryCompanion: interface
+interface StoryCompanion {
+    id: string;
+    instrument: {
+        label: string;
+        decimals?: number;
+    };
+    interval: {
+        seconds: number;
+        label?: string;
+    };
+    relation: StoryCompanionRelation;
+    bars: StoryBar[];
+    finerBars?: StoryFinerBars | 'story';
+}
+
+// StoryCompanionRelation: type
+type StoryCompanionRelation = 'own' | 'other';
+
+// StoryDecision: interface
+interface StoryDecision {
+    readonly position: number;
+    readonly time: UnixSeconds;
+    readonly timeline: ReplayTimeline;
+    readonly price: number;
+    readonly prices: StoryPrices;
+    readonly priceFormat: PriceFormat | null;
+    readonly priceBasis: string | null;
+    readonly companionFormats: readonly (PriceFormat | null)[];
+}
+
+// storyDecision: function
+function storyDecision(prepared: PreparedStory): StoryDecision | null;
+
+// storyDecisionPosition: function
+function storyDecisionPosition(prepared: PreparedStory): number;
+
+// StoryEvidence: type
+type StoryEvidence<Text extends StoryText = StoryText> = LevelEvidence<Text> | RangeEvidence<Text> | PatternEvidence<Text> | IndicatorEvidence<Text> | RegimeEvidence<Text> | ConfluenceEvidence<Text> | ScoreEvidence<Text> | CustomEvidence<Text>;
+
+// StoryExecution: interface
+interface StoryExecution {
+    kind: ExecutionKind;
+    time: UnixSeconds;
+    price: number;
+    quantity?: number;
+    id?: string;
+}
+
+// StoryFinerBars: interface
+interface StoryFinerBars {
+    intervalSeconds: number;
+    bars: StoryBar[];
+}
+
+// StoryItem: type
+type StoryItem = {
+    readonly kind: 'execution';
+    readonly id: string;
+    readonly execution: StoryExecution;
+    readonly index: number;
+    readonly bar: number;
+} | {
+    readonly kind: 'evidence';
+    readonly id: string;
+    readonly evidence: StoryEvidence<string>;
+};
+
+// StoryNumberStyle: interface
+interface StoryNumberStyle {
+    decimals?: number | readonly [number, number];
+    grouping?: boolean;
+}
+
+// StoryOutcome: interface
+interface StoryOutcome {
+    resultPercent?: number;
+    resultMoney?: number;
+    rMultiple?: number;
+    maePercent?: number;
+    mfePercent?: number;
+    holdingSeconds?: number;
+}
+
+// storyOutcome: function
+function storyOutcome(story: TradeStory, finerTolerance?: number): ResolvedOutcome;
+
+// StoryPane: interface
+interface StoryPane<Text extends StoryText = StoryText> {
+    id: string;
+    title: Text;
+    unit?: StoryUnit;
+    range?: {
+        min: number;
+        max: number;
+    };
+}
+
+// storyPaneValueText: function
+function storyPaneValueText(value: number): string;
+
+// StoryPrices: type
+type StoryPrices = 'real' | 'indexed';
+
+// StoryPrivacy: type
+type StoryPrivacy = 'private' | 'shared';
+
+// storyReadingText: function
+function storyReadingText(value: number): string;
+
+// storyResultAt: function
+function storyResultAt(story: TradeStory, time: UnixSeconds, price: number): LiveResult;
+
+// StorySeries: interface
+interface StorySeries<Text extends StoryText = StoryText> {
+    id: string;
+    label: Text;
+    role: EvidenceRole;
+    values: (number | null)[];
+    formingValues?: (number | null)[];
+    knownFrom?: UnixSeconds;
+    supersededAt?: UnixSeconds;
+    pane?: string;
+    kind?: StorySeriesKind;
+}
+
+// StorySeriesKind: type
+type StorySeriesKind = 'line' | 'histogram';
+
+// StoryShare: interface
+interface StoryShare {
+    strategy: 'shown' | 'hidden';
+    rules: 'shown' | 'hidden';
+    prices: 'real' | 'indexed';
+}
+
+// storyShareableFrom: function
+function storyShareableFrom(story: TradeStory, delaySeconds: number): UnixSeconds;
+
+// StorySignal: interface
+interface StorySignal {
+    time: UnixSeconds;
+    decidedAt?: UnixSeconds;
+}
+
+// StoryText: type
+type StoryText = string | StoryTextPart[];
+
+// StoryTextField: interface
+interface StoryTextField {
+    readonly path: string;
+    readonly fallback: string | null;
+}
+
+// StoryTextPart: type
+type StoryTextPart = string | ({
+    price: number;
+} & StoryNumberStyle) | ({
+    amount: number;
+} & StoryNumberStyle) | ({
+    volume: number;
+} & StoryNumberStyle) | ({
+    number: number;
+} & StoryNumberStyle) | ({
+    percent: number;
+} & StoryNumberStyle) | ({
+    time: UnixSeconds;
+} & StoryTimeStyle);
+
+// StoryTextPartKind: type
+type StoryTextPartKind = (typeof STORY_TEXT_PART_KINDS)[number];
+
+// StoryTextWriter: interface
+interface StoryTextWriter {
+    price(value: number, style: StoryNumberStyle): string;
+    amount(value: number, style: StoryNumberStyle): string;
+    volume(value: number, style: StoryNumberStyle): string;
+    number(value: number, style: StoryNumberStyle): string;
+    percent(value: number, style: StoryNumberStyle): string;
+    time(value: UnixSeconds, style: StoryTimeStyle): string;
+}
+
+// StoryTimeStyle: interface
+interface StoryTimeStyle {
+    style?: 'time' | 'date' | 'dateTime';
+    seconds?: boolean;
+}
+
+// StoryUnit: type
+type StoryUnit = 'price' | 'unitless' | 'volume';
+
+// TextItem: interface
+interface TextItem extends SceneLabel {
+    kind: 'text';
+    id?: string;
+    at: ScenePoint;
+    priority?: number;
+    fallbacks?: readonly TextPlace[];
+    gap?: number;
+    clearOfBars?: boolean;
+}
+
+// TextLane: interface
+interface TextLane extends PricedLane<TextItem> {
+    readonly ranks: Int32Array;
+}
+
+// TextPlace: interface
+interface TextPlace {
+    at?: ScenePoint;
+    placement: TextPlacement;
+    slideTo?: number;
+}
+
+// TextPlacement: type
+type TextPlacement = 'above' | 'below' | 'left' | 'right' | 'center';
+
+// TextPrimitive: interface
+interface TextPrimitive {
+    kind: 'text';
+    left: number;
+    top: number;
+    width: number;
+    height: number;
+    lines: string[];
+    size: TextSize;
+    weight: TextWeight;
+    ink: string;
+    background: string | null;
+    border: string | null;
+    padX: number;
+    padY: number;
+    lineHeight: number;
+    optional: boolean;
+}
+
+// TextSize: type
+type TextSize = 'small' | 'medium' | 'large';
+
+// TextWeight: type
+type TextWeight = 'regular' | 'medium';
+
+// TimedRange: interface
+interface TimedRange {
+    time: UnixSeconds;
+    first: number;
+    second: number;
+}
+
+// TimedValue: interface
+interface TimedValue {
+    time: UnixSeconds;
+    value: number;
+}
+
+// TimeIndex: class
+class TimeIndex {
+    constructor(times: ArrayLike<UnixSeconds>, barIntervalSeconds: number);
+    get length(): number;
+    get lastTime(): UnixSeconds;
+    append(time: UnixSeconds): void;
+    indexOf(time: UnixSeconds): number;
+    barAt(time: UnixSeconds): number;
+    timeOf(index: number): UnixSeconds;
+}
+
+// TimePeriods: interface
+interface TimePeriods {
+    rank: number;
+    starts: number[];
+    before: number;
+}
+
+// TimeTick: interface
+interface TimeTick {
+    index: number;
+    x: number;
+    label: string;
+    rank: number;
+    major: boolean;
+}
+
+// TimeTicks: class
+class TimeTicks {
+    constructor(clock: ZoneClock);
+    setTimes(times: readonly UnixSeconds[]): void;
+    select(view: TimeView, width: number, minSpacing: number): TimeTick[];
+    periods(view: TimeView, width: number, intervalSeconds: number, minSpacing: number): TimePeriods;
+    fullLabel(time: UnixSeconds, withTime: boolean): string;
+}
+
+// TimeView: interface
+interface TimeView {
+    from: number;
+    slotWidth: number;
+}
+
+// TradeFlagStyle: interface
+interface TradeFlagStyle {
+    fill: string;
+    ink: string;
+}
+
+// tradeRibbonItems: function
+function tradeRibbonItems(trades: readonly TradeSpan[], timeIndex: TimeIndex, style: TradeRibbonStyle): RibbonItem[];
+
+// TradeRibbonStyle: interface
+interface TradeRibbonStyle {
+    fill: string;
+    line: string;
+    entryFlag: TradeFlagStyle;
+    profit: TradeFlagStyle;
+    loss: TradeFlagStyle;
+}
+
+// TradeSpan: interface
+interface TradeSpan {
+    side: 'long' | 'short';
+    entryTime: UnixSeconds;
+    entryPrice: number;
+    exitTime?: UnixSeconds;
+    exitPrice?: number;
+    entryText?: string;
+    exitText?: string;
+    outcome?: 'profit' | 'loss';
+    id?: string;
+}
+
+// TradeStory: interface
+interface TradeStory<Text extends StoryText = StoryText> {
+    version: 1;
+    instrument: {
+        label: string;
+        decimals?: number;
+    };
+    interval: {
+        seconds: number;
+        label?: string;
+    };
+    timeZone: string;
+    side: 'long' | 'short';
+    origin: 'system' | 'discretionary';
+    bars: StoryBar[];
+    finerBars?: StoryFinerBars;
+    executions: StoryExecution[];
+    evidence?: StoryEvidence<Text>[];
+    series?: StorySeries<Text>[];
+    panes?: StoryPane<Text>[];
+    companions?: StoryCompanion[];
+    storyboard?: {
+        chapters: StoryChapter<Text>[];
+    };
+    signal?: StorySignal | null;
+    defaultChapters?: Partial<Record<StoryboardChapterKind, StoryChapterText<Text>>>;
+    strategy?: {
+        name: Text;
+        exitRule?: Text;
+    };
+    outcome?: StoryOutcome;
+    privacy: StoryPrivacy;
+    share?: StoryShare;
+    summary?: Text;
+}
+
+// TradeStoryError: class
+class TradeStoryError extends Error {
+    readonly path: string;
+    constructor(path: string, problem: string);
+}
+
+// TrendLineOptions: interface
+interface TrendLineOptions {
+    extendLeft: boolean;
+    extendRight: boolean;
+    measure: boolean;
+}
+
+// UnixSeconds: type
+type UnixSeconds = number;
+
+// Unsubscribe: type
+type Unsubscribe = () => void;
+
+// usEquities: function
+function usEquities(): SessionCalendar;
+
+// ValueSeries: class
+class ValueSeries {
+    readonly values: number[];
+    get length(): number;
+    setValues(values: ArrayLike<number>): void;
+    set(index: number, value: number): void;
+    extent(from: number, to: number, out: PriceExtent): boolean;
+    firstValue(from: number, to: number): number | null;
+    firstIndex(from: number, to: number): number;
+    lastIndex(from: number, to: number): number;
+    lastValue(): number | null;
+    valueAt(index: number, join: boolean): number | null;
+}
+
+// ValueSeriesHandle: interface
+interface ValueSeriesHandle<TStyle> extends SeriesHandle<TStyle> {
+    setValues(values: ArrayLike<number>): void;
+    setPoints(points: readonly TimedValue[]): void;
+    setValue(index: number, value: number): void;
+}
+
+// VerticalLineOptions: interface
+interface VerticalLineOptions {
+    axisLabel: boolean;
+}
+
+// Viewport: interface
+interface Viewport<TFrame> {
+    setBars(bars: readonly Bar[]): void;
+    updateBar(bar: Bar): void;
+    timeToIndex(time: UnixSeconds): number | null;
+    indexToTime(index: number): UnixSeconds | null;
+    paneCount(): number;
+    coordinates(pane: PaneIndex): PaneCoordinates;
+    visibleRange(): BarRange | null;
+    setVisibleRange(range: BarRange): void;
+    fitAll(): void;
+    setScene(pane: PaneIndex, scene: Scene | null): void;
+    on<K extends keyof ViewportEvents>(event: K, handler: (payload: ViewportEvents[K]) => void): Unsubscribe;
+    captureFrame(): TFrame;
+    destroy(): void;
+}
+
+// ViewportBehavior: interface
+interface ViewportBehavior {
+    wheel: boolean;
+    pinch: boolean;
+    dragPan: boolean;
+    priceAxisDrag: boolean;
+    separatorDrag: boolean;
+    keyboard: boolean;
+    crosshairPrice: boolean;
+    lastPrice: LastPriceDisplay;
+    lastPriceChange: LastPriceChange;
+    periodBands: boolean;
+    rightMargin: number;
+}
+
+// ViewportEvents: interface
+interface ViewportEvents {
+    visibleRangeChange: BarRange;
+    pointerMove: PointerEvent | null;
+    click: PointerEvent;
+}
+
+// weeklySessions: function
+function weeklySessions(options: WeeklySessionsOptions): SessionCalendar;
+
+// WeeklySessionsOptions: interface
+interface WeeklySessionsOptions {
+    timeZone: string;
+    rules: readonly SessionRule[];
+    tradingDayStartsAt?: number;
+}
+
+// writeStoryText: function
+function writeStoryText(text: StoryText, writer: StoryTextWriter): string;
+
+// ZoneClock: class
+class ZoneClock {
+    readonly timeZone: string;
+    constructor(timeZone: string);
+    offsetSeconds(time: UnixSeconds): number;
+    local(time: UnixSeconds): LocalTime;
+}
+
+// ZoneOptions: interface
+interface ZoneOptions {
+    extendRight: boolean;
+}

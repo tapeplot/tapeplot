@@ -1,0 +1,13 @@
+# Headers for Cloudflare Pages. Every response gets the security headers; only the hashed files under /assets/, whose
+# names change with their content, are cached for long. The policy allows this origin's own scripts, style sheets and
+# images and nothing else: the page has no inline script, loads no font and makes no request elsewhere. The one inline
+# style is the drawing controls' style sheet, which @tapeplot/react renders as a <style> element; it is allowed by its
+# hash, which site.test.ts checks against the package's DRAWING_CONTROLS_STYLE.
+/*
+  Content-Security-Policy: default-src 'none'; script-src 'self'; style-src 'self' 'sha256-hXP6Yz4w53mfu82YE0slLHEMy7yPc/VKZF7I9n0/Yn0='; img-src 'self'; manifest-src 'self'; base-uri 'none'; form-action 'none'; frame-ancestors 'none'
+  X-Content-Type-Options: nosniff
+  Referrer-Policy: strict-origin-when-cross-origin
+  X-Frame-Options: DENY
+
+/assets/*
+  Cache-Control: public, max-age=31536000, immutable

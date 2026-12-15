@@ -1,0 +1,25 @@
+{
+    "compilerOptions": {
+        "target": "ES2022",
+        "module": "ESNext",
+        "moduleResolution": "bundler",
+        "moduleDetection": "force",
+        "isolatedModules": true,
+        "verbatimModuleSyntax": true,
+        "noEmit": true,
+        "skipLibCheck": true,
+        "strict": true,
+        "noUnusedLocals": true,
+        "noUnusedParameters": true,
+        "noFallthroughCasesInSwitch": true,
+        "noUncheckedSideEffectImports": true,
+        "noUncheckedIndexedAccess": true,
+        "paths": {
+            "@tapeplot/core": ["./core/src/index.ts"],
+            "@tapeplot/core/internal": ["./core/src/internal.ts"],
+            "@tapeplot/web": ["./web/src/index.ts"],
+            "@tapeplot/web/internal": ["./web/src/internal.ts"],
+            "@tapeplot/react": ["./react/src/index.ts"]
+        }
+    }
+}

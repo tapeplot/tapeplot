@@ -1,0 +1,60 @@
+{
+    "name": "@tapeplot/web",
+    "version": "0.1.0",
+    "description": "Tapeplot's canvas renderer for market-data charts: candles, series, panes, drawings, trade replays, PNG and MP4 export.",
+    "keywords": [
+        "tapeplot",
+        "chart",
+        "financial-chart",
+        "candlestick",
+        "ohlc",
+        "market-data",
+        "trading",
+        "canvas",
+        "renderer",
+        "typescript"
+    ],
+    "license": "Apache-2.0",
+    "author": "Meteoric, LLC",
+    "repository": {
+        "type": "git",
+        "url": "git+https://github.com/tapeplot/tapeplot.git",
+        "directory": "packages/web"
+    },
+    "homepage": "https://tapeplot.dev",
+    "bugs": {
+        "url": "https://github.com/tapeplot/tapeplot/issues"
+    },
+    "type": "module",
+    "sideEffects": false,
+    "exports": {
+        ".": {
+            "tapeplot-source": "./src/index.ts",
+            "types": "./dist/index.d.ts",
+            "default": "./dist/index.js"
+        },
+        "./internal": {
+            "tapeplot-source": "./src/internal.ts",
+            "types": "./dist/internal.d.ts",
+            "default": "./dist/internal.js"
+        },
+        "./package.json": "./package.json"
+    },
+    "main": "./dist/index.js",
+    "types": "./dist/index.d.ts",
+    "files": [
+        "dist",
+        "README.md",
+        "LICENSE",
+        "NOTICE"
+    ],
+    "publishConfig": {
+        "access": "public"
+    },
+    "scripts": {
+        "prepack": "bun ../../scripts/requireBuild.ts"
+    },
+    "dependencies": {
+        "@tapeplot/core": "0.1.0"
+    }
+}

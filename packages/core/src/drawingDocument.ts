@@ -1,0 +1,507 @@
+import { describeJson, JsonFields, wholeSeconds } from './jsonFields';
+import type { UnixSeconds } from './types';
+import { deepFreeze } from './deepFreeze';
+
+/**
+ * Drawings: lines, zones, levels and notes a person puts on the price pane, kept as one JSON document a host can save
+ * and load. Everything in a drawing is in data space (a time in Unix seconds and a price), never in pixels, so a
+ * drawing stays on its bars and prices through pan, zoom, resize, a change of scale and a change of bar interval.
+ * `parseDrawingDocument` checks a document and throws a `DrawingDocumentError` naming the first field that is wrong; a
+ * document it returns is safe to draw, and its JSON parses back to an equal document.
+ */
+
+/** The tools. Each makes one kind of drawing; docs/drawings.md lists each one's anchors, options and labels. */
+export type DrawingTool =
+    | 'trendLine'
+    | 'ray'
+    | 'horizontalLine'
+    | 'verticalLine'
+    | 'zone'
+    | 'parallelChannel'
+    | 'fibRetracement'
+    | 'position'
+    | 'anchoredVwap'
+    | 'ruler'
+    | 'callout';
+
+/** Every tool, in the order a tool rail offers them. */
+export const DRAWING_TOOLS: readonly DrawingTool[] = /* @__PURE__ */ deepFreeze([
+    'trendLine',
+    'ray',
+    'horizontalLine',
+    'verticalLine',
+    'zone',
+    'parallelChannel',
+    'fibRetracement',
+    'position',
+    'anchoredVwap',
+    'ruler',
+    'callout'
+]);
+
+/** Each tool's name in words, for buttons and screen readers. */
+export const DRAWING_TOOL_NAMES: Readonly<Record<DrawingTool, string>> = /* @__PURE__ */ deepFreeze({
+    trendLine: 'Trend line',
+    ray: 'Ray',
+    horizontalLine: 'Horizontal line',
+    verticalLine: 'Vertical line',
+    zone: 'Zone',
+    parallelChannel: 'Parallel channel',
+    fibRetracement: 'Fibonacci retracement',
+    position: 'Position',
+    anchoredVwap: 'Anchored VWAP',
+    ruler: 'Ruler',
+    callout: 'Callout'
+});
+
+/** How many anchors each tool's drawing has. */
+export const DRAWING_ANCHOR_COUNTS: Readonly<Record<DrawingTool, number>> = {
+    trendLine: 2,
+    ray: 2,
+    horizontalLine: 1,
+    verticalLine: 1,
+    zone: 2,
+    parallelChannel: 3,
+    fibRetracement: 2,
+    position: 3,
+    anchoredVwap: 1,
+    ruler: 2,
+    callout: 2
+};
+
+/**
+ * A point of a drawing in data space: the open time of the slot it is on, in whole Unix seconds (a time past the last
+ * bar is a slot the chart's axis carries on to at the bar interval), and a price. See `anchorSlot` for how a time is
+ * put on a slot of a chart, of the interval it was drawn on or another.
+ */
+export interface DrawingAnchor {
+    time: UnixSeconds;
+    price: number;
+}
+
+/**
+ * A drawing's color: one of the named colors, which each theme draws in a shade that reads on its background (`neutral`,
+ * the default, is the theme's quiet pencil gray; `ink` is its text color), or any six-digit hex color.
+ */
+export type DrawingColor = DrawingColorName | `#${string}`;
+
+/** The named colors, in the order a palette offers them. None is near the accent or the bar colors. */
+export type DrawingColorName = 'neutral' | 'ink' | 'blue' | 'violet' | 'pink';
+
+export const DRAWING_COLOR_NAMES: readonly DrawingColorName[] = /* @__PURE__ */ deepFreeze(['neutral', 'ink', 'blue', 'violet', 'pink']);
+
+/** How a drawing's lines are drawn. */
+export type DrawingDash = 'solid' | 'dashed' | 'dotted';
+
+export const DRAWING_DASHES: readonly DrawingDash[] = /* @__PURE__ */ deepFreeze(['solid', 'dashed', 'dotted']);
+
+/** The widths a drawing's lines can take, in CSS pixels. */
+export const DRAWING_WIDTHS: readonly number[] = /* @__PURE__ */ deepFreeze([1, 2, 3, 4]);
+
+/** How a drawing looks: its color, line width, dash and fill strength. */
+export interface DrawingStyle {
+    color: DrawingColor;
+    /** The width of its lines in CSS pixels: 1, 2, 3 or 4. */
+    width: number;
+    dash: DrawingDash;
+    /** The strength of its fills, from 0 (none) to 1 (solid), for tools that fill: zone, channel, Fibonacci bands, position, ruler. */
+    fill: number;
+}
+
+/** A trend line's options. `measure` labels its end with the change in price, in percent and in bars. */
+export interface TrendLineOptions {
+    extendLeft: boolean;
+    extendRight: boolean;
+    measure: boolean;
+}
+
+/** A ray runs from its first anchor through its second to the pane's edge. */
+export interface RayOptions {
+    measure: boolean;
+}
+
+/** `axisLabel` shows the line's price in a chip on the price axis. */
+export interface HorizontalLineOptions {
+    axisLabel: boolean;
+}
+
+/** `axisLabel` shows the line's time in a chip on the time axis. */
+export interface VerticalLineOptions {
+    axisLabel: boolean;
+}
+
+/** `extendRight` runs the zone on to the pane's right edge. */
+export interface ZoneOptions {
+    extendRight: boolean;
+}
+
+/** `midline` draws a dashed line halfway between the two sides. */
+export interface ParallelChannelOptions {
+    extendLeft: boolean;
+    extendRight: boolean;
+    midline: boolean;
+}
+
+/** One level of a Fibonacci retracement: the ratio of the move, and whether it is drawn. */
+export interface FibonacciLevel {
+    ratio: number;
+    visible: boolean;
+}
+
+/**
+ * The levels of a Fibonacci retracement, kept in the drawing; `labels` writes each level's ratio and price; `spacing`
+ * says how a level's price is worked out: `price` (the default) in equal steps of price, `logPrice` in equal steps of
+ * the price's logarithm, which is how the levels fall evenly on a log scale.
+ */
+export interface FibonacciOptions {
+    levels: FibonacciLevel[];
+    extendRight: boolean;
+    labels: boolean;
+    spacing: 'price' | 'logPrice';
+}
+
+/** The default levels of a retracement. */
+export const FIBONACCI_LEVELS: readonly number[] = [0, 0.236, 0.382, 0.5, 0.618, 0.786, 1];
+
+/** `outcome` reads the bars after the entry and says what happened (see `positionOutcome`). */
+export interface PositionOptions {
+    outcome: boolean;
+}
+
+/** `label` writes the line's latest value at its right end. */
+export interface AnchoredVwapOptions {
+    label: boolean;
+}
+
+/** A ruler has no options. */
+export type RulerOptions = Record<string, never>;
+
+/** A callout's text: one or more lines, not blank. */
+export interface CalloutOptions {
+    text: string;
+}
+
+/** The options of each tool's drawing. */
+export interface DrawingOptionsByTool {
+    trendLine: TrendLineOptions;
+    ray: RayOptions;
+    horizontalLine: HorizontalLineOptions;
+    verticalLine: VerticalLineOptions;
+    zone: ZoneOptions;
+    parallelChannel: ParallelChannelOptions;
+    fibRetracement: FibonacciOptions;
+    position: PositionOptions;
+    anchoredVwap: AnchoredVwapOptions;
+    ruler: RulerOptions;
+    callout: CalloutOptions;
+}
+
+/** The pane a drawing is on. Only the price pane takes drawings; the field leaves room for other panes in a later version. */
+export type DrawingPane = 'price';
+
+/** One tool's drawing. */
+export interface DrawingOf<T extends DrawingTool> {
+    /** Unique in its document. */
+    id: string;
+    tool: T;
+    pane: DrawingPane;
+    /** The bar interval of the chart it was drawn on, in seconds, which decides the slot its anchors sit on elsewhere. */
+    intervalSeconds: number;
+    /** As many as the tool has (`DRAWING_ANCHOR_COUNTS`). */
+    anchors: DrawingAnchor[];
+    style: DrawingStyle;
+    options: DrawingOptionsByTool[T];
+    /** A locked drawing can be selected, but not moved or reshaped. */
+    locked: boolean;
+    /** A hidden drawing is not drawn and cannot be pointed at. */
+    hidden: boolean;
+}
+
+/** Any drawing. */
+export type Drawing = { [T in DrawingTool]: DrawingOf<T> }[DrawingTool];
+
+/** The document a host saves. */
+export interface DrawingDocument {
+    readonly version: 1;
+    /** In drawing order: the first is drawn at the bottom. */
+    readonly drawings: readonly Drawing[];
+}
+
+/** A document with no drawings. */
+export const EMPTY_DRAWING_DOCUMENT: DrawingDocument = /* @__PURE__ */ deepFreeze({ version: 1, drawings: [] });
+
+/** A document that is not a drawings document this library reads. `path` names the field, as `document.drawings[2].anchors[0].time`. */
+export class DrawingDocumentError extends Error {
+    readonly path: string;
+
+    constructor(path: string, problem: string) {
+        super(`${path} ${problem}`);
+        this.name = 'DrawingDocumentError';
+        this.path = path;
+    }
+}
+
+const failure = (path: string, problem: string): DrawingDocumentError => new DrawingDocumentError(path, problem);
+
+class Fields extends JsonFields {
+    constructor(value: unknown, path: string) {
+        super(value, path, failure, 'a drawing');
+    }
+}
+
+/** The longest id and callout text a drawing may have, in characters. */
+const MAX_ID_LENGTH = 128;
+export const MAX_CALLOUT_TEXT = 2000;
+/** The most levels a retracement may have. */
+const MAX_FIBONACCI_LEVELS = 24;
+
+const positiveWholeSeconds = (value: number): string | null => (value > 0 ? wholeSeconds(value) : `must be above 0, got ${value}`);
+
+/** Whether a value is a color a drawing can take: a named color or six-digit hex. */
+function isDrawingColor(value: unknown): value is DrawingColor {
+    return typeof value === 'string' && (DRAWING_COLOR_NAMES.includes(value as DrawingColorName) || /^#[0-9A-Fa-f]{6}$/.test(value));
+}
+
+function readStyle(value: unknown, path: string): DrawingStyle {
+    const fields = new Fields(value, path);
+    const color = fields.raw('color');
+    if (!isDrawingColor(color)) {
+        throw failure(
+            fields.at('color'),
+            `must be one of ${DRAWING_COLOR_NAMES.join(', ')} or a #RRGGBB color, got ${describeJson(color)}`
+        );
+    }
+    const width = fields.number('width', (w) =>
+        DRAWING_WIDTHS.includes(w) ? null : `must be one of ${DRAWING_WIDTHS.join(', ')}, got ${w}`
+    );
+    const dash = fields.oneOf('dash', DRAWING_DASHES);
+    const fill = fields.number('fill', (f) => (f >= 0 && f <= 1 ? null : `must be from 0 to 1, got ${f}`));
+    fields.done();
+    return { color, width, dash, fill };
+}
+
+function readAnchors(value: unknown, path: string, tool: DrawingTool): DrawingAnchor[] {
+    const count = DRAWING_ANCHOR_COUNTS[tool];
+    if (!Array.isArray(value) || value.length !== count) {
+        throw failure(path, `must be ${count === 1 ? 'one anchor' : `${count} anchors`} for a ${tool}, got ${describeJson(value)}`);
+    }
+    return value.map((entry: unknown, i) => {
+        const fields = new Fields(entry, `${path}[${i}]`);
+        const time = fields.number('time', wholeSeconds);
+        const price = fields.number('price');
+        fields.done();
+        return { time, price };
+    });
+}
+
+function readLevels(value: unknown, path: string): FibonacciLevel[] {
+    if (!Array.isArray(value) || value.length === 0 || value.length > MAX_FIBONACCI_LEVELS) {
+        throw failure(path, `must be an array of 1 to ${MAX_FIBONACCI_LEVELS} levels, got ${describeJson(value)}`);
+    }
+    const seen = new Set<number>();
+    return value.map((entry: unknown, i) => {
+        const fields = new Fields(entry, `${path}[${i}]`);
+        const ratio = fields.number('ratio');
+        if (seen.has(ratio)) throw failure(fields.at('ratio'), `is ${ratio}, which an earlier level already has`);
+        seen.add(ratio);
+        const visible = fields.boolean('visible');
+        fields.done();
+        return { ratio, visible };
+    });
+}
+
+function readCalloutText(fields: Fields): string {
+    const text = fields.raw('text');
+    if (typeof text !== 'string' || text.trim() === '' || text.length > MAX_CALLOUT_TEXT) {
+        throw failure(
+            fields.at('text'),
+            `must be text that is not blank, at most ${MAX_CALLOUT_TEXT} characters, got ${describeJson(text)}`
+        );
+    }
+    return text;
+}
+
+/** Reads a tool's options, every field required, in the order the type lists them. */
+function readOptions<T extends DrawingTool>(tool: T, value: unknown, path: string): DrawingOptionsByTool[T] {
+    const fields = new Fields(value, path);
+    const read = (): DrawingOptionsByTool[DrawingTool] => {
+        switch (tool) {
+            case 'trendLine':
+                return {
+                    extendLeft: fields.boolean('extendLeft'),
+                    extendRight: fields.boolean('extendRight'),
+                    measure: fields.boolean('measure')
+                };
+            case 'ray':
+                return { measure: fields.boolean('measure') };
+            case 'horizontalLine':
+            case 'verticalLine':
+                return { axisLabel: fields.boolean('axisLabel') };
+            case 'zone':
+                return { extendRight: fields.boolean('extendRight') };
+            case 'parallelChannel':
+                return {
+                    extendLeft: fields.boolean('extendLeft'),
+                    extendRight: fields.boolean('extendRight'),
+                    midline: fields.boolean('midline')
+                };
+            case 'fibRetracement':
+                return {
+                    levels: readLevels(fields.raw('levels'), fields.at('levels')),
+                    extendRight: fields.boolean('extendRight'),
+                    labels: fields.boolean('labels'),
+                    spacing: fields.oneOf('spacing', ['price', 'logPrice'] as const)
+                };
+            case 'position':
+                return { outcome: fields.boolean('outcome') };
+            case 'anchoredVwap':
+                return { label: fields.boolean('label') };
+            case 'ruler':
+                return {};
+            case 'callout':
+                return { text: readCalloutText(fields) };
+        }
+        throw failure(path, `belongs to an unknown tool ${describeJson(tool)}`);
+    };
+    const options = read();
+    fields.done();
+    return options as DrawingOptionsByTool[T];
+}
+
+/** Throws for a position whose stop and target are not either side of its entry, or whose stop and target do not share the right edge. */
+function checkPosition(anchors: readonly DrawingAnchor[], path: string): void {
+    const [entry, stop, target] = anchors as [DrawingAnchor, DrawingAnchor, DrawingAnchor];
+    if (stop.time !== target.time) {
+        throw failure(`${path}[2].time`, `is ${target.time}, but a position's stop and target share its right edge, ${stop.time}`);
+    }
+    if (stop.price === entry.price)
+        throw failure(`${path}[1].price`, `is the entry price ${entry.price}; a stop must be above or below it`);
+    const long = stop.price < entry.price;
+    if (long ? !(target.price > entry.price) : !(target.price < entry.price)) {
+        throw failure(
+            `${path}[2].price`,
+            `is ${target.price}, but with the stop ${long ? 'below' : 'above'} the entry at ${entry.price} the target must be ${long ? 'above' : 'below'} it`
+        );
+    }
+}
+
+/**
+ * Checks one drawing and returns it in canonical form (its fields in the order the types list them, nothing else), or
+ * throws a `DrawingDocumentError` whose path starts with `path`.
+ */
+export function readDrawing(value: unknown, path: string): Drawing {
+    const fields = new Fields(value, path);
+    const id = fields.raw('id');
+    if (typeof id !== 'string' || id === '' || id.length > MAX_ID_LENGTH) {
+        throw failure(fields.at('id'), `must be a non-empty string of at most ${MAX_ID_LENGTH} characters, got ${describeJson(id)}`);
+    }
+    const tool = fields.raw('tool');
+    if (!DRAWING_TOOLS.includes(tool as DrawingTool)) {
+        throw failure(fields.at('tool'), `must be one of ${DRAWING_TOOLS.join(', ')}, got ${describeJson(tool)}`);
+    }
+    const known = tool as DrawingTool;
+    const pane = fields.raw('pane');
+    if (pane !== 'price') {
+        throw failure(fields.at('pane'), `must be "price", the only pane drawings can be on in this version, got ${describeJson(pane)}`);
+    }
+    const intervalSeconds = fields.number('intervalSeconds', positiveWholeSeconds);
+    const anchors = readAnchors(fields.raw('anchors'), fields.at('anchors'), known);
+    if (known === 'position') checkPosition(anchors, fields.at('anchors'));
+    const style = readStyle(fields.raw('style'), fields.at('style'));
+    const options = readOptions(known, fields.raw('options'), fields.at('options'));
+    const locked = fields.boolean('locked');
+    const hidden = fields.boolean('hidden');
+    fields.done();
+    return { id, tool: known, pane, intervalSeconds, anchors, style, options, locked, hidden } as Drawing;
+}
+
+/** Checks a list of drawings, each as `readDrawing`, and that no two share an id. */
+export function readDrawings(value: unknown, path: string): Drawing[] {
+    if (!Array.isArray(value)) throw failure(path, `must be an array of drawings, got ${describeJson(value)}`);
+    const ids = new Set<string>();
+    return value.map((entry: unknown, i) => {
+        const drawing = readDrawing(entry, `${path}[${i}]`);
+        if (ids.has(drawing.id)) throw failure(`${path}[${i}].id`, `is "${drawing.id}", which an earlier drawing already has`);
+        ids.add(drawing.id);
+        return drawing;
+    });
+}
+
+/**
+ * Checks a drawings document and returns it, or throws a `DrawingDocumentError` naming the first field that is wrong.
+ * It refuses any version but 1, any tool it does not know, any field the schema does not name, a wrong number of
+ * anchors, a number that is not finite, a time that is not whole seconds, a level list that is empty, too long or
+ * repeats a ratio, and two drawings with one id. What it returns, written as JSON and read again, is equal to it.
+ */
+export function parseDrawingDocument(document: unknown): DrawingDocument {
+    const fields = new Fields(document, 'document');
+    const version = fields.raw('version');
+    if (version !== 1) {
+        throw failure('document.version', `must be 1, the only version this library reads, got ${describeJson(version)}`);
+    }
+    const drawings = readDrawings(fields.raw('drawings'), 'document.drawings');
+    fields.done();
+    return { version: 1, drawings };
+}
+
+/** The style a new drawing of a tool starts with: the quiet neutral color, one pixel, solid, and a faint fill where it fills. */
+export function defaultDrawingStyle(tool: DrawingTool): DrawingStyle {
+    const fill = DEFAULT_FILLS[tool];
+    return { color: 'neutral', width: 1, dash: 'solid', fill };
+}
+
+/** How strongly each tool fills by default: faint enough that bars read through it. */
+const DEFAULT_FILLS: Readonly<Record<DrawingTool, number>> = {
+    trendLine: 0,
+    ray: 0,
+    horizontalLine: 0,
+    verticalLine: 0,
+    zone: 0.12,
+    parallelChannel: 0.08,
+    fibRetracement: 0,
+    position: 0.14,
+    anchoredVwap: 0,
+    ruler: 0.12,
+    callout: 0
+};
+
+/** The options a new drawing of a tool starts with. */
+export function defaultDrawingOptions<T extends DrawingTool>(tool: T): DrawingOptionsByTool[T] {
+    const options: DrawingOptionsByTool = {
+        trendLine: { extendLeft: false, extendRight: false, measure: false },
+        ray: { measure: false },
+        horizontalLine: { axisLabel: true },
+        verticalLine: { axisLabel: true },
+        zone: { extendRight: false },
+        parallelChannel: { extendLeft: false, extendRight: false, midline: true },
+        fibRetracement: {
+            levels: FIBONACCI_LEVELS.map((ratio) => ({ ratio, visible: true })),
+            extendRight: false,
+            labels: true,
+            spacing: 'price'
+        },
+        position: { outcome: true },
+        anchoredVwap: { label: true },
+        ruler: {},
+        callout: { text: 'Note' }
+    };
+    return options[tool];
+}
+
+/** A new drawing of a tool with its default style and options, checked as a document's drawings are. */
+export function createDrawing(tool: DrawingTool, id: string, anchors: readonly DrawingAnchor[], intervalSeconds: number): Drawing {
+    return readDrawing(
+        {
+            id,
+            tool,
+            pane: 'price',
+            intervalSeconds,
+            anchors: anchors.map((anchor) => ({ time: anchor.time, price: anchor.price })),
+            style: defaultDrawingStyle(tool),
+            options: defaultDrawingOptions(tool),
+            locked: false,
+            hidden: false
+        },
+        'drawing'
+    );
+}

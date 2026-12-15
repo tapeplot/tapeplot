@@ -1,0 +1,32 @@
+<!doctype html>
+<html lang="en">
+    <head>
+        <meta charset="utf-8" />
+        <title>Pixel fixture: Tapeplot drawings</title>
+        <link rel="stylesheet" href="./page.css" />
+        <style>
+            #chart.grid {
+                display: grid;
+                grid-template-columns: repeat(4, 300px);
+                grid-auto-rows: 240px;
+                gap: 8px;
+                width: auto;
+                height: auto;
+            }
+            #chart.grid > div {
+                position: relative;
+            }
+            #chart.narrow {
+                width: 360px;
+                height: 560px;
+            }
+            #page-end {
+                height: 1600px;
+            }
+        </style>
+    </head>
+    <body>
+        <div id="chart"></div>
+        <script type="module" src="./drawings.tsx"></script>
+    </body>
+</html>

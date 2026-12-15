@@ -1,0 +1,342 @@
+{
+    "$schema": "./node_modules/oxlint/configuration_schema.json",
+    "plugins": ["eslint", "typescript", "import", "jest", "react", "jsx-a11y"],
+    "categories": {
+        "correctness": "off"
+    },
+    "options": {
+        "typeAware": true
+    },
+    "env": {
+        "builtin": true,
+        "browser": true,
+        "node": true,
+        "es2026": true
+    },
+    "ignorePatterns": [
+        "**/.bun-cache/**",
+        "**/.gradle/**",
+        "**/.next/**",
+        "**/android/**",
+        "!packages/playground/android/**",
+        "**/build/**",
+        "**/coverage/**",
+        "**/dist/**",
+        "**/dist-*/**",
+        "**/ios/**",
+        "**/logs/**",
+        "**/node_modules/**",
+        "**/out/**",
+        "**/target/**",
+        "**/vendor/**"
+    ],
+    "rules": {
+        "array-callback-return": "error",
+        "constructor-super": "error",
+        "eqeqeq": ["error", "smart"],
+        "for-direction": "error",
+        "getter-return": "error",
+        "import/no-duplicates": [
+            "error",
+            {
+                "prefer-inline": true
+            }
+        ],
+        "no-async-promise-executor": "error",
+        "no-case-declarations": "error",
+        "no-class-assign": "error",
+        "no-compare-neg-zero": "error",
+        "no-cond-assign": "error",
+        "no-const-assign": "error",
+        "no-constant-binary-expression": "error",
+        "no-constant-condition": "error",
+        "no-debugger": "error",
+        "no-delete-var": "error",
+        "no-dupe-class-members": "error",
+        "no-dupe-else-if": "error",
+        "no-dupe-keys": "error",
+        "no-duplicate-case": "error",
+        "no-empty-character-class": "error",
+        "no-empty-pattern": "error",
+        "no-empty-static-block": "error",
+        "no-eval": "error",
+        "no-ex-assign": "error",
+        "no-extend-native": "error",
+        "no-extra-boolean-cast": "error",
+        "no-fallthrough": [
+            "error",
+            {
+                "allowEmptyCase": true
+            }
+        ],
+        "no-func-assign": "error",
+        "no-global-assign": "error",
+        "no-implied-eval": "error",
+        "no-import-assign": "error",
+        "no-invalid-regexp": "error",
+        "no-irregular-whitespace": "error",
+        "no-iterator": "error",
+        "no-loss-of-precision": "error",
+        "no-misleading-character-class": "error",
+        "no-new-func": "error",
+        "no-new-native-nonconstructor": "error",
+        "no-nonoctal-decimal-escape": "error",
+        "no-obj-calls": "error",
+        "no-proto": "error",
+        "no-prototype-builtins": "error",
+        "no-redeclare": "error",
+        "no-regex-spaces": "error",
+        "no-return-assign": "error",
+        "no-self-assign": "error",
+        "no-setter-return": "error",
+        "no-shadow-restricted-names": "error",
+        "no-sparse-arrays": "error",
+        "no-template-curly-in-string": "error",
+        "no-this-before-super": "error",
+        "no-unassigned-vars": "error",
+        "no-undef": "error",
+        "no-unexpected-multiline": "error",
+        "no-unreachable": "error",
+        "no-unsafe-finally": "error",
+        "no-unsafe-negation": "error",
+        "no-unsafe-optional-chaining": "error",
+        "no-unused-expressions": "error",
+        "no-unused-labels": "error",
+        "no-unused-private-class-members": "error",
+        "no-unused-vars": [
+            "error",
+            {
+                "argsIgnorePattern": "^_",
+                "destructuredArrayIgnorePattern": "^_",
+                "varsIgnorePattern": "^_"
+            }
+        ],
+        "no-useless-backreference": "error",
+        "no-useless-catch": "error",
+        "no-useless-escape": "error",
+        "no-var": "error",
+        "no-with": "error",
+        "prefer-const": "error",
+        "require-yield": "error",
+        "typescript/await-thenable": "error",
+        "typescript/ban-ts-comment": "error",
+        "typescript/no-array-delete": "error",
+        "typescript/no-confusing-non-null-assertion": "error",
+        "typescript/no-duplicate-enum-values": "error",
+        "typescript/no-duplicate-type-constituents": "error",
+        "typescript/no-empty-object-type": "error",
+        "typescript/no-extra-non-null-assertion": "error",
+        "typescript/no-floating-promises": "error",
+        "typescript/no-for-in-array": "error",
+        "typescript/no-import-type-side-effects": "error",
+        "typescript/no-meaningless-void-operator": "error",
+        "typescript/no-misused-new": "error",
+        "typescript/no-misused-promises": [
+            "error",
+            {
+                "checksVoidReturn": false
+            }
+        ],
+        "typescript/no-misused-spread": "error",
+        "typescript/no-non-null-asserted-optional-chain": "error",
+        "typescript/no-unnecessary-qualifier": "error",
+        "typescript/no-unnecessary-type-constraint": "error",
+        "typescript/no-unsafe-declaration-merging": "error",
+        "typescript/no-unsafe-function-type": "error",
+        "typescript/no-unsafe-unary-minus": "error",
+        "typescript/no-useless-default-assignment": "error",
+        "typescript/no-wrapper-object-types": "error",
+        "typescript/only-throw-error": "error",
+        "typescript/prefer-as-const": "error",
+        "typescript/prefer-ts-expect-error": "error",
+        "typescript/require-array-sort-compare": "error",
+        "typescript/restrict-plus-operands": "error",
+        "typescript/restrict-template-expressions": [
+            "error",
+            {
+                "allowBoolean": true,
+                "allowNever": true,
+                "allowNullish": true,
+                "allowNumber": true,
+                "allowRegExp": true
+            }
+        ],
+        "typescript/return-await": ["error", "in-try-catch"],
+        "typescript/switch-exhaustiveness-check": [
+            "error",
+            {
+                "considerDefaultExhaustiveForUnions": true
+            }
+        ],
+        "typescript/unbound-method": [
+            "error",
+            {
+                "ignoreStatic": true
+            }
+        ],
+        "use-isnan": "error",
+        "valid-typeof": "error",
+        "react/jsx-key": "error",
+        "react/jsx-no-comment-textnodes": "error",
+        "react/jsx-no-duplicate-props": "error",
+        "react/jsx-no-target-blank": "error",
+        "react/jsx-no-undef": "error",
+        "react/no-children-prop": "error",
+        "react/no-danger-with-children": "error",
+        "react/no-direct-mutation-state": "error",
+        "react/no-find-dom-node": "error",
+        "react/no-is-mounted": "error",
+        "react/no-render-return-value": "error",
+        "react/no-string-refs": "error",
+        "react/react-in-jsx-scope": "off",
+        "react/require-render-return": "error",
+        "react/rules-of-hooks": "error"
+    },
+    "overrides": [
+        {
+            "files": ["**/*.{ts,tsx,mts,cts}"],
+            "rules": {
+                "no-dupe-class-members": "off",
+                "no-redeclare": "off",
+                "no-undef": "off"
+            }
+        },
+        {
+            "files": ["**/*.d.{ts,mts,cts}"],
+            "rules": {
+                "no-unused-vars": "off"
+            }
+        },
+        {
+            "files": [
+                "**/__tests__/**/*.{js,jsx,mjs,cjs,ts,tsx,mts,cts}",
+                "**/*.{spec,test}.{js,jsx,mjs,cjs,ts,tsx,mts,cts}",
+                "**/jest.setup.{js,jsx,mjs,cjs,ts,tsx,mts,cts}",
+                "**/vitest.setup.{js,jsx,mjs,cjs,ts,tsx,mts,cts}"
+            ],
+            "rules": {
+                "jest/no-focused-tests": "error",
+                "jest/no-identical-title": "error",
+                "no-template-curly-in-string": "off",
+                "typescript/unbound-method": "off"
+            },
+            "env": {
+                "jest": true
+            }
+        },
+        {
+            "files": ["examples/**/*.{js,jsx,mjs,cjs,ts,tsx,mts,cts}"],
+            "rules": {
+                "no-restricted-imports": [
+                    "error",
+                    {
+                        "patterns": [
+                            {
+                                "group": ["@tapeplot/*/internal", "@tapeplot/*/internal/**"],
+                                "message": "The documentation's examples use the public entries only: an internal entry is outside the stability promise (docs/api.md)."
+                            }
+                        ]
+                    }
+                ]
+            }
+        },
+        {
+            "files": ["packages/site/**/*.{js,jsx,mjs,cjs,ts,tsx,mts,cts}"],
+            "rules": {
+                "no-restricted-imports": [
+                    "error",
+                    {
+                        "patterns": [
+                            {
+                                "group": ["@tapeplot/*/internal", "@tapeplot/*/internal/**"],
+                                "message": "The site uses the public entries only: it is proof that they are enough (docs/api.md)."
+                            },
+                            {
+                                "group": [
+                                    "**/core/src/**",
+                                    "**/core/test/**",
+                                    "**/web/src/**",
+                                    "**/web/test/**",
+                                    "**/react/src/**",
+                                    "**/react/test/**",
+                                    "**/playground/fixtures/**"
+                                ],
+                                "message": "The site imports the packages by name, never their files, nor fixtures that reach into them."
+                            }
+                        ]
+                    }
+                ]
+            }
+        },
+        {
+            "files": ["**/playground/**/*.{js,jsx,mjs,cjs,ts,tsx,mts,cts}"],
+            "rules": {
+                "no-unused-vars": "off"
+            }
+        },
+        {
+            "files": ["packages/core/**/*.{ts,tsx,mts,cts}", "packages/boundary-fixtures/core/**/*.{ts,tsx,mts,cts}"],
+            "rules": {
+                "no-restricted-imports": [
+                    "error",
+                    {
+                        "patterns": [
+                            {
+                                "group": ["react", "react/**", "react-dom", "react-dom/**"],
+                                "message": "@tapeplot/core does not use React."
+                            },
+                            {
+                                "group": ["@tapeplot/web", "@tapeplot/web/**", "@tapeplot/react", "@tapeplot/react/**"],
+                                "message": "@tapeplot/core is the bottom layer and imports no other Tapeplot package."
+                            },
+                            {
+                                "group": ["**/web/src/**", "**/react/src/**"],
+                                "message": "A package imports another Tapeplot package by its name, never by a path into its source."
+                            }
+                        ]
+                    }
+                ]
+            }
+        },
+        {
+            "files": ["packages/web/**/*.{ts,tsx,mts,cts}", "packages/boundary-fixtures/web/**/*.{ts,tsx,mts,cts}"],
+            "rules": {
+                "no-restricted-imports": [
+                    "error",
+                    {
+                        "patterns": [
+                            {
+                                "group": ["react", "react/**", "react-dom", "react-dom/**"],
+                                "message": "@tapeplot/web does not use React; the React bindings are @tapeplot/react."
+                            },
+                            {
+                                "group": ["@tapeplot/react", "@tapeplot/react/**"],
+                                "message": "@tapeplot/web imports only @tapeplot/core; @tapeplot/react is the layer above it."
+                            },
+                            {
+                                "group": ["**/core/src/**", "**/react/src/**"],
+                                "message": "A package imports another Tapeplot package by its name, never by a path into its source."
+                            }
+                        ]
+                    }
+                ]
+            }
+        },
+        {
+            "files": ["packages/react/**/*.{ts,tsx,mts,cts}", "packages/boundary-fixtures/react/**/*.{ts,tsx,mts,cts}"],
+            "rules": {
+                "no-restricted-imports": [
+                    "error",
+                    {
+                        "patterns": [
+                            {
+                                "group": ["**/core/src/**", "**/web/src/**"],
+                                "message": "A package imports another Tapeplot package by its name, never by a path into its source."
+                            }
+                        ]
+                    }
+                ]
+            }
+        }
+    ]
+}

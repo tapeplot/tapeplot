@@ -1,0 +1,28 @@
+{
+    // The outside project of `bun run pack:check`, which copies this folder out of the repository and installs the
+    // packed packages into it. Stricter than the library's own settings, and the installed declarations are checked
+    // too (skipLibCheck off), so a declaration that does not compile, or resolves to nothing, fails the check.
+    "compilerOptions": {
+        "target": "ES2022",
+        "lib": ["ES2023", "DOM", "DOM.Iterable"],
+        "module": "ESNext",
+        "moduleResolution": "bundler",
+        "moduleDetection": "force",
+        "resolveJsonModule": true,
+        "jsx": "react-jsx",
+        "types": [],
+        "noEmit": true,
+        "isolatedModules": true,
+        "verbatimModuleSyntax": true,
+        "skipLibCheck": false,
+        "strict": true,
+        "exactOptionalPropertyTypes": true,
+        "noUncheckedIndexedAccess": true,
+        "noImplicitOverride": true,
+        "noImplicitReturns": true,
+        "noUnusedLocals": true,
+        "noUnusedParameters": true,
+        "noFallthroughCasesInSwitch": true
+    },
+    "include": ["*.tsx"]
+}

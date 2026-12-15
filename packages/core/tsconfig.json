@@ -1,0 +1,11 @@
+{
+    "extends": "../tsconfig.base.json",
+    "compilerOptions": {
+        "tsBuildInfoFile": "../../node_modules/.tmp/tsconfig.core.tsbuildinfo",
+        // The core uses no DOM APIs: no DOM library and no ambient type packages, so `window`,
+        // `document` and Node globals do not exist here and any use of them fails to compile.
+        "lib": ["ES2022"],
+        "types": []
+    },
+    "include": ["src"]
+}

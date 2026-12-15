@@ -1,0 +1,11 @@
+{
+    "arrowParens": "always",
+    "singleQuote": true,
+    "tabWidth": 4,
+    "useTabs": false,
+    "semi": true,
+    "printWidth": 140,
+    "trailingComma": "none",
+    "sortPackageJson": false,
+    "ignorePatterns": ["**/*.d.ts", "coverage/**", "dist/**", "packages/web/test/recordedDrawCalls.json"]
+}

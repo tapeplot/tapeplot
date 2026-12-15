@@ -1,0 +1,1000 @@
+{
+    "ranAt": "2026-12-11T22:07:37.766Z",
+    "userAgent": "installed Chrome, headless",
+    "bars": 200000,
+    "data": "generated",
+    "rows": [
+        {
+            "mode": "bars",
+            "points": 0,
+            "bars": 200000,
+            "frames": 40,
+            "setupMs": 34,
+            "views": [
+                {
+                    "visibleBars": 300,
+                    "frames": 40,
+                    "medianMs": 0.2,
+                    "p95Ms": 0.3,
+                    "maxMs": 0.4
+                },
+                {
+                    "visibleBars": 5000,
+                    "frames": 40,
+                    "medianMs": 0.3,
+                    "p95Ms": 0.4,
+                    "maxMs": 0.6
+                },
+                {
+                    "visibleBars": 200000,
+                    "frames": 40,
+                    "medianMs": 0.3,
+                    "p95Ms": 0.4,
+                    "maxMs": 0.5
+                }
+            ],
+            "cpuSlowdown": 1
+        },
+        {
+            "mode": "merged",
+            "points": 10000,
+            "bars": 200000,
+            "frames": 40,
+            "setupMs": 42,
+            "views": [
+                {
+                    "visibleBars": 300,
+                    "frames": 40,
+                    "medianMs": 0.2,
+                    "p95Ms": 0.4,
+                    "maxMs": 0.4
+                },
+                {
+                    "visibleBars": 5000,
+                    "frames": 40,
+                    "medianMs": 0.3,
+                    "p95Ms": 0.4,
+                    "maxMs": 0.5
+                },
+                {
+                    "visibleBars": 200000,
+                    "frames": 40,
+                    "medianMs": 0.5,
+                    "p95Ms": 0.7,
+                    "maxMs": 0.7
+                }
+            ],
+            "cpuSlowdown": 1
+        },
+        {
+            "mode": "merged",
+            "points": 25000,
+            "bars": 200000,
+            "frames": 40,
+            "setupMs": 48,
+            "views": [
+                {
+                    "visibleBars": 300,
+                    "frames": 40,
+                    "medianMs": 0.2,
+                    "p95Ms": 0.3,
+                    "maxMs": 0.4
+                },
+                {
+                    "visibleBars": 5000,
+                    "frames": 40,
+                    "medianMs": 0.4,
+                    "p95Ms": 0.5,
+                    "maxMs": 0.5
+                },
+                {
+                    "visibleBars": 200000,
+                    "frames": 40,
+                    "medianMs": 0.7,
+                    "p95Ms": 0.8,
+                    "maxMs": 0.9
+                }
+            ],
+            "cpuSlowdown": 1
+        },
+        {
+            "mode": "merged",
+            "points": 50000,
+            "bars": 200000,
+            "frames": 40,
+            "setupMs": 59,
+            "views": [
+                {
+                    "visibleBars": 300,
+                    "frames": 40,
+                    "medianMs": 0.2,
+                    "p95Ms": 0.4,
+                    "maxMs": 0.4
+                },
+                {
+                    "visibleBars": 5000,
+                    "frames": 40,
+                    "medianMs": 0.4,
+                    "p95Ms": 0.6,
+                    "maxMs": 0.6
+                },
+                {
+                    "visibleBars": 200000,
+                    "frames": 40,
+                    "medianMs": 0.9,
+                    "p95Ms": 1.1,
+                    "maxMs": 1.2
+                }
+            ],
+            "cpuSlowdown": 1
+        },
+        {
+            "mode": "merged",
+            "points": 100000,
+            "bars": 200000,
+            "frames": 40,
+            "setupMs": 89,
+            "views": [
+                {
+                    "visibleBars": 300,
+                    "frames": 40,
+                    "medianMs": 0.2,
+                    "p95Ms": 0.4,
+                    "maxMs": 0.4
+                },
+                {
+                    "visibleBars": 5000,
+                    "frames": 40,
+                    "medianMs": 0.6,
+                    "p95Ms": 0.7,
+                    "maxMs": 0.7
+                },
+                {
+                    "visibleBars": 200000,
+                    "frames": 40,
+                    "medianMs": 1.4,
+                    "p95Ms": 1.6,
+                    "maxMs": 1.7
+                }
+            ],
+            "cpuSlowdown": 1
+        },
+        {
+            "mode": "labels",
+            "points": 10000,
+            "bars": 200000,
+            "frames": 40,
+            "setupMs": 44,
+            "views": [
+                {
+                    "visibleBars": 300,
+                    "frames": 40,
+                    "medianMs": 0.2,
+                    "p95Ms": 0.4,
+                    "maxMs": 0.4
+                },
+                {
+                    "visibleBars": 5000,
+                    "frames": 40,
+                    "medianMs": 0.5,
+                    "p95Ms": 0.6,
+                    "maxMs": 0.6
+                },
+                {
+                    "visibleBars": 200000,
+                    "frames": 40,
+                    "medianMs": 0.6,
+                    "p95Ms": 0.8,
+                    "maxMs": 0.9
+                }
+            ],
+            "cpuSlowdown": 1
+        },
+        {
+            "mode": "labels",
+            "points": 25000,
+            "bars": 200000,
+            "frames": 40,
+            "setupMs": 53,
+            "views": [
+                {
+                    "visibleBars": 300,
+                    "frames": 40,
+                    "medianMs": 0.3,
+                    "p95Ms": 0.4,
+                    "maxMs": 0.5
+                },
+                {
+                    "visibleBars": 5000,
+                    "frames": 40,
+                    "medianMs": 0.7,
+                    "p95Ms": 0.8,
+                    "maxMs": 0.8
+                },
+                {
+                    "visibleBars": 200000,
+                    "frames": 40,
+                    "medianMs": 0.8,
+                    "p95Ms": 0.9,
+                    "maxMs": 0.9
+                }
+            ],
+            "cpuSlowdown": 1
+        },
+        {
+            "mode": "labels",
+            "points": 50000,
+            "bars": 200000,
+            "frames": 40,
+            "setupMs": 66,
+            "views": [
+                {
+                    "visibleBars": 300,
+                    "frames": 40,
+                    "medianMs": 0.3,
+                    "p95Ms": 0.5,
+                    "maxMs": 0.5
+                },
+                {
+                    "visibleBars": 5000,
+                    "frames": 40,
+                    "medianMs": 1,
+                    "p95Ms": 1.2,
+                    "maxMs": 1.3
+                },
+                {
+                    "visibleBars": 200000,
+                    "frames": 40,
+                    "medianMs": 1.1,
+                    "p95Ms": 1.3,
+                    "maxMs": 1.3
+                }
+            ],
+            "cpuSlowdown": 1
+        },
+        {
+            "mode": "labels",
+            "points": 100000,
+            "bars": 200000,
+            "frames": 40,
+            "setupMs": 101,
+            "views": [
+                {
+                    "visibleBars": 300,
+                    "frames": 40,
+                    "medianMs": 0.3,
+                    "p95Ms": 0.5,
+                    "maxMs": 0.5
+                },
+                {
+                    "visibleBars": 5000,
+                    "frames": 40,
+                    "medianMs": 1.4,
+                    "p95Ms": 1.6,
+                    "maxMs": 1.7
+                },
+                {
+                    "visibleBars": 200000,
+                    "frames": 40,
+                    "medianMs": 1.8,
+                    "p95Ms": 2,
+                    "maxMs": 2
+                }
+            ],
+            "cpuSlowdown": 1
+        },
+        {
+            "mode": "ribbons",
+            "points": 10000,
+            "bars": 200000,
+            "frames": 40,
+            "setupMs": 59,
+            "views": [
+                {
+                    "visibleBars": 300,
+                    "frames": 40,
+                    "medianMs": 0.2,
+                    "p95Ms": 0.4,
+                    "maxMs": 0.4
+                },
+                {
+                    "visibleBars": 5000,
+                    "frames": 40,
+                    "medianMs": 0.4,
+                    "p95Ms": 0.6,
+                    "maxMs": 0.6
+                },
+                {
+                    "visibleBars": 200000,
+                    "frames": 40,
+                    "medianMs": 1.1,
+                    "p95Ms": 1.3,
+                    "maxMs": 1.3
+                }
+            ],
+            "cpuSlowdown": 1
+        },
+        {
+            "mode": "ribbons",
+            "points": 25000,
+            "bars": 200000,
+            "frames": 40,
+            "setupMs": 87,
+            "views": [
+                {
+                    "visibleBars": 300,
+                    "frames": 40,
+                    "medianMs": 0.3,
+                    "p95Ms": 0.4,
+                    "maxMs": 0.4
+                },
+                {
+                    "visibleBars": 5000,
+                    "frames": 40,
+                    "medianMs": 0.6,
+                    "p95Ms": 0.7,
+                    "maxMs": 0.8
+                },
+                {
+                    "visibleBars": 200000,
+                    "frames": 40,
+                    "medianMs": 1.9,
+                    "p95Ms": 2.1,
+                    "maxMs": 2.2
+                }
+            ],
+            "cpuSlowdown": 1
+        },
+        {
+            "mode": "ribbons",
+            "points": 50000,
+            "bars": 200000,
+            "frames": 40,
+            "setupMs": 144,
+            "views": [
+                {
+                    "visibleBars": 300,
+                    "frames": 40,
+                    "medianMs": 0.3,
+                    "p95Ms": 0.4,
+                    "maxMs": 0.5
+                },
+                {
+                    "visibleBars": 5000,
+                    "frames": 40,
+                    "medianMs": 0.9,
+                    "p95Ms": 1.1,
+                    "maxMs": 1.1
+                },
+                {
+                    "visibleBars": 200000,
+                    "frames": 40,
+                    "medianMs": 2.6,
+                    "p95Ms": 2.9,
+                    "maxMs": 3.1
+                }
+            ],
+            "cpuSlowdown": 1
+        },
+        {
+            "mode": "ribbons",
+            "points": 100000,
+            "bars": 200000,
+            "frames": 40,
+            "setupMs": 280,
+            "views": [
+                {
+                    "visibleBars": 300,
+                    "frames": 40,
+                    "medianMs": 0.4,
+                    "p95Ms": 0.5,
+                    "maxMs": 0.5
+                },
+                {
+                    "visibleBars": 5000,
+                    "frames": 40,
+                    "medianMs": 1.1,
+                    "p95Ms": 1.3,
+                    "maxMs": 1.3
+                },
+                {
+                    "visibleBars": 200000,
+                    "frames": 40,
+                    "medianMs": 4.8,
+                    "p95Ms": 5.2,
+                    "maxMs": 5.3
+                }
+            ],
+            "cpuSlowdown": 1
+        },
+        {
+            "mode": "panes",
+            "points": 0,
+            "bars": 200000,
+            "frames": 40,
+            "setupMs": 71,
+            "views": [
+                {
+                    "visibleBars": 300,
+                    "frames": 40,
+                    "medianMs": 0.2,
+                    "p95Ms": 0.3,
+                    "maxMs": 0.3
+                },
+                {
+                    "visibleBars": 5000,
+                    "frames": 40,
+                    "medianMs": 0.7,
+                    "p95Ms": 0.8,
+                    "maxMs": 0.8
+                },
+                {
+                    "visibleBars": 200000,
+                    "frames": 40,
+                    "medianMs": 1.1,
+                    "p95Ms": 1.3,
+                    "maxMs": 1.3
+                }
+            ],
+            "cpuSlowdown": 1
+        },
+        {
+            "mode": "sessions",
+            "points": 0,
+            "bars": 200000,
+            "frames": 40,
+            "setupMs": 41,
+            "views": [
+                {
+                    "visibleBars": 300,
+                    "frames": 40,
+                    "medianMs": 0.2,
+                    "p95Ms": 0.3,
+                    "maxMs": 0.3
+                },
+                {
+                    "visibleBars": 5000,
+                    "frames": 40,
+                    "medianMs": 0.3,
+                    "p95Ms": 0.4,
+                    "maxMs": 0.4
+                },
+                {
+                    "visibleBars": 200000,
+                    "frames": 40,
+                    "medianMs": 0.4,
+                    "p95Ms": 0.4,
+                    "maxMs": 0.5
+                }
+            ],
+            "cpuSlowdown": 1
+        },
+        {
+            "mode": "lines",
+            "points": 0,
+            "bars": 200000,
+            "frames": 40,
+            "setupMs": 46,
+            "views": [
+                {
+                    "visibleBars": 300,
+                    "frames": 40,
+                    "medianMs": 0.1,
+                    "p95Ms": 0.3,
+                    "maxMs": 0.7
+                },
+                {
+                    "visibleBars": 5000,
+                    "frames": 40,
+                    "medianMs": 0.5,
+                    "p95Ms": 0.6,
+                    "maxMs": 0.7
+                },
+                {
+                    "visibleBars": 200000,
+                    "frames": 40,
+                    "medianMs": 0.6,
+                    "p95Ms": 0.7,
+                    "maxMs": 0.7
+                }
+            ],
+            "cpuSlowdown": 1
+        },
+        {
+            "mode": "bars",
+            "points": 0,
+            "bars": 200000,
+            "frames": 40,
+            "setupMs": 136,
+            "views": [
+                {
+                    "visibleBars": 300,
+                    "frames": 40,
+                    "medianMs": 0.9,
+                    "p95Ms": 1.4,
+                    "maxMs": 1.5
+                },
+                {
+                    "visibleBars": 5000,
+                    "frames": 40,
+                    "medianMs": 1.1,
+                    "p95Ms": 1.8,
+                    "maxMs": 1.9
+                },
+                {
+                    "visibleBars": 200000,
+                    "frames": 40,
+                    "medianMs": 1.2,
+                    "p95Ms": 1.7,
+                    "maxMs": 2.1
+                }
+            ],
+            "cpuSlowdown": 4
+        },
+        {
+            "mode": "merged",
+            "points": 10000,
+            "bars": 200000,
+            "frames": 40,
+            "setupMs": 164,
+            "views": [
+                {
+                    "visibleBars": 300,
+                    "frames": 40,
+                    "medianMs": 0.9,
+                    "p95Ms": 1.9,
+                    "maxMs": 1.9
+                },
+                {
+                    "visibleBars": 5000,
+                    "frames": 40,
+                    "medianMs": 1.2,
+                    "p95Ms": 1.8,
+                    "maxMs": 2
+                },
+                {
+                    "visibleBars": 200000,
+                    "frames": 40,
+                    "medianMs": 2.1,
+                    "p95Ms": 2.9,
+                    "maxMs": 4.5
+                }
+            ],
+            "cpuSlowdown": 4
+        },
+        {
+            "mode": "merged",
+            "points": 25000,
+            "bars": 200000,
+            "frames": 40,
+            "setupMs": 203,
+            "views": [
+                {
+                    "visibleBars": 300,
+                    "frames": 40,
+                    "medianMs": 0.9,
+                    "p95Ms": 1.3,
+                    "maxMs": 1.6
+                },
+                {
+                    "visibleBars": 5000,
+                    "frames": 40,
+                    "medianMs": 1.4,
+                    "p95Ms": 2,
+                    "maxMs": 2.2
+                },
+                {
+                    "visibleBars": 200000,
+                    "frames": 40,
+                    "medianMs": 2.7,
+                    "p95Ms": 3.3,
+                    "maxMs": 3.3
+                }
+            ],
+            "cpuSlowdown": 4
+        },
+        {
+            "mode": "merged",
+            "points": 50000,
+            "bars": 200000,
+            "frames": 40,
+            "setupMs": 234,
+            "views": [
+                {
+                    "visibleBars": 300,
+                    "frames": 40,
+                    "medianMs": 0.9,
+                    "p95Ms": 1.5,
+                    "maxMs": 1.8
+                },
+                {
+                    "visibleBars": 5000,
+                    "frames": 40,
+                    "medianMs": 1.8,
+                    "p95Ms": 2.3,
+                    "maxMs": 2.4
+                },
+                {
+                    "visibleBars": 200000,
+                    "frames": 40,
+                    "medianMs": 4.1,
+                    "p95Ms": 4.9,
+                    "maxMs": 5
+                }
+            ],
+            "cpuSlowdown": 4
+        },
+        {
+            "mode": "merged",
+            "points": 100000,
+            "bars": 200000,
+            "frames": 40,
+            "setupMs": 322,
+            "views": [
+                {
+                    "visibleBars": 300,
+                    "frames": 40,
+                    "medianMs": 0.9,
+                    "p95Ms": 1.4,
+                    "maxMs": 1.5
+                },
+                {
+                    "visibleBars": 5000,
+                    "frames": 40,
+                    "medianMs": 2.2,
+                    "p95Ms": 2.9,
+                    "maxMs": 3
+                },
+                {
+                    "visibleBars": 200000,
+                    "frames": 40,
+                    "medianMs": 5.5,
+                    "p95Ms": 6.4,
+                    "maxMs": 6.7
+                }
+            ],
+            "cpuSlowdown": 4
+        },
+        {
+            "mode": "labels",
+            "points": 10000,
+            "bars": 200000,
+            "frames": 40,
+            "setupMs": 173,
+            "views": [
+                {
+                    "visibleBars": 300,
+                    "frames": 40,
+                    "medianMs": 1.1,
+                    "p95Ms": 2,
+                    "maxMs": 2
+                },
+                {
+                    "visibleBars": 5000,
+                    "frames": 40,
+                    "medianMs": 2,
+                    "p95Ms": 2.7,
+                    "maxMs": 3
+                },
+                {
+                    "visibleBars": 200000,
+                    "frames": 40,
+                    "medianMs": 2.5,
+                    "p95Ms": 3.4,
+                    "maxMs": 3.4
+                }
+            ],
+            "cpuSlowdown": 4
+        },
+        {
+            "mode": "labels",
+            "points": 25000,
+            "bars": 200000,
+            "frames": 40,
+            "setupMs": 211,
+            "views": [
+                {
+                    "visibleBars": 300,
+                    "frames": 40,
+                    "medianMs": 1.1,
+                    "p95Ms": 1.7,
+                    "maxMs": 2.1
+                },
+                {
+                    "visibleBars": 5000,
+                    "frames": 40,
+                    "medianMs": 2.8,
+                    "p95Ms": 3.8,
+                    "maxMs": 3.9
+                },
+                {
+                    "visibleBars": 200000,
+                    "frames": 40,
+                    "medianMs": 3.4,
+                    "p95Ms": 4.2,
+                    "maxMs": 4.3
+                }
+            ],
+            "cpuSlowdown": 4
+        },
+        {
+            "mode": "labels",
+            "points": 50000,
+            "bars": 200000,
+            "frames": 40,
+            "setupMs": 257,
+            "views": [
+                {
+                    "visibleBars": 300,
+                    "frames": 40,
+                    "medianMs": 1.1,
+                    "p95Ms": 2,
+                    "maxMs": 2.2
+                },
+                {
+                    "visibleBars": 5000,
+                    "frames": 40,
+                    "medianMs": 3.8,
+                    "p95Ms": 4.9,
+                    "maxMs": 6.9
+                },
+                {
+                    "visibleBars": 200000,
+                    "frames": 40,
+                    "medianMs": 4.7,
+                    "p95Ms": 5.4,
+                    "maxMs": 5.9
+                }
+            ],
+            "cpuSlowdown": 4
+        },
+        {
+            "mode": "labels",
+            "points": 100000,
+            "bars": 200000,
+            "frames": 40,
+            "setupMs": 361,
+            "views": [
+                {
+                    "visibleBars": 300,
+                    "frames": 40,
+                    "medianMs": 1.4,
+                    "p95Ms": 2.1,
+                    "maxMs": 2.2
+                },
+                {
+                    "visibleBars": 5000,
+                    "frames": 40,
+                    "medianMs": 5.9,
+                    "p95Ms": 6.6,
+                    "maxMs": 6.6
+                },
+                {
+                    "visibleBars": 200000,
+                    "frames": 40,
+                    "medianMs": 7,
+                    "p95Ms": 8.4,
+                    "maxMs": 9
+                }
+            ],
+            "cpuSlowdown": 4
+        },
+        {
+            "mode": "ribbons",
+            "points": 10000,
+            "bars": 200000,
+            "frames": 40,
+            "setupMs": 235,
+            "views": [
+                {
+                    "visibleBars": 300,
+                    "frames": 40,
+                    "medianMs": 0.9,
+                    "p95Ms": 1.5,
+                    "maxMs": 2.3
+                },
+                {
+                    "visibleBars": 5000,
+                    "frames": 40,
+                    "medianMs": 1.7,
+                    "p95Ms": 2.4,
+                    "maxMs": 2.5
+                },
+                {
+                    "visibleBars": 200000,
+                    "frames": 40,
+                    "medianMs": 4.1,
+                    "p95Ms": 5,
+                    "maxMs": 5
+                }
+            ],
+            "cpuSlowdown": 4
+        },
+        {
+            "mode": "ribbons",
+            "points": 25000,
+            "bars": 200000,
+            "frames": 40,
+            "setupMs": 353,
+            "views": [
+                {
+                    "visibleBars": 300,
+                    "frames": 40,
+                    "medianMs": 1.1,
+                    "p95Ms": 2.1,
+                    "maxMs": 3.3
+                },
+                {
+                    "visibleBars": 5000,
+                    "frames": 40,
+                    "medianMs": 3.1,
+                    "p95Ms": 3.9,
+                    "maxMs": 4
+                },
+                {
+                    "visibleBars": 200000,
+                    "frames": 40,
+                    "medianMs": 6.9,
+                    "p95Ms": 7.7,
+                    "maxMs": 7.9
+                }
+            ],
+            "cpuSlowdown": 4
+        },
+        {
+            "mode": "ribbons",
+            "points": 50000,
+            "bars": 200000,
+            "frames": 40,
+            "setupMs": 539,
+            "views": [
+                {
+                    "visibleBars": 300,
+                    "frames": 40,
+                    "medianMs": 1.1,
+                    "p95Ms": 1.5,
+                    "maxMs": 2
+                },
+                {
+                    "visibleBars": 5000,
+                    "frames": 40,
+                    "medianMs": 3.6,
+                    "p95Ms": 4.2,
+                    "maxMs": 4.6
+                },
+                {
+                    "visibleBars": 200000,
+                    "frames": 40,
+                    "medianMs": 10.9,
+                    "p95Ms": 13.1,
+                    "maxMs": 15
+                }
+            ],
+            "cpuSlowdown": 4
+        },
+        {
+            "mode": "ribbons",
+            "points": 100000,
+            "bars": 200000,
+            "frames": 40,
+            "setupMs": 932,
+            "views": [
+                {
+                    "visibleBars": 300,
+                    "frames": 40,
+                    "medianMs": 1.3,
+                    "p95Ms": 2.2,
+                    "maxMs": 3.7
+                },
+                {
+                    "visibleBars": 5000,
+                    "frames": 40,
+                    "medianMs": 4.8,
+                    "p95Ms": 5.5,
+                    "maxMs": 5.5
+                },
+                {
+                    "visibleBars": 200000,
+                    "frames": 40,
+                    "medianMs": 18.3,
+                    "p95Ms": 19.9,
+                    "maxMs": 20.3
+                }
+            ],
+            "cpuSlowdown": 4
+        },
+        {
+            "mode": "panes",
+            "points": 0,
+            "bars": 200000,
+            "frames": 40,
+            "setupMs": 287,
+            "views": [
+                {
+                    "visibleBars": 300,
+                    "frames": 40,
+                    "medianMs": 0.9,
+                    "p95Ms": 1.5,
+                    "maxMs": 2.1
+                },
+                {
+                    "visibleBars": 5000,
+                    "frames": 40,
+                    "medianMs": 2.7,
+                    "p95Ms": 3.5,
+                    "maxMs": 3.7
+                },
+                {
+                    "visibleBars": 200000,
+                    "frames": 40,
+                    "medianMs": 4.2,
+                    "p95Ms": 4.7,
+                    "maxMs": 5.1
+                }
+            ],
+            "cpuSlowdown": 4
+        },
+        {
+            "mode": "sessions",
+            "points": 0,
+            "bars": 200000,
+            "frames": 40,
+            "setupMs": 161,
+            "views": [
+                {
+                    "visibleBars": 300,
+                    "frames": 40,
+                    "medianMs": 0.9,
+                    "p95Ms": 1.5,
+                    "maxMs": 1.6
+                },
+                {
+                    "visibleBars": 5000,
+                    "frames": 40,
+                    "medianMs": 1.1,
+                    "p95Ms": 1.5,
+                    "maxMs": 1.6
+                },
+                {
+                    "visibleBars": 200000,
+                    "frames": 40,
+                    "medianMs": 1.3,
+                    "p95Ms": 1.7,
+                    "maxMs": 1.9
+                }
+            ],
+            "cpuSlowdown": 4
+        },
+        {
+            "mode": "lines",
+            "points": 0,
+            "bars": 200000,
+            "frames": 40,
+            "setupMs": 187,
+            "views": [
+                {
+                    "visibleBars": 300,
+                    "frames": 40,
+                    "medianMs": 0.6,
+                    "p95Ms": 1.2,
+                    "maxMs": 1.3
+                },
+                {
+                    "visibleBars": 5000,
+                    "frames": 40,
+                    "medianMs": 2.1,
+                    "p95Ms": 2.7,
+                    "maxMs": 2.9
+                },
+                {
+                    "visibleBars": 200000,
+                    "frames": 40,
+                    "medianMs": 2.4,
+                    "p95Ms": 3.2,
+                    "maxMs": 3.2
+                }
+            ],
+            "cpuSlowdown": 4
+        }
+    ]
+}

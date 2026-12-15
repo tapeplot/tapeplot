@@ -1,0 +1,118 @@
+import { expect, test } from 'bun:test';
+import { prepareStory, replaySession, restoreReplaySession, type DrawingDocument } from '@tapeplot/core';
+import { BarFeed } from '@tapeplot/react';
+import { storyFormatSize, type DrawContext } from '@tapeplot/web';
+import { flushSync } from 'react-dom';
+import { createRoot } from 'react-dom/client';
+import { generateBars, movingAverage, seededRandom } from '../getting-started/data';
+import { exampleStory } from '../getting-started/story';
+import { describedChart, quieten } from '../guides/access';
+import { ChartWithDrawings } from '../guides/drawing-tools';
+import { drawFrame, portraitClip } from '../guides/export-clip';
+import { PriceChart } from '../guides/react-chart';
+import { ResumingPlayer } from '../guides/replay-session';
+import { readStory } from '../packages/core';
+import { PriceChart as PackagePriceChart } from '../packages/react';
+import { drawBars } from '../packages/web';
+import { drawn, nextFrame } from './page';
+
+/* Runs the examples the guides under docs/ and the package READMEs include. */
+
+function container(): HTMLElement {
+    const element = document.createElement('div');
+    document.body.append(element);
+    return element;
+}
+
+/** Waits up to two seconds for `ready` to hold. */
+async function until(ready: () => boolean, what: string): Promise<void> {
+    for (const start = Date.now(); !ready(); await nextFrame()) {
+        if (Date.now() - start > 2000) throw new Error(`Timed out waiting for ${what}`);
+    }
+}
+
+const bars = generateBars(200, 60, seededRandom(3));
+
+test('react.md: a price chart with an RSI pane, a level and a title chip', async () => {
+    const element = container();
+    const rsi = bars.map((_, i) => 50 + 30 * Math.sin(i / 10));
+    const root = createRoot(element);
+    flushSync(() => root.render(<PriceChart feed={new BarFeed(bars)} sma={movingAverage(bars, 20)} rsi={rsi} />));
+    await until(() => element.querySelector('canvas') !== null, 'the chart');
+    expect(element.textContent).toContain('RSI 14');
+    root.unmount();
+});
+
+test('accessibility.md: the chart is named for its instrument and interval, and can be quietened', () => {
+    const viewport = describedChart(container(), generateBars(50, 300, seededRandom(4)));
+    const canvas = document.querySelector('canvas[aria-label="DEMO, 5 minute price chart"]');
+    expect(canvas).not.toBeNull();
+    expect(viewport.description().text).toContain('Close');
+    quieten(viewport);
+    expect(viewport.accessSettings().announce).toBe(false);
+    viewport.destroy();
+});
+
+test('drawings.md: the drawing tools put their rail over a chart', async () => {
+    const element = container();
+    const saved: DrawingDocument = { version: 1, drawings: [] };
+    const root = createRoot(element);
+    flushSync(() => root.render(<ChartWithDrawings bars={bars} saved={saved} />));
+    await until(() => element.querySelectorAll('button').length > 5, 'the rail');
+    expect(element.querySelector('button[aria-label="Trend line"]')).not.toBeNull();
+    root.unmount();
+});
+
+test('replay.md: a player opens at a saved session and saves where it stands', async () => {
+    const prepared = prepareStory(exampleStory());
+    const key = 'example-session';
+    const session = replaySession(prepared, prepared.timeline.chapterStart(2), 2);
+    localStorage.setItem(key, JSON.stringify(session));
+    const restored = restoreReplaySession(prepared, session);
+    if (!restored.applies) throw new Error('The session does not apply');
+    const element = container();
+    const root = createRoot(element);
+    flushSync(() => root.render(<ResumingPlayer prepared={prepared} storageKey={key} />));
+    await until(() => element.querySelector('[data-tapeplot-slider]') !== null, 'the player');
+    const slider = element.querySelector<HTMLInputElement>('[data-tapeplot-slider]')!;
+    expect(Number(slider.value)).toBe(Math.round(restored.time));
+    expect(element.querySelector('[data-tapeplot-speed]')?.textContent).toBe('2×');
+    localStorage.removeItem(key);
+    root.unmount();
+    // On unmount the player reports where it stands if that changed; it opened there, so nothing was saved.
+    expect(localStorage.getItem(key)).toBeNull();
+});
+
+test('exporting.md: a clip is refused with the reason where the browser has no VideoEncoder; a frame draws', async () => {
+    const prepared = prepareStory(exampleStory());
+    const result = await portraitClip(prepared, new AbortController().signal, () => undefined);
+    expect(typeof result).toBe('string');
+    expect(String(result)).toContain('VideoEncoder');
+
+    const size = storyFormatSize('landscape');
+    const canvas = document.createElement('canvas');
+    canvas.width = size.width;
+    canvas.height = size.height;
+    const ctx = canvas.getContext('2d') as unknown as DrawContext;
+    const before = drawn.length;
+    const texts = drawFrame(ctx, prepared, prepared.timeline.duration);
+    expect(drawn.length).toBeGreaterThan(before);
+    expect(texts.join(' ')).toContain('DEMO');
+});
+
+test('the package READMEs: a story read, candles drawn, a React chart rendered', async () => {
+    const prepared = readStory(JSON.stringify(exampleStory()));
+    expect(prepared.bars).toHaveLength(60);
+
+    const before = drawn.length;
+    const takeDown = drawBars(container(), bars);
+    await nextFrame();
+    expect(drawn.length).toBeGreaterThan(before);
+    takeDown();
+
+    const element = container();
+    const root = createRoot(element);
+    flushSync(() => root.render(<PackagePriceChart feed={new BarFeed(bars)} sma={movingAverage(bars, 20)} />));
+    await until(() => element.querySelector('canvas') !== null, 'the chart');
+    root.unmount();
+});

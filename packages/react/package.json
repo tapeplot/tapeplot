@@ -1,0 +1,67 @@
+{
+    "name": "@tapeplot/react",
+    "version": "0.1.0",
+    "description": "React components and hooks for Tapeplot charts, drawing tools and the trade-story player.",
+    "keywords": [
+        "tapeplot",
+        "chart",
+        "financial-chart",
+        "candlestick",
+        "ohlc",
+        "market-data",
+        "trading",
+        "react",
+        "react-component",
+        "hooks",
+        "typescript"
+    ],
+    "license": "Apache-2.0",
+    "author": "Meteoric, LLC",
+    "repository": {
+        "type": "git",
+        "url": "git+https://github.com/tapeplot/tapeplot.git",
+        "directory": "packages/react"
+    },
+    "homepage": "https://tapeplot.dev",
+    "bugs": {
+        "url": "https://github.com/tapeplot/tapeplot/issues"
+    },
+    "type": "module",
+    "sideEffects": false,
+    "exports": {
+        ".": {
+            "tapeplot-source": "./src/index.ts",
+            "types": "./dist/index.d.ts",
+            "default": "./dist/index.js"
+        },
+        "./package.json": "./package.json"
+    },
+    "main": "./dist/index.js",
+    "types": "./dist/index.d.ts",
+    "files": [
+        "dist",
+        "README.md",
+        "LICENSE",
+        "NOTICE"
+    ],
+    "publishConfig": {
+        "access": "public"
+    },
+    "scripts": {
+        "prepack": "bun ../../scripts/requireBuild.ts"
+    },
+    "dependencies": {
+        "@tapeplot/core": "0.1.0",
+        "@tapeplot/web": "0.1.0"
+    },
+    "peerDependencies": {
+        "react": "^19.2.0",
+        "react-dom": "^19.2.0",
+        "@types/react": "^19.2.0"
+    },
+    "peerDependenciesMeta": {
+        "@types/react": {
+            "optional": true
+        }
+    }
+}

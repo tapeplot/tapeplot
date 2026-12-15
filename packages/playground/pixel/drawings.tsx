@@ -1,0 +1,455 @@
+import {
+    buildScene,
+    createDrawing,
+    TimeIndex,
+    tradeRibbonItems,
+    type Bar,
+    type Drawing,
+    type DrawingAnchor,
+    type DrawingDocument,
+    type DrawingTool
+} from '@tapeplot/core';
+import { defaultDrawingOptions } from '@tapeplot/core/internal';
+import { Chart, DrawingTools, MainPane, useChartDrawings } from '@tapeplot/react';
+import { AXIS_FONT_FAMILY, createCanvasViewport, darkTheme, lightTheme, tradeRibbonStyle, type CanvasViewportHandle } from '@tapeplot/web';
+import { useEffect, useState, type ReactNode } from 'react';
+import { flushSync } from 'react-dom';
+import { createRoot } from 'react-dom/client';
+import { flaggedTrade } from '../fixtures/flaggedTrades';
+import { seededRandom, syntheticBars } from '../fixtures/syntheticBars';
+import { chartElement, markFailed, markReady } from './ready';
+
+// Drawings on the price pane. ?case= picks the picture; &theme=light switches theme.
+//   grid      one small chart per tool, each with its drawing; &state=selected selects each, &state=placing leaves each
+//             tool armed for the test to place all but its last point. The twelfth chart holds a locked zone, selected,
+//             and a hidden trend line, which is not drawn.
+//   log       a log scale over a tenfold rise: a trend line and a channel stay straight, a retracement in price steps
+//             beside one in log steps, and a position
+//   crowded   many drawings whose labels and axis chips would cover one another
+//   scene     drawings among trade ribbons and level lines
+//   labels    the grid's retracement and anchored VWAP on its bars at full size, the VWAP selected so its axis chip shows
+//   tools     the React drawing tools on a chart: the rail at the left (&rail=top along the top), a selected trend
+//             line with its toolbar; &narrow=on in a narrow chart
+//   play      an empty chart with the drawing tools, for the browser tests; &controlled=on keeps the document in the
+//             host's state, which accepts each proposal unless told to refuse
+// window.tapeplotViewports holds the charts; window.drawingsPage what the tests read and change.
+
+export interface DrawingsPage {
+    bars: Bar[];
+    /** Where bar `index` at `price` is on the page, in chart `chart`'s price pane (0 on a page with one chart). */
+    point?: (chart: number, index: number, price: number) => { x: number; y: number };
+    /** The document the host holds on the controlled page, and every document proposed to it. */
+    hostDocument?: () => DrawingDocument;
+    proposals?: DrawingDocument[];
+    /** Whether the controlled host takes proposals; true at first. */
+    setAccepting?: (accepting: boolean) => void;
+    /** Re-renders the play page with or without its rail. */
+    setRail?: (rail: 'left' | 'top' | 'none') => void;
+}
+
+declare global {
+    interface Window {
+        drawingsPage?: DrawingsPage;
+    }
+}
+
+const query = new URLSearchParams(location.search);
+const theme = query.get('theme') === 'light' ? lightTheme : darkTheme;
+const kind = query.get('case') ?? 'grid';
+const MINUTE = 60;
+const DAY = 86_400;
+
+const ALL_TOOLS: readonly DrawingTool[] = [
+    'trendLine',
+    'ray',
+    'horizontalLine',
+    'verticalLine',
+    'zone',
+    'parallelChannel',
+    'fibRetracement',
+    'position',
+    'anchoredVwap',
+    'ruler',
+    'callout'
+];
+
+/** Places anchors on bars: `at(index, fraction)` is the bar's time and the price `fraction` of the way up the bars' range. */
+function placer(bars: readonly Bar[], from = 0, to = bars.length): (index: number, fraction: number) => DrawingAnchor {
+    const shown = bars.slice(from, to);
+    const low = Math.min(...shown.map((bar) => bar.low));
+    const high = Math.max(...shown.map((bar) => bar.high));
+    return (index, fraction) => {
+        const bar = bars[index];
+        if (!bar) throw new Error(`The drawings page has no bar ${index}`);
+        return { time: bar.time, price: Math.round((low + (high - low) * fraction) * 100) / 100 };
+    };
+}
+
+/** One drawing of each tool over bars `from` to `from + span`, ids the tools' names. */
+function toolDrawing(
+    tool: DrawingTool,
+    at: (index: number, fraction: number) => DrawingAnchor,
+    from: number,
+    span: number,
+    interval: number
+): Drawing {
+    const i = (fraction: number): number => from + Math.round(span * fraction);
+    const make = (anchors: DrawingAnchor[]): Drawing => createDrawing(tool, tool, anchors, interval);
+    switch (tool) {
+        case 'trendLine':
+            return make([at(i(0.15), 0.25), at(i(0.75), 0.75)]);
+        case 'ray':
+            return make([at(i(0.2), 0.3), at(i(0.45), 0.5)]);
+        case 'horizontalLine':
+            return make([at(i(0.5), 0.6)]);
+        case 'verticalLine':
+            return make([at(i(0.55), 0.5)]);
+        case 'zone':
+            return make([at(i(0.25), 0.35), at(i(0.7), 0.6)]);
+        case 'parallelChannel':
+            return make([at(i(0.1), 0.2), at(i(0.7), 0.55), at(i(0.3), 0.5)]);
+        case 'fibRetracement':
+            return make([at(i(0.15), 0.1), at(i(0.65), 0.9)]);
+        case 'position':
+            return make([at(i(0.3), 0.45), at(i(0.8), 0.3), at(i(0.8), 0.75)]);
+        case 'anchoredVwap':
+            return make([at(i(0.25), 0.5)]);
+        case 'ruler':
+            return make([at(i(0.3), 0.3), at(i(0.7), 0.7)]);
+        case 'callout': {
+            const callout = make([at(i(0.4), 0.45), at(i(0.5), 0.85)]);
+            return { ...callout, options: { ...defaultDrawingOptions('callout'), text: 'Breakout\nabove the range' } } as Drawing;
+        }
+    }
+}
+
+function viewportIn(container: HTMLElement, label: string, interval = MINUTE): CanvasViewportHandle {
+    return createCanvasViewport({
+        container,
+        theme,
+        barIntervalSeconds: interval,
+        timeZone: 'America/New_York',
+        fontFamily: AXIS_FONT_FAMILY,
+        label,
+        behavior: { rightMargin: 4 }
+    });
+}
+
+function grid(): void {
+    const root = chartElement();
+    root.className = 'grid';
+    const state = query.get('state') ?? 'rest';
+    if (state !== 'rest' && state !== 'selected' && state !== 'placing')
+        throw new Error(`?state must be rest, selected or placing, got "${state}"`);
+    const bars = syntheticBars(120);
+    const at = placer(bars, 0, 120);
+    const viewports: CanvasViewportHandle[] = [];
+    for (const tool of [...ALL_TOOLS, null]) {
+        const cell = document.createElement('div');
+        root.append(cell);
+        const viewport = viewportIn(cell, tool ?? 'Locked and hidden');
+        viewport.setBars(bars);
+        viewports.push(viewport);
+        if (tool === null) {
+            const zone = { ...toolDrawing('zone', at, 10, 100, MINUTE), locked: true };
+            const hidden = { ...toolDrawing('trendLine', at, 10, 100, MINUTE), hidden: true };
+            viewport.drawings.setDocument({ version: 1, drawings: [zone, hidden] });
+            viewport.drawings.select('zone');
+            continue;
+        }
+        if (state === 'placing') continue;
+        viewport.drawings.setDocument({ version: 1, drawings: [toolDrawing(tool, at, 10, 100, MINUTE)] });
+        if (state === 'selected') viewport.drawings.select(tool);
+    }
+    window.tapeplotViewports = viewports;
+    window.drawingsPage = { bars };
+}
+
+/** Daily bars that rise about tenfold, for the log scale. */
+function risingBars(count: number): Bar[] {
+    const random = seededRandom(27);
+    const bars: Bar[] = [];
+    let price = 12;
+    const start = 1_704_153_600;
+    for (let i = 0; i < count; i++) {
+        const open = price;
+        price *= Math.exp(Math.log(10) / count + (random() - 0.5) * 0.05);
+        const close = price;
+        const high = Math.max(open, close) * (1 + random() * 0.02);
+        const low = Math.min(open, close) * (1 - random() * 0.02);
+        bars.push({ time: start + i * DAY, open, high, low, close, volume: 1000 + Math.round(random() * 9000) });
+    }
+    return bars;
+}
+
+function log(): void {
+    const bars = risingBars(220);
+    const viewport = viewportIn(chartElement(), 'Drawings on a log scale', DAY);
+    viewport.setBars(bars);
+    viewport.setPriceScale(0, { mode: 'log' });
+    const at = (index: number, price: number): DrawingAnchor => {
+        const bar = bars[index];
+        if (!bar) throw new Error(`The log page has no bar ${index}`);
+        return { time: bar.time, price };
+    };
+    const priceFib = createDrawing('fibRetracement', 'fibPrice', [at(20, 14), at(110, 60)], DAY);
+    const logFib = createDrawing('fibRetracement', 'fibLog', [at(130, 50), at(210, 120)], DAY);
+    const logOptions = logFib.tool === 'fibRetracement' ? { ...logFib.options, spacing: 'logPrice' as const } : logFib.options;
+    viewport.drawings.setDocument({
+        version: 1,
+        drawings: [
+            createDrawing('trendLine', 'trend', [at(5, 11), at(200, 100)], DAY),
+            createDrawing('parallelChannel', 'channel', [at(30, 13), at(120, 40), at(60, 25)], DAY),
+            { ...priceFib, style: { ...priceFib.style, color: 'blue' } },
+            { ...logFib, options: logOptions, style: { ...logFib.style, color: 'violet' } } as Drawing,
+            createDrawing('position', 'position', [at(150, 70), at(200, 55), at(200, 105)], DAY)
+        ]
+    });
+    viewport.drawings.select('channel');
+    window.tapeplotViewport = viewport;
+    window.drawingsPage = { bars };
+}
+
+function crowded(): void {
+    const bars = syntheticBars(240);
+    const viewport = viewportIn(chartElement(), 'Many drawings');
+    viewport.setBars(bars);
+    const at = placer(bars);
+    const drawings: Drawing[] = [];
+    const colors = ['neutral', 'ink', 'blue', 'violet', 'pink'] as const;
+    // Ten horizontal lines a few cents apart: their chips on the price axis are spread so none covers another.
+    for (let n = 0; n < 10; n++) {
+        const line = createDrawing('horizontalLine', `h${n}`, [at(100 + n, 0.5 + n * 0.006)], MINUTE);
+        drawings.push({ ...line, style: { ...line.style, color: colors[n % colors.length]! } });
+    }
+    // Vertical lines a few bars apart: their time chips would overlap.
+    for (let n = 0; n < 4; n++) drawings.push(createDrawing('verticalLine', `v${n}`, [at(150 + n * 3, 0.5)], MINUTE));
+    // Two retracements over one another, so their level labels crowd.
+    drawings.push(createDrawing('fibRetracement', 'fibA', [at(20, 0.1), at(90, 0.9)], MINUTE));
+    drawings.push(createDrawing('fibRetracement', 'fibB', [at(30, 0.15), at(95, 0.85)], MINUTE));
+    drawings.push(createDrawing('ruler', 'rulerA', [at(160, 0.2), at(200, 0.4)], MINUTE));
+    drawings.push(createDrawing('ruler', 'rulerB', [at(165, 0.25), at(205, 0.45)], MINUTE));
+    drawings.push(createDrawing('position', 'position', [at(180, 0.6), at(230, 0.5), at(230, 0.8)], MINUTE));
+    drawings.push(createDrawing('anchoredVwap', 'vwap', [at(60, 0.5)], MINUTE));
+    for (let n = 0; n < 3; n++) {
+        const callout = createDrawing('callout', `note${n}`, [at(120 + n * 10, 0.3), at(118 + n * 12, 0.88 - n * 0.03)], MINUTE);
+        drawings.push({ ...callout, options: { text: `Note ${n + 1}` } } as Drawing);
+    }
+    drawings.push(createDrawing('trendLine', 'trend', [at(5, 0.2), at(230, 0.8)], MINUTE));
+    const trend = drawings[drawings.length - 1]!;
+    if (trend.tool === 'trendLine') drawings[drawings.length - 1] = { ...trend, options: { ...trend.options, measure: true } };
+    viewport.drawings.setDocument({ version: 1, drawings });
+    window.tapeplotViewport = viewport;
+    window.drawingsPage = { bars };
+}
+
+function scene(): void {
+    const bars = syntheticBars(390);
+    const viewport = viewportIn(chartElement(), 'Drawings among ribbons and levels');
+    viewport.setBars(bars);
+    const timeIndex = new TimeIndex(
+        bars.map((bar) => bar.time),
+        MINUTE
+    );
+    viewport.setScene(
+        0,
+        buildScene(
+            tradeRibbonItems(
+                [flaggedTrade(bars, 'long', 40, 120), flaggedTrade(bars, 'short', 200, 290)],
+                timeIndex,
+                tradeRibbonStyle(theme)
+            )
+        )
+    );
+    const at = placer(bars);
+    viewport.addLevel(0, {
+        price: at(0, 0.62).price,
+        color: theme.accent,
+        style: 'dashed',
+        title: 'Target',
+        titlePlacement: 'tag',
+        axisLabel: true
+    });
+    viewport.addLevel(0, {
+        price: at(0, 0.3).price,
+        color: theme.neg,
+        style: 'solid',
+        title: 'Stop',
+        titlePlacement: 'tag',
+        axisLabel: true
+    });
+    viewport.drawings.setDocument({
+        version: 1,
+        drawings: [
+            createDrawing('horizontalLine', 'line', [at(200, 0.64)], MINUTE),
+            createDrawing('trendLine', 'trend', [at(30, 0.2), at(330, 0.7)], MINUTE),
+            createDrawing('fibRetracement', 'fib', [at(150, 0.15), at(260, 0.85)], MINUTE),
+            createDrawing('zone', 'zone', [at(300, 0.4), at(370, 0.55)], MINUTE)
+        ]
+    });
+    viewport.drawings.select('trend');
+    window.tapeplotViewport = viewport;
+    window.drawingsPage = { bars };
+}
+
+/** The grid's retracement and anchored VWAP, over the same bars, on one full-size chart: their labels at full size. */
+function labels(): void {
+    const bars = syntheticBars(120);
+    const at = placer(bars, 0, 120);
+    const viewport = viewportIn(chartElement(), 'Drawing labels at full size');
+    viewport.setBars(bars);
+    viewport.drawings.setDocument({
+        version: 1,
+        drawings: [toolDrawing('fibRetracement', at, 10, 100, MINUTE), toolDrawing('anchoredVwap', at, 10, 100, MINUTE)]
+    });
+    viewport.drawings.select('anchoredVwap');
+    window.tapeplotViewport = viewport;
+    window.drawingsPage = { bars };
+}
+
+function publish(viewport: CanvasViewportHandle | null): void {
+    window.tapeplotViewport = viewport ?? undefined;
+}
+
+/** Selects `id` once the chart's drawings hold it. */
+function SelectOnce({ id }: { id: string }): null {
+    const drawings = useChartDrawings();
+    useEffect(() => {
+        if (drawings && drawings.selection === null) drawings.select(id);
+    }, [drawings, id]);
+    return null;
+}
+
+function ToolsPage({ bars }: { bars: Bar[] }): ReactNode {
+    const at = placer(bars);
+    const trend = createDrawing('trendLine', 'trend', [at(60, 0.25), at(240, 0.7)], MINUTE);
+    const document: DrawingDocument = {
+        version: 1,
+        drawings: [
+            createDrawing('zone', 'zone', [at(260, 0.3), at(340, 0.55)], MINUTE),
+            { ...trend, style: { ...trend.style, color: 'blue', width: 2 } },
+            createDrawing('horizontalLine', 'line', [at(100, 0.8)], MINUTE)
+        ]
+    };
+    const rail = query.get('rail') === 'top' ? 'top' : 'left';
+    return (
+        <Chart
+            bars={bars}
+            theme={theme}
+            barIntervalSeconds={MINUTE}
+            timeZone="America/New_York"
+            viewportRef={publish}
+            style={{ width: '100%', height: '100%' }}
+        >
+            <MainPane />
+            <DrawingTools
+                defaultDocument={document}
+                defaultSwitches={{ magnet: true }}
+                shortcuts={{ t: 'trendLine', h: 'horizontalLine' }}
+                rail={rail}
+            />
+            <SelectOnce id="trend" />
+        </Chart>
+    );
+}
+
+function PlayPage({ bars, controlled }: { bars: Bar[]; controlled: boolean }): ReactNode {
+    const [document, setDocument] = useState<DrawingDocument>({ version: 1, drawings: [] });
+    const [rail, setRail] = useState<'left' | 'top' | 'none'>('left');
+    const [accepting] = useState(() => ({ value: true }));
+    useEffect(() => {
+        const page = window.drawingsPage;
+        if (!page) throw new Error('The play page has no drawingsPage');
+        page.setRail = (next) => flushSync(() => setRail(next));
+        if (!controlled) return;
+        page.proposals = [];
+        page.setAccepting = (next) => {
+            accepting.value = next;
+        };
+    }, [controlled, accepting]);
+    useEffect(() => {
+        const page = window.drawingsPage;
+        if (page && controlled) page.hostDocument = () => document;
+    }, [controlled, document]);
+    const onDocumentChange = (next: DrawingDocument): void => {
+        window.drawingsPage?.proposals?.push(next);
+        if (controlled && accepting.value) setDocument(next);
+    };
+    return (
+        <Chart
+            bars={bars}
+            theme={theme}
+            barIntervalSeconds={MINUTE}
+            timeZone="America/New_York"
+            viewportRef={publish}
+            style={{ width: '100%', height: '100%' }}
+        >
+            <MainPane />
+            <DrawingTools
+                {...(controlled ? { document, onDocumentChange } : {})}
+                shortcuts={{ t: 'trendLine', h: 'horizontalLine', v: 'verticalLine' }}
+                rail={rail}
+            />
+        </Chart>
+    );
+}
+
+/** The page point of bar `index` at `price` in chart `chart`, each chart's canvas taken in page order. */
+function pagePoint(chart: number, index: number, price: number): { x: number; y: number } {
+    const viewport = (window.tapeplotViewports ?? (window.tapeplotViewport ? [window.tapeplotViewport] : []))[chart];
+    const canvas = document.querySelectorAll('#chart canvas')[chart];
+    if (!viewport || !canvas) throw new Error(`The drawings page has no chart ${chart}`);
+    const coordinates = viewport.coordinates(0);
+    const x = coordinates.indexToX(index);
+    const y = coordinates.priceToY(price);
+    if (x === null || y === null) throw new Error(`Bar ${index} at ${price} has no place in chart ${chart} yet`);
+    const box = canvas.getBoundingClientRect();
+    return { x: box.left + x, y: box.top + viewport.paneTop(0) + y };
+}
+
+async function main(): Promise<void> {
+    document.body.style.background = theme.bg;
+    switch (kind) {
+        case 'grid':
+            grid();
+            break;
+        case 'log':
+            log();
+            break;
+        case 'crowded':
+            crowded();
+            break;
+        case 'scene':
+            scene();
+            break;
+        case 'labels':
+            labels();
+            break;
+        case 'tools':
+        case 'play': {
+            const element = chartElement();
+            if (query.get('narrow') === 'on') element.className = 'narrow';
+            // A long page, so a test can tell the page never scrolls under the chart's keys.
+            const end = document.createElement('div');
+            end.id = 'page-end';
+            document.body.append(end);
+            const bars = syntheticBars(390);
+            window.drawingsPage = { bars };
+            const root = createRoot(element);
+            flushSync(() =>
+                root.render(
+                    kind === 'tools' ? <ToolsPage bars={bars} /> : <PlayPage bars={bars} controlled={query.get('controlled') === 'on'} />
+                )
+            );
+            break;
+        }
+        default:
+            throw new Error(`?case must be grid, log, crowded, scene, labels, tools or play, got "${kind}"`);
+    }
+    const page = window.drawingsPage;
+    if (!page) throw new Error('The drawings page set up no drawingsPage');
+    page.point = pagePoint;
+    await markReady();
+}
+
+main().catch(markFailed);

@@ -1,0 +1,233 @@
+import { CALLOUT_TEXT_LAYOUT, MAX_CALLOUT_TEXT } from '@tapeplot/core/internal';
+import { EMPTY_DRAWING_DOCUMENT, type DrawingDocument, type DrawingSwitches, type DrawingTool } from '@tapeplot/core';
+import { AXIS_FONT_FAMILY, type ChartDrawings, type ChartTheme } from '@tapeplot/web';
+import { useEffectEvent, useLayoutEffect, useRef, useState, type CSSProperties, type ReactNode } from 'react';
+import { useChartLook } from './context';
+import { DRAWING_CHROME } from './drawingChrome';
+import { DrawingRail } from './drawingRail';
+import { useChartDrawings, useTextEditRequest } from './drawingState';
+import { DrawingToolbar } from './drawingToolbar';
+
+/** The props of `CalloutEditor`: the chart's drawings (none while null), the theme it wears and its font. */
+export interface CalloutEditorProps {
+    drawings: ChartDrawings | null;
+    theme: ChartTheme;
+    fontFamily?: string;
+}
+
+/**
+ * The editor of a callout's text: a text area over the callout's box, set as the chart sets the text, shown while the
+ * drawings ask for one. It commits on blur and on Cmd/Ctrl+Enter, and Escape leaves the text as it was; Enter starts a
+ * new line. The chart's keys never act while it has the focus. Put it inside a `<Chart>`.
+ */
+export function CalloutEditor({ drawings, theme, fontFamily = AXIS_FONT_FAMILY }: CalloutEditorProps): ReactNode {
+    const request = useTextEditRequest(drawings);
+    if (!request || !drawings) return null;
+    // Keyed by the callout, so a new edit starts from its own text.
+    return (
+        <CalloutTextArea key={request.id} drawings={drawings} theme={theme} fontFamily={fontFamily} text={request.text} box={request.box} />
+    );
+}
+
+function CalloutTextArea({
+    drawings,
+    theme,
+    fontFamily,
+    text,
+    box
+}: {
+    drawings: ChartDrawings;
+    theme: ChartTheme;
+    fontFamily: string;
+    text: string;
+    box: { left: number; top: number; width: number; height: number };
+}): ReactNode {
+    const [value, setValue] = useState(text);
+    const area = useRef<HTMLTextAreaElement>(null);
+    // Set once the edit has ended, so the blur that follows Escape or Cmd/Ctrl+Enter does not end it again.
+    const ended = useRef(false);
+    useLayoutEffect(() => {
+        const element = area.current;
+        if (!element) throw new Error('The callout editor has no text area');
+        element.focus();
+        element.select();
+    }, []);
+    const end = (commit: boolean): void => {
+        if (ended.current) return;
+        ended.current = true;
+        if (commit) drawings.commitText(value);
+        else drawings.cancelText();
+    };
+    const { fontSize, lineHeight, padX, padY } = CALLOUT_TEXT_LAYOUT;
+    const lines = value.split('\n');
+    const longest = Math.max(...lines.map((line) => line.length));
+    const style: CSSProperties = {
+        position: 'absolute',
+        left: box.left,
+        top: box.top,
+        // At least the box, and room for what is typed: a character of the chart's monospaced face is about 0.62em wide.
+        width: Math.max(box.width, Math.ceil(longest * fontSize * 0.62) + 2 * padX + 4),
+        height: Math.max(box.height, lines.length * lineHeight + 2 * padY),
+        boxSizing: 'border-box',
+        margin: 0,
+        padding: `${padY}px ${padX}px`,
+        border: `1px solid ${theme.text}`,
+        borderRadius: 3,
+        outline: 'none',
+        background: theme.bg,
+        color: theme.text,
+        fontFamily,
+        fontSize,
+        lineHeight: `${lineHeight}px`,
+        resize: 'none',
+        overflow: 'hidden',
+        whiteSpace: 'pre',
+        pointerEvents: 'auto'
+    };
+    return (
+        <textarea
+            ref={area}
+            aria-label="Callout text"
+            data-tapeplot-callout-editor=""
+            value={value}
+            maxLength={MAX_CALLOUT_TEXT}
+            spellCheck={false}
+            style={style}
+            onChange={(event) => setValue(event.target.value)}
+            onBlur={() => end(true)}
+            onPointerDown={(event) => event.stopPropagation()}
+            onKeyDown={(event) => {
+                // Nothing typed here reaches the page or the chart.
+                event.stopPropagation();
+                if (event.key === 'Escape') {
+                    event.preventDefault();
+                    end(false);
+                } else if (event.key === 'Enter' && (event.metaKey || event.ctrlKey)) {
+                    event.preventDefault();
+                    end(true);
+                }
+            }}
+        />
+    );
+}
+
+/**
+ * The props of `DrawingTools`: the document, tool, selection, switches and shortcuts, each controlled when given, their
+ * change handlers, and which of the rail and toolbar it shows.
+ */
+export interface DrawingToolsProps {
+    /**
+     * The document, for a host that owns it (controlled): every change is proposed to `onDocumentChange` and drawn once
+     * the host passes that document back. Leave it out for the chart to keep the document (uncontrolled), starting from
+     * `defaultDocument`. A document that does not parse throws a `DrawingDocumentError`.
+     */
+    document?: DrawingDocument;
+    defaultDocument?: DrawingDocument;
+    /** Each change of the document: a proposal when controlled, the new document when not. Save it as it is. */
+    onDocumentChange?: (document: DrawingDocument) => void;
+    /** The armed tool, or null for the pointer; the chart arms it when it changes. Changes made on the chart are reported to `onToolChange`. */
+    tool?: DrawingTool | null;
+    onToolChange?: (tool: DrawingTool | null) => void;
+    /** The selected drawing's id, or null; the chart selects it when it changes. Changes made on the chart are reported to `onSelectionChange`. */
+    selection?: string | null;
+    onSelectionChange?: (id: string | null) => void;
+    /** The switches to start with: magnet, keep drawing and hide all, each off by default. */
+    defaultSwitches?: Partial<DrawingSwitches>;
+    onSwitchesChange?: (switches: DrawingSwitches) => void;
+    /** Single-letter keys that arm tools (lower case; `pointer` disarms); none by default. */
+    shortcuts?: Readonly<Record<string, DrawingTool | 'pointer'>> | null;
+    /** Where the rail goes over the chart: `left` (the default), `top`, or `none` for a host that places a `<DrawingRail>` itself. */
+    rail?: 'left' | 'top' | 'none';
+    /** Whether the selected drawing's toolbar is shown; true by default. */
+    toolbar?: boolean;
+    /** The nonce of a nonce-based Content-Security-Policy, given to the rail and the toolbar (see `DrawingRailProps.nonce`). */
+    nonce?: string;
+}
+
+/**
+ * Drawing on a chart: the rail, the selected drawing's toolbar and the callout editor over a `<Chart>`, wired to its
+ * drawings. Put it inside the `<Chart>`. The document is controlled or not (see `document`); tool and selection follow
+ * their props when given and report changes either way. A chart made again (a creation-time prop changed) keeps the
+ * document, switches and shortcuts. For the drawings themselves, `useChartDrawings` gives the chart's `ChartDrawings`.
+ */
+export function DrawingTools({
+    document,
+    defaultDocument,
+    onDocumentChange,
+    tool,
+    onToolChange,
+    selection,
+    onSelectionChange,
+    defaultSwitches,
+    onSwitchesChange,
+    shortcuts = null,
+    rail = 'left',
+    toolbar = true,
+    nonce
+}: DrawingToolsProps): ReactNode {
+    const drawings = useChartDrawings();
+    const { theme, fontFamily } = useChartLook('<DrawingTools>');
+    // The drawings of the chart before it was made again, whose document and switches the new drawings start from.
+    const previous = useRef<ChartDrawings | null>(null);
+    const controlled = document !== undefined;
+    const reportDocument = useEffectEvent((next: DrawingDocument) => onDocumentChange?.(next));
+    const reportTool = useEffectEvent((next: DrawingTool | null) => onToolChange?.(next));
+    const reportSelection = useEffectEvent((next: string | null) => onSelectionChange?.(next));
+    const reportSwitches = useEffectEvent((next: DrawingSwitches) => onSwitchesChange?.(next));
+    const start = useEffectEvent((target: ChartDrawings): void => {
+        const before = previous.current !== target ? previous.current : null;
+        target.setControlled(document !== undefined);
+        target.setDocument(document ?? before?.document ?? defaultDocument ?? EMPTY_DRAWING_DOCUMENT);
+        target.setSwitches(before?.switches ?? { keepDrawing: false, magnet: false, hideAll: false, ...defaultSwitches });
+        previous.current = target;
+    });
+
+    useLayoutEffect(() => {
+        if (!drawings) return;
+        start(drawings);
+        const offs = [
+            drawings.onDocumentChange((next) => reportDocument(next)),
+            drawings.onToolChange((next) => reportTool(next)),
+            drawings.onSelectionChange((next) => reportSelection(next)),
+            drawings.onSwitchesChange((next) => reportSwitches(next))
+        ];
+        return () => {
+            for (const off of offs) off();
+        };
+    }, [drawings, controlled]);
+    useLayoutEffect(() => {
+        if (drawings && document !== undefined) drawings.setDocument(document);
+    }, [drawings, document]);
+    useLayoutEffect(() => {
+        drawings?.setShortcuts(shortcuts);
+    }, [drawings, shortcuts]);
+    useLayoutEffect(() => {
+        if (drawings && tool !== undefined && drawings.tool !== tool) drawings.arm(tool);
+    }, [drawings, tool]);
+    useLayoutEffect(() => {
+        if (drawings && selection !== undefined && drawings.selection !== selection) drawings.select(selection);
+    }, [drawings, selection]);
+
+    const railStyle: CSSProperties = {
+        position: 'absolute',
+        top: DRAWING_CHROME.toolbarGap,
+        left: DRAWING_CHROME.toolbarGap,
+        maxWidth: `calc(100% - ${2 * DRAWING_CHROME.toolbarGap}px)`
+    };
+    return (
+        <>
+            {rail !== 'none' && (
+                <DrawingRail
+                    drawings={drawings}
+                    theme={theme}
+                    fontFamily={fontFamily}
+                    orientation={rail === 'left' ? 'vertical' : 'horizontal'}
+                    nonce={nonce}
+                    style={railStyle}
+                />
+            )}
+            {toolbar && <DrawingToolbar drawings={drawings} theme={theme} fontFamily={fontFamily} nonce={nonce} />}
+            <CalloutEditor drawings={drawings} theme={theme} fontFamily={fontFamily} />
+        </>
+    );
+}

@@ -1,0 +1,3 @@
+# Run package bins that declare a Node shebang (vite, playwright, oxlint) with Bun; Node is not needed.
+[run]
+bun = true

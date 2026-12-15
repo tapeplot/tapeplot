@@ -1,0 +1,34 @@
+{
+    // The pages, the benchmark and the browser tests. They may import every package, so they are checked under an
+    // application's settings rather than the packages' stricter ones.
+    "compilerOptions": {
+        "tsBuildInfoFile": "../../node_modules/.tmp/tsconfig.playground.tsbuildinfo",
+        "target": "ES2022",
+        "useDefineForClassFields": true,
+        "lib": ["ES2022", "DOM", "DOM.Iterable"],
+        "types": ["node", "vite/client"],
+        "module": "ESNext",
+        "skipLibCheck": true,
+        "moduleResolution": "bundler",
+        "allowImportingTsExtensions": true,
+        "isolatedModules": true,
+        "moduleDetection": "force",
+        "noEmit": true,
+        "jsx": "react-jsx",
+        "strict": true,
+        "noUnusedLocals": true,
+        "noUnusedParameters": true,
+        "noFallthroughCasesInSwitch": true,
+        "noUncheckedSideEffectImports": true,
+        "esModuleInterop": true,
+        "allowSyntheticDefaultImports": true,
+        "paths": {
+            "@tapeplot/core": ["../core/src/index.ts"],
+            "@tapeplot/core/internal": ["../core/src/internal.ts"],
+            "@tapeplot/web": ["../web/src/index.ts"],
+            "@tapeplot/web/internal": ["../web/src/internal.ts"],
+            "@tapeplot/react": ["../react/src/index.ts"]
+        }
+    },
+    "include": ["."]
+}

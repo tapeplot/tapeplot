@@ -1,0 +1,40 @@
+<!doctype html>
+<html lang="en">
+    <head>
+        <meta charset="utf-8" />
+        <title>Pixel fixture and playground: a trade story exported as stills and a clip</title>
+        <link rel="stylesheet" href="./page.css" />
+        <style>
+            #chart {
+                width: max-content;
+                height: auto;
+                display: flex;
+                flex-wrap: wrap;
+                align-items: flex-start;
+                gap: 24px;
+                color: #c8ccd2;
+                font:
+                    14px system-ui,
+                    sans-serif;
+            }
+            #chart canvas {
+                display: block;
+            }
+            #chart figure {
+                margin: 0;
+            }
+            #chart figcaption {
+                margin: 6px 0 0;
+            }
+            #clip {
+                display: flex;
+                flex-direction: column;
+                gap: 8px;
+            }
+        </style>
+    </head>
+    <body>
+        <div id="chart"></div>
+        <script type="module" src="./storyExport.ts"></script>
+    </body>
+</html>

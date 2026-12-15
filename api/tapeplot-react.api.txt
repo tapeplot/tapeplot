@@ -1,0 +1,472 @@
+// The public API of @tapeplot/react: every export and its declaration, read from the declarations the build
+// writes, comments and private members left out. Written by `bun run api:report`; do not edit it by hand. A change
+// here is a change to what users of the package can import, to be reviewed as such (docs/api.md).
+
+// AreaSeries: function
+function AreaSeries({ style, values, points }: AreaSeriesProps): ReactNode;
+
+// AreaSeriesProps: type
+type AreaSeriesProps = ValueSource & {
+    style: AreaStyle;
+};
+
+// BarFeed: class
+class BarFeed extends Feed<BarTarget> {
+    constructor(bars?: readonly Bar[]);
+    get bars(): readonly Bar[];
+    set(bars: readonly Bar[]): void;
+    update(bar: Bar): void;
+    protected replay(target: BarTarget): void;
+}
+
+// BarTarget: type
+type BarTarget = Pick<Viewport<unknown>, 'setBars' | 'updateBar'>;
+
+// BoxSize: interface
+interface BoxSize {
+    width: number;
+    height: number;
+}
+
+// CalloutEditor: function
+function CalloutEditor({ drawings, theme, fontFamily }: CalloutEditorProps): ReactNode;
+
+// CalloutEditorProps: interface
+interface CalloutEditorProps {
+    drawings: ChartDrawings | null;
+    theme: ChartTheme;
+    fontFamily?: string;
+}
+
+// Chart: function
+function Chart(props: ChartProps): ReactNode;
+
+// ChartProps: interface
+interface ChartProps extends Omit<CanvasViewportOptions, 'container'> {
+    bars?: readonly Bar[] | BarFeed;
+    times?: readonly UnixSeconds[] | TimeFeed;
+    onVisibleRangeChange?: (range: BarRange) => void;
+    onPointerMove?: (event: PointerEvent | null) => void;
+    onClick?: (event: PointerEvent) => void;
+    onItemClick?: (event: ItemClick) => void;
+    viewportRef?: Ref<CanvasViewportHandle | null>;
+    createViewport?: (options: CanvasViewportOptions) => CanvasViewportHandle;
+    className?: string;
+    style?: CSSProperties;
+    children?: ReactNode;
+}
+
+// Crosshair: interface
+interface Crosshair {
+    index: number;
+    time: UnixSeconds;
+    pane: PaneIndex;
+    price: number | null;
+    x: number;
+    y: number;
+}
+
+// DRAWING_CHROME: const
+const DRAWING_CHROME: {
+    readonly button: 28;
+    readonly coarseButton: 40;
+    readonly glyph: 16;
+    readonly gap: 2;
+    readonly padding: 3;
+    readonly radius: 4;
+    readonly groupGap: 6;
+    readonly toolbarGap: 8;
+    readonly fontSize: 11;
+};
+
+// DRAWING_CONTROLS_STYLE: const
+const DRAWING_CONTROLS_STYLE: string;
+
+// DrawingGlyph: function
+function DrawingGlyph({ name, size }: {
+    name: DrawingGlyphName;
+    size?: number;
+}): ReactNode;
+
+// DrawingGlyphName: type
+type DrawingGlyphName = DrawingTool | 'pointer' | 'magnet' | 'keepDrawing' | 'hideAll' | 'removeAll' | 'lock' | 'unlock' | 'duplicate' | 'delete' | 'extendLeft' | 'extendRight' | 'measure' | 'levels' | 'text' | 'axisLabel' | 'midline' | 'logSpacing' | 'confirm' | 'cancel';
+
+// DrawingRail: function
+function DrawingRail({ drawings, theme, fontFamily, orientation, tools, label, nonce, className, style }: DrawingRailProps): ReactNode;
+
+// DrawingRailProps: interface
+interface DrawingRailProps {
+    drawings: ChartDrawings | null;
+    theme: ChartTheme;
+    fontFamily?: string;
+    orientation?: 'vertical' | 'horizontal';
+    tools?: readonly DrawingTool[];
+    label?: string;
+    nonce?: string;
+    className?: string;
+    style?: CSSProperties;
+}
+
+// DrawingsSnapshot: interface
+interface DrawingsSnapshot {
+    document: DrawingDocument;
+    selection: string | null;
+    selectedDrawing: Drawing | null;
+    tool: DrawingTool | null;
+    switches: DrawingSwitches;
+    canUndo: boolean;
+    canRedo: boolean;
+    editing: string | null;
+    shortcuts: Readonly<Record<string, DrawingTool | 'pointer'>> | null;
+}
+
+// DrawingToolbar: function
+function DrawingToolbar({ drawings, theme, fontFamily, nonce, className, style }: DrawingToolbarProps): ReactNode;
+
+// DrawingToolbarProps: interface
+interface DrawingToolbarProps {
+    drawings: ChartDrawings | null;
+    theme: ChartTheme;
+    fontFamily?: string;
+    nonce?: string;
+    className?: string;
+    style?: CSSProperties;
+}
+
+// DrawingTools: function
+function DrawingTools({ document, defaultDocument, onDocumentChange, tool, onToolChange, selection, onSelectionChange, defaultSwitches, onSwitchesChange, shortcuts, rail, toolbar, nonce }: DrawingToolsProps): ReactNode;
+
+// DrawingToolsProps: interface
+interface DrawingToolsProps {
+    document?: DrawingDocument;
+    defaultDocument?: DrawingDocument;
+    onDocumentChange?: (document: DrawingDocument) => void;
+    tool?: DrawingTool | null;
+    onToolChange?: (tool: DrawingTool | null) => void;
+    selection?: string | null;
+    onSelectionChange?: (id: string | null) => void;
+    defaultSwitches?: Partial<DrawingSwitches>;
+    onSwitchesChange?: (switches: DrawingSwitches) => void;
+    shortcuts?: Readonly<Record<string, DrawingTool | 'pointer'>> | null;
+    rail?: 'left' | 'top' | 'none';
+    toolbar?: boolean;
+    nonce?: string;
+}
+
+// Feed: class, exported as a type only
+abstract class Feed<TTarget> {
+    connect(target: TTarget, run: FeedRunner): Unsubscribe;
+    protected emit(change: (target: TTarget) => void): void;
+    protected abstract replay(target: TTarget): void;
+}
+
+// FeedRunner: type
+type FeedRunner = (change: () => void) => void;
+
+// HistogramSeries: function
+function HistogramSeries({ style, values, points }: HistogramSeriesProps): ReactNode;
+
+// HistogramSeriesProps: type
+type HistogramSeriesProps = ValueSource & {
+    style: HistogramStyle;
+};
+
+// HTML_CHROME: const
+const HTML_CHROME: {
+    readonly chipHeight: 20;
+    readonly chipPaddingX: 6;
+    readonly chipGap: 6;
+    readonly chipRadius: 3;
+    readonly dot: 6;
+    readonly labelSize: 11;
+    readonly titleSize: 10;
+    readonly valueSize: 11;
+    readonly titleInsetTop: 6;
+    readonly titleInsetLeft: 8;
+    readonly tapeHeight: 28;
+    readonly tapePaddingX: 12;
+    readonly tapeGap: 10;
+    readonly tapeSize: 12;
+};
+
+// Level: function
+function Level(props: LevelProps): ReactNode;
+
+// LevelProps: type
+type LevelProps = LevelLine;
+
+// LineSeries: function
+function LineSeries({ style, values, points }: LineSeriesProps): ReactNode;
+
+// LineSeriesProps: type
+type LineSeriesProps = ValueSource & {
+    style: LineSeriesStyle;
+};
+
+// LinkedCharts: function
+function LinkedCharts({ visibleRange, sharePriceAxisWidth, children }: LinkedChartsProps): ReactNode;
+
+// LinkedChartsProps: interface
+interface LinkedChartsProps extends LinkChartsOptions {
+    children?: ReactNode;
+}
+
+// MainPane: function
+function MainPane(props: MainPaneProps): ReactNode;
+
+// MainPaneProps: interface
+interface MainPaneProps extends PaneSettings {
+    children?: ReactNode;
+}
+
+// Pane: function
+function Pane(props: PaneProps): ReactNode;
+
+// PanePoint: interface
+interface PanePoint {
+    x: number;
+    y: number;
+    inView: boolean;
+}
+
+// PaneProps: type
+type PaneProps = MainPaneProps & ({
+    weight: number;
+} | {
+    height: number;
+    weight?: number;
+});
+
+// PaneScene: function
+function PaneScene({ scene }: PaneSceneProps): ReactNode;
+
+// PaneSceneProps: interface
+interface PaneSceneProps {
+    scene: Scene | null;
+}
+
+// PaneSettings: interface
+interface PaneSettings {
+    weight?: number;
+    height?: number | null;
+    scale?: Partial<PriceScaleOptions>;
+    onScaleChange?: (options: PriceScaleOptions, drawnMode: PriceScaleMode) => void;
+    onWeightChange?: (weight: number) => void;
+    onHeightChange?: (height: number | null) => void;
+}
+
+// placeDrawingToolbar: function
+function placeDrawingToolbar(selection: DrawingBox, toolbar: BoxSize, chart: BoxSize, gap?: number): {
+    left: number;
+    top: number;
+};
+
+// RangeFeed: class
+class RangeFeed extends SeriesFeed<RangeTarget, RangeWhole, readonly [number, number]> {
+    constructor(values?: RangeValues);
+    set(values: RangeValues): void;
+    setPoints(points: readonly TimedRange[]): void;
+    setValue(index: number, first: number, second: number): void;
+    protected applyWhole(target: RangeTarget, whole: RangeWhole): void;
+    protected applyValue(target: RangeTarget, index: number, [first, second]: readonly [number, number]): void;
+}
+
+// RangeSeries: function
+function RangeSeries({ style, values, points }: RangeSeriesProps): ReactNode;
+
+// RangeSeriesProps: type
+type RangeSeriesProps = RangeSource & {
+    style: RangeStyle;
+};
+
+// RangeSource: type
+type RangeSource = {
+    values: RangeValues | RangeFeed;
+    points?: never;
+} | {
+    points: readonly TimedRange[];
+    values?: never;
+};
+
+// RangeTarget: type
+type RangeTarget = Pick<RangeSeriesHandle, 'setValues' | 'setPoints' | 'setValue'>;
+
+// RangeValues: interface
+interface RangeValues {
+    first: ArrayLike<number>;
+    second: ArrayLike<number>;
+}
+
+// RangeWhole: type
+type RangeWhole = {
+    values: RangeValues;
+} | {
+    points: readonly TimedRange[];
+};
+
+// readableColor: function
+function readableColor(color: string, ground: string, theme: ChartTheme): string;
+
+// ReadoutTape: function
+function ReadoutTape({ bars, series, price, volume, atRest, lead, className, style }: ReadoutTapeProps): ReactNode;
+
+// ReadoutTapeProps: interface
+interface ReadoutTapeProps {
+    bars: readonly Bar[];
+    series?: readonly TapeSeries[];
+    price?: PriceTextOptions;
+    volume?: boolean;
+    atRest?: ReactNode;
+    lead?: ReactNode;
+    className?: string;
+    style?: CSSProperties;
+}
+
+// SeriesFeed: class, exported as a type only
+abstract class SeriesFeed<TTarget, TWhole, TValue> extends Feed<TTarget> {
+    protected constructor(whole: TWhole);
+    protected replaceWhole(whole: TWhole): void;
+    protected changeValue(index: number, value: TValue): void;
+    protected replay(target: TTarget): void;
+    protected abstract applyWhole(target: TTarget, whole: TWhole): void;
+    protected abstract applyValue(target: TTarget, index: number, value: TValue): void;
+}
+
+// STORY_SPEEDS: const
+const STORY_SPEEDS: readonly number[];
+
+// StoryLayout: type
+type StoryLayout = 'full' | 'embedded' | 'preview';
+
+// StoryPlayer: function
+function StoryPlayer(props: StoryPlayerProps): ReactNode;
+
+// StoryPlayerProps: interface
+interface StoryPlayerProps {
+    story: TradeStory | PreparedStory;
+    theme: ChartTheme;
+    layout?: StoryLayout;
+    autoPlay?: boolean;
+    driver?: ReplayDriver;
+    time?: PlayMs;
+    playing?: boolean;
+    onSeek?: (playMs: PlayMs) => void;
+    onPlayingChange?: (playing: boolean) => void;
+    speed?: number;
+    onSpeedChange?: (speed: number) => void;
+    initialSession?: ReplaySession;
+    onSession?: (session: ReplaySession) => void;
+    onFrame?: (frame: StoryFrame) => void;
+    blind?: boolean;
+    blindFallback?: 'refuse' | 'play';
+    onCall?: (call: StoryCall | null) => void;
+    companionsShown?: boolean;
+    onCompanionsShownChange?: (shown: boolean) => void;
+    companionBars?: number;
+    reducedMotion?: boolean | null;
+    attribution?: ReactNode;
+    createViewport?: (options: CanvasViewportOptions) => CanvasViewportHandle;
+    className?: string;
+    style?: CSSProperties;
+}
+
+// TapeSeries: interface
+interface TapeSeries {
+    label: string;
+    color: string;
+    values: readonly (number | null)[];
+    format?: PriceTextOptions;
+}
+
+// TimeFeed: class
+class TimeFeed extends Feed<TimeTarget> {
+    constructor(times?: readonly UnixSeconds[]);
+    get times(): readonly UnixSeconds[];
+    set(times: readonly UnixSeconds[]): void;
+    append(time: UnixSeconds): void;
+    protected replay(target: TimeTarget): void;
+}
+
+// TimeTarget: type
+type TimeTarget = Pick<PanedViewport<unknown>, 'setTimes' | 'appendTime'>;
+
+// useChartDrawings: function
+function useChartDrawings(): ChartDrawings | null;
+
+// useChartEvent: function
+function useChartEvent<K extends keyof PanedViewportEvents>(event: K, handler: (payload: PanedViewportEvents[K]) => void): void;
+
+// useChartTheme: function
+function useChartTheme(): ChartTheme;
+
+// useCrosshair: function
+function useCrosshair(): Crosshair | null;
+
+// useCrosshairTime: function
+function useCrosshairTime(): CrosshairMark | null;
+
+// useDrawings: function
+function useDrawings(drawings: ChartDrawings | null): DrawingsSnapshot | null;
+
+// useHoveredItem: function
+function useHoveredItem(): ItemHover | null;
+
+// usePaneIndex: function
+function usePaneIndex(): PaneIndex | null;
+
+// usePanePoint: function
+function usePanePoint(time: UnixSeconds, price: number): PanePoint | null;
+
+// useSelectionBounds: function
+function useSelectionBounds(drawings: ChartDrawings | null): DrawingBox | null;
+
+// useTextEditRequest: function
+function useTextEditRequest(drawings: ChartDrawings | null): DrawingTextEditRequest | null;
+
+// useViewport: function
+function useViewport(): CanvasViewportHandle | null;
+
+// useVisibleRange: function
+function useVisibleRange(): BarRange | null;
+
+// ValueChip: function
+function ValueChip({ label, value, color, variant, className, style }: ValueChipProps): ReactNode;
+
+// ValueChipProps: interface
+interface ValueChipProps {
+    label: string;
+    value?: string | null;
+    color?: string;
+    variant?: 'legend' | 'title';
+    className?: string;
+    style?: CSSProperties;
+}
+
+// ValueFeed: class
+class ValueFeed extends SeriesFeed<ValueTarget, ValueWhole, number> {
+    constructor(values?: ArrayLike<number>);
+    set(values: ArrayLike<number>): void;
+    setPoints(points: readonly TimedValue[]): void;
+    setValue(index: number, value: number): void;
+    protected applyWhole(target: ValueTarget, whole: ValueWhole): void;
+    protected applyValue(target: ValueTarget, index: number, value: number): void;
+}
+
+// ValueSource: type
+type ValueSource = {
+    values: ArrayLike<number> | ValueFeed;
+    points?: never;
+} | {
+    points: readonly TimedValue[];
+    values?: never;
+};
+
+// ValueTarget: type
+type ValueTarget = Pick<ValueSeriesHandle<unknown>, 'setValues' | 'setPoints' | 'setValue'>;
+
+// ValueWhole: type
+type ValueWhole = {
+    values: ArrayLike<number>;
+} | {
+    points: readonly TimedValue[];
+};
