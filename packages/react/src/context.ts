@@ -1,3 +1,4 @@
+import type { ChartEditor } from '@tapeplot/core';
 import type { ChartTheme } from '@tapeplot/web';
 import { createContext, use } from 'react';
 import type { ChartController, PaneController } from './controllers';
@@ -6,6 +7,8 @@ import type { LinkGroup } from './link';
 export const ChartContext = createContext<ChartController | null>(null);
 export const PaneContext = createContext<PaneController | null>(null);
 export const LinkContext = createContext<LinkGroup | null>(null);
+/** The editor of the `<EditorChart>` a component is in; null in a `<Chart>` and outside a chart. */
+export const EditorContext = createContext<ChartEditor | null>(null);
 
 /**
  * What the chart's own HTML (chips and the readout tape) needs of the chart's props, as the chart last rendered them,
@@ -41,4 +44,9 @@ export function usePaneController(user: string): PaneController {
     const pane = use(PaneContext);
     if (!pane) throw new Error(`${user} must be inside a <MainPane> or a <Pane>`);
     return pane;
+}
+
+/** Throws, naming the component, inside an `<EditorChart>`, for what its editor holds instead. */
+export function useNoEditor(user: string, instead: string): void {
+    if (use(EditorContext)) throw new Error(`${user} cannot be inside an <EditorChart>: ${instead}`);
 }

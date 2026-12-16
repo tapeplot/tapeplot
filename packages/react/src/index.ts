@@ -3,10 +3,24 @@
 
 export { HTML_CHROME, ReadoutTape, ValueChip, readableColor, useChartTheme } from './chrome';
 export type { ReadoutTapeProps, TapeSeries, ValueChipProps } from './chrome';
-export { AreaSeries, Chart, HistogramSeries, Level, LineSeries, MainPane, Pane, PaneScene, RangeSeries } from './components';
+export {
+    AreaSeries,
+    Chart,
+    EditorChart,
+    EditorPane,
+    HistogramSeries,
+    Level,
+    LineSeries,
+    MainPane,
+    Pane,
+    PaneScene,
+    RangeSeries
+} from './components';
 export type {
     AreaSeriesProps,
     ChartProps,
+    EditorChartProps,
+    EditorPaneProps,
     HistogramSeriesProps,
     LevelProps,
     LineSeriesProps,
@@ -32,6 +46,8 @@ export { DrawingToolbar, placeDrawingToolbar } from './drawingToolbar';
 export type { BoxSize, DrawingToolbarProps } from './drawingToolbar';
 export { CalloutEditor, DrawingTools } from './drawingTools';
 export type { CalloutEditorProps, DrawingToolsProps } from './drawingTools';
+export { useChartEditor, useEditorState } from './editorState';
+export type { EditorSnapshot } from './editorState';
 export { BarFeed, RangeFeed, TimeFeed, ValueFeed } from './feeds';
 export type {
     BarTarget,

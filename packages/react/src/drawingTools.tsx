@@ -1,8 +1,8 @@
 import { CALLOUT_TEXT_LAYOUT, MAX_CALLOUT_TEXT } from '@tapeplot/core/internal';
 import { EMPTY_DRAWING_DOCUMENT, type DrawingDocument, type DrawingSwitches, type DrawingTool } from '@tapeplot/core';
 import { AXIS_FONT_FAMILY, type ChartDrawings, type ChartTheme } from '@tapeplot/web';
-import { useEffectEvent, useLayoutEffect, useRef, useState, type CSSProperties, type ReactNode } from 'react';
-import { useChartLook } from './context';
+import { useEffectEvent, useLayoutEffect, useRef, useState, use, type CSSProperties, type ReactNode } from 'react';
+import { EditorContext, useChartLook } from './context';
 import { DRAWING_CHROME } from './drawingChrome';
 import { BoxProbe, DOCKED_ROW_HEIGHT, safeInset, useChartBox, useDocked, type DrawingToolbarLayout } from './drawingDock';
 import { DrawingPrompt } from './drawingPrompt';
@@ -157,7 +157,8 @@ export interface DrawingToolsProps {
  * Drawing on a chart: the rail, the selected drawing's toolbar, the prompt and the callout editor over a `<Chart>`, wired
  * to its drawings. Put it inside the `<Chart>`. The document is controlled or not (see `document`); tool and selection follow
  * their props when given and report changes either way. A chart made again (a creation-time prop changed) keeps the
- * document, switches and shortcuts. For the drawings themselves, `useChartDrawings` gives the chart's `ChartDrawings`.
+ * document, switches and shortcuts. Inside an `<EditorChart>` the editor holds the document, and the undo and redo buttons
+ * go through its whole history, the layout's steps included. For the drawings themselves, `useChartDrawings` gives the chart's `ChartDrawings`.
  */
 export function DrawingTools({
     document,
@@ -178,6 +179,9 @@ export function DrawingTools({
 }: DrawingToolsProps): ReactNode {
     const drawings = useChartDrawings();
     const { theme, fontFamily } = useChartLook('<DrawingTools>');
+    const inEditor = use(EditorContext) !== null;
+    if (inEditor && (document !== undefined || defaultDocument !== undefined))
+        throw new Error('<DrawingTools> takes no document inside an <EditorChart>: its editor holds the drawings');
     const [measure, { narrow, edges }] = useChartBox();
     const docked = useDocked(layout, narrow);
     const prompting = usePlacement(drawings) !== null && docked && prompt;
@@ -190,8 +194,10 @@ export function DrawingTools({
     const reportSwitches = useEffectEvent((next: DrawingSwitches) => onSwitchesChange?.(next));
     const start = useEffectEvent((target: ChartDrawings): void => {
         const before = previous.current !== target ? previous.current : null;
-        target.setControlled(document !== undefined);
-        target.setDocument(document ?? before?.document ?? defaultDocument ?? EMPTY_DRAWING_DOCUMENT);
+        if (!inEditor) {
+            target.setControlled(document !== undefined);
+            target.setDocument(document ?? before?.document ?? defaultDocument ?? EMPTY_DRAWING_DOCUMENT);
+        }
         target.setSwitches(before?.switches ?? { keepDrawing: false, magnet: false, hideAll: false, ...defaultSwitches });
         previous.current = target;
     });

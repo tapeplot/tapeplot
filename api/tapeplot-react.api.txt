@@ -175,6 +175,33 @@ interface DrawingToolsProps {
     nonce?: string;
 }
 
+// EditorChart: function
+function EditorChart({ editor, colors, ...props }: EditorChartProps): ReactNode;
+
+// EditorChartProps: interface
+interface EditorChartProps extends ChartProps {
+    editor: ChartEditor;
+    colors?: ChartColors;
+}
+
+// EditorPane: function
+function EditorPane({ id, children }: EditorPaneProps): ReactNode;
+
+// EditorPaneProps: interface
+interface EditorPaneProps {
+    id: string;
+    children?: ReactNode;
+}
+
+// EditorSnapshot: interface
+interface EditorSnapshot {
+    layout: ChartLayout;
+    drawings: DrawingDocument;
+    canUndo: boolean;
+    canRedo: boolean;
+    pendingStudies: readonly Study[];
+}
+
 // Feed: class, exported as a type only
 abstract class Feed<TTarget> {
     connect(target: TTarget, run: FeedRunner): Unsubscribe;
@@ -415,6 +442,9 @@ type TimeTarget = Pick<PanedViewport<unknown>, 'setTimes' | 'appendTime'>;
 // useChartDrawings: function
 function useChartDrawings(): ChartDrawings | null;
 
+// useChartEditor: function
+function useChartEditor(): ChartEditor;
+
 // useChartEvent: function
 function useChartEvent<K extends keyof PanedViewportEvents>(event: K, handler: (payload: PanedViewportEvents[K]) => void): void;
 
@@ -429,6 +459,9 @@ function useCrosshairTime(): CrosshairMark | null;
 
 // useDrawings: function
 function useDrawings(drawings: ChartDrawings | null): DrawingsSnapshot | null;
+
+// useEditorState: function
+function useEditorState(editor: ChartEditor): EditorSnapshot;
 
 // useHoveredItem: function
 function useHoveredItem(): ItemHover | null;

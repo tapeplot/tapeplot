@@ -2,6 +2,7 @@ import type {
     AreaStyle,
     Bar,
     BarRange,
+    ChartEditor,
     HistogramStyle,
     ItemClick,
     LevelLine,
@@ -13,10 +14,33 @@ import type {
     TimedValue,
     UnixSeconds
 } from '@tapeplot/core';
-import { AXIS_FONT_FAMILY, createCanvasViewport, type CanvasViewportHandle, type CanvasViewportOptions } from '@tapeplot/web';
+import {
+    AXIS_FONT_FAMILY,
+    createCanvasViewport,
+    type CanvasViewportHandle,
+    type CanvasViewportOptions,
+    type ChartColors
+} from '@tapeplot/web';
 import { use, useImperativeHandle, useLayoutEffect, useMemo, useRef, useState, type CSSProperties, type ReactNode, type Ref } from 'react';
-import { ChartContext, ChartLookContext, LinkContext, PaneContext, useChartController, usePaneController } from './context';
-import { ChartController, ItemController, PaneController, type ElementRef, type ItemKind, type PaneSettings } from './controllers';
+import {
+    useNoEditor,
+    ChartContext,
+    ChartLookContext,
+    EditorContext,
+    LinkContext,
+    PaneContext,
+    useChartController,
+    usePaneController
+} from './context';
+import {
+    ChartController,
+    ItemController,
+    PaneController,
+    type EditorSource,
+    type ElementRef,
+    type ItemKind,
+    type PaneSettings
+} from './controllers';
 import type { BarFeed, RangeFeed, RangeValues, TimeFeed, ValueFeed } from './feeds';
 import { usePaneBox } from './hooks';
 import { areaKind, histogramKind, levelKind, lineKind, rangeKind, sceneKind, type SeriesItemProps } from './items';
@@ -73,7 +97,32 @@ const LAYER: CSSProperties = { ...FILL, pointerEvents: 'none' };
  * Put a `<MainPane>` and any `<Pane>`s inside it, in the order they are to be stacked.
  */
 export function Chart(props: ChartProps): ReactNode {
+    return <ChartHost {...props} source={null} />;
+}
+
+/** The props of `EditorChart`: those of `Chart`, and the editor it draws. */
+export interface EditorChartProps extends ChartProps {
+    /**
+     * What the chart shows: its panes, studies, drawings and view. The chart follows every change of it, and what a person
+     * does on the chart goes to it. One editor draws one chart at a time; another editor replaces everything in place.
+     */
+    editor: ChartEditor;
+    /** Colors for some of the layout's color names, as six-digit hex, in place of the theme's. Compared by content. */
+    colors?: ChartColors;
+}
+
+/**
+ * A chart drawn from a `ChartEditor` instead of from pane and series components. It takes every prop of `Chart`, which
+ * still gives the bars and the theme. Inside it go `<EditorPane>`s for what the host draws over the editor's panes,
+ * `<DrawingTools>`, and any HTML; panes and series do not, since the editor holds them.
+ */
+export function EditorChart({ editor, colors, ...props }: EditorChartProps): ReactNode {
+    return <ChartHost {...props} source={{ editor, colors }} />;
+}
+
+function ChartHost(props: ChartProps & { source: EditorSource | null }): ReactNode {
     const {
+        source,
         theme,
         bars,
         times,
@@ -99,8 +148,9 @@ export function Chart(props: ChartProps): ReactNode {
     const options = useContentStable(creation);
 
     useLayoutEffect(() => {
-        chart.update({ theme, bars, times, behavior, access, onVisibleRangeChange, onPointerMove, onClick, onItemClick }, (error) =>
-            setFailure({ error })
+        chart.update(
+            { theme, bars, times, behavior, access, editor: source, onVisibleRangeChange, onPointerMove, onClick, onItemClick },
+            (error) => setFailure({ error })
         );
     });
     useLayoutEffect(() => {
@@ -142,7 +192,9 @@ export function Chart(props: ChartProps): ReactNode {
             <div ref={host} style={FILL} />
             <div ref={layer} style={LAYER}>
                 <ChartContext value={chart}>
-                    <ChartLookContext value={look}>{children}</ChartLookContext>
+                    <ChartLookContext value={look}>
+                        <EditorContext value={source?.editor ?? null}>{children}</EditorContext>
+                    </ChartLookContext>
                 </ChartContext>
             </div>
         </div>
@@ -193,20 +245,76 @@ function usePane(
     main: boolean,
     { weight, height, scale, onScaleChange, onWeightChange, onHeightChange, children }: MainPaneProps
 ): ReactNode {
-    const chart = useChartController(main ? '<MainPane>' : '<Pane>');
+    const name = main ? '<MainPane>' : '<Pane>';
+    useNoEditor(name, 'its editor holds the panes; use <EditorPane> to draw over one');
+    const chart = useChartController(name);
     const box = useRef<HTMLDivElement>(null);
     const [pane] = useState(() => new PaneController(main, box));
     useLayoutEffect(() => {
         pane.update({ weight, height, scale, onScaleChange, onWeightChange, onHeightChange });
     });
     useLayoutEffect(() => chart.registerPane(pane), [chart, pane]);
+    return (
+        <PaneOverlay chart={chart} pane={pane} box={box}>
+            {children}
+        </PaneOverlay>
+    );
+}
+
+/**
+ * The box a pane's component renders. It lies over the pane, so HTML inside it is placed from the pane's corner. It is
+ * also how the pane's place among its siblings is known: by where this element is on the page.
+ */
+function PaneOverlay({
+    chart,
+    pane,
+    box,
+    children
+}: {
+    chart: ChartController;
+    pane: PaneController;
+    box: Ref<HTMLDivElement>;
+    children: ReactNode;
+}): ReactNode {
     const layout = usePaneBox(chart, pane);
-    // The box lies over the pane, so HTML inside it is placed from the pane's corner. It is also how the
-    // pane's place among its siblings is known: by where this element is on the page.
     return (
         <div ref={box} style={layout ? { ...BOX, top: layout.top, width: layout.width, height: layout.height } : HIDDEN}>
             <PaneContext value={pane}>{children}</PaneContext>
         </div>
+    );
+}
+
+/** The props of `EditorPane`: which pane it is over, and what it draws there. */
+export interface EditorPaneProps {
+    /** The id of a pane of the editor's layout. While the layout has no such pane, nothing is drawn. */
+    id: string;
+    /** Levels, a scene, and any HTML to draw over the pane, placed from its top left corner. */
+    children?: ReactNode;
+}
+
+/**
+ * What a host draws over one pane of an `<EditorChart>`, whatever place the pane has in the layout now: levels, a scene
+ * and HTML. It adds no pane, and nothing in it is part of the editor's layout.
+ */
+export function EditorPane({ id, children }: EditorPaneProps): ReactNode {
+    if (!use(EditorContext)) throw new Error('<EditorPane> must be inside an <EditorChart>');
+    // Keyed by the pane, so another id is another overlay.
+    return (
+        <EditorPaneOverlay key={id} id={id}>
+            {children}
+        </EditorPaneOverlay>
+    );
+}
+
+function EditorPaneOverlay({ id, children }: EditorPaneProps): ReactNode {
+    const chart = useChartController('<EditorPane>');
+    const box = useRef<HTMLDivElement>(null);
+    const [pane] = useState(() => new PaneController(false, box, id));
+    useLayoutEffect(() => chart.registerEditorPane(pane), [chart, pane]);
+    return (
+        <PaneOverlay chart={chart} pane={pane} box={box}>
+            {children}
+        </PaneOverlay>
     );
 }
 
@@ -231,6 +339,7 @@ function useChartItem<TProps>(
 
 /** A series' component: its marker element gives its place in its pane's drawing order. */
 function useSeries<TStyle, TData>(name: string, kind: ItemKind<SeriesItemProps<TStyle, TData>>, style: TStyle, data: TData): ReactNode {
+    useNoEditor(name, "its editor holds the series; add a study to the editor's layout");
     const marker = useRef<HTMLTemplateElement>(null);
     useChartItem(name, kind, { style, data }, marker);
     return <template ref={marker} />;

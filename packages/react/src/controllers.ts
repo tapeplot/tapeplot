@@ -3,6 +3,7 @@ import {
     type Bar,
     type BarRange,
     type ChartAccessSettings,
+    type ChartEditor,
     type CrosshairMark,
     type ItemClick,
     type ItemHover,
@@ -18,7 +19,7 @@ import {
     type ViewportBehavior
 } from '@tapeplot/core';
 import { DEFAULT_CHART_ACCESS, changeBehavior, changeChartAccess } from '@tapeplot/core/internal';
-import type { CanvasViewportHandle, ChartTheme } from '@tapeplot/web';
+import { bindChart, type CanvasViewportHandle, type ChartBinding, type ChartColors, type ChartTheme } from '@tapeplot/web';
 import { BarFeed, TimeFeed, type FeedRunner } from './feeds';
 import { atomically, sameContent } from './util';
 
@@ -160,6 +161,8 @@ export interface PaneSettings {
 /** One pane component's link to the chart. */
 export class PaneController implements Placed {
     readonly main: boolean;
+    /** The id of the editor's pane this is drawn over, for an `<EditorPane>`; null for a pane the component itself adds. */
+    readonly id: string | null;
     private readonly box: ElementRef<HTMLElement>;
     private props: PaneSettings = {};
     private items: PaneItem[] = [];
@@ -175,12 +178,14 @@ export class PaneController implements Placed {
     knownWeight = 0;
     knownHeight: number | null = null;
 
-    constructor(main: boolean, box: ElementRef<HTMLElement>) {
+    constructor(main: boolean, box: ElementRef<HTMLElement>, id: string | null = null) {
         this.main = main;
         this.box = box;
+        this.id = id;
     }
 
     get name(): string {
+        if (this.id !== null) return '<EditorPane>';
         return this.main ? '<MainPane>' : '<Pane>';
     }
 
@@ -246,7 +251,7 @@ export class PaneController implements Placed {
         for (const item of this.items) item.release();
     }
 
-    /** Takes every item off the main pane, which stays on the chart. */
+    /** Takes every item off a pane that stays on the chart. */
     clear(): void {
         if (!this.place) return;
         this.place = null;
@@ -346,10 +351,24 @@ export interface ChartSettings {
     times: readonly UnixSeconds[] | TimeFeed | undefined;
     behavior: Partial<ViewportBehavior> | undefined;
     access: Partial<ChartAccessSettings> | undefined;
+    /** What an `<EditorChart>` draws its panes and drawings from; null for a `<Chart>`, whose components do. */
+    editor: EditorSource | null;
     onVisibleRangeChange?: (range: BarRange) => void;
     onPointerMove?: (event: PointerEvent | null) => void;
     onClick?: (event: PointerEvent) => void;
     onItemClick?: (event: ItemClick) => void;
+}
+
+/** An editor, and the host's shades of its layout's named colors. */
+export interface EditorSource {
+    readonly editor: ChartEditor;
+    readonly colors: ChartColors | undefined;
+}
+
+/** An `<EditorPane>` on a chart, and which of the editor's panes it is over now, if any: the main one, one below, or none. */
+interface EditorPaneEntry {
+    readonly pane: PaneController;
+    over: 'main' | 'lower' | null;
 }
 
 type Listeners = { [K in keyof PanedViewportEvents]: Set<(payload: PanedViewportEvents[K]) => void> };
@@ -362,6 +381,8 @@ interface Live {
     /** Feeds the time axis from the bars or the times, whichever the host gave. */
     readonly axis: SourceBinding<CanvasViewportHandle, AxisSource>;
     theme: ChartTheme;
+    /** What draws the host's editor on the viewport; null for a chart without one. */
+    binding: { readonly source: EditorSource; readonly chart: ChartBinding } | null;
     /** The behavior last applied, in full. */
     behavior: ViewportBehavior;
     /** The accessibility settings last applied, in full. */
@@ -386,6 +407,7 @@ export class ChartController {
     private main: PaneController | null = null;
     /** The panes below the main pane, in the order their components registered. */
     private readonly registered: PaneController[] = [];
+    private readonly editorPanes: EditorPaneEntry[] = [];
     private live: Live | null = null;
     private crosshairNow: Crosshair | null = null;
     private hoveredNow: ItemHover | null = null;
@@ -447,10 +469,18 @@ export class ChartController {
         const live = this.live;
         if (!live) return;
         live.axis.set(axisSource(props));
-        if (!sameContent(live.theme, props.theme)) {
-            live.viewport.setTheme(props.theme);
-            live.theme = props.theme;
+        const { binding } = live;
+        if (binding && binding.source.editor === props.editor?.editor) {
+            if (!sameContent(live.theme, props.theme) || !sameContent(binding.source.colors, props.editor.colors)) {
+                binding.chart.setTheme(props.theme, props.editor.colors);
+                live.binding = { source: props.editor, chart: binding.chart };
+            }
+        } else {
+            if (!sameContent(live.theme, props.theme)) live.viewport.setTheme(props.theme);
+            this.unbindEditor(live);
+            this.bindEditor(live);
         }
+        live.theme = props.theme;
         const behavior = fullBehavior(props.behavior);
         if (!sameContent(live.behavior, behavior)) {
             live.viewport.setBehavior(behavior);
@@ -486,6 +516,7 @@ export class ChartController {
             panes: [],
             axis: new SourceBinding(viewport, connectAxis, sameAxisSource, this.run),
             theme: props.theme,
+            binding: null,
             behavior: fullBehavior(props.behavior),
             access: fullAccess(props.access),
             subscriptions: [],
@@ -503,6 +534,8 @@ export class ChartController {
                 live.subscriptions.push(...this.forwardEvents(viewport));
                 this.syncDemand();
                 live.axis.set(axisSource(props));
+                // After the bars, so the view the editor holds is shown at once.
+                this.bindEditor(live);
                 if (this.main) this.attachPane(this.main);
                 for (const pane of documentOrder(this.registered)) this.attachPane(pane);
                 live.observer.observe(layer, { childList: true, subtree: true });
@@ -525,10 +558,29 @@ export class ChartController {
         live.axis.dispose();
         this.main?.release();
         for (const pane of live.panes) pane.release();
+        for (const entry of this.editorPanes) {
+            if (entry.over) entry.pane.release();
+            entry.over = null;
+        }
+        live.binding?.chart.release();
         this.crosshairNow = null;
         this.hoveredNow = null;
         this.crosshairMarkNow = null;
         this.notifyLayout();
+    }
+
+    /** Puts an `<EditorPane>` over the editor's pane with its id, whenever the editor has one. */
+    registerEditorPane(pane: PaneController): Unsubscribe {
+        const entry: EditorPaneEntry = { pane, over: null };
+        this.editorPanes.push(entry);
+        const unregister = (): void => {
+            const at = this.editorPanes.indexOf(entry);
+            if (at < 0) return;
+            this.editorPanes.splice(at, 1);
+            if (entry.over) pane.clear();
+        };
+        if (this.live) atomically(() => this.syncEditorPanes(), unregister);
+        return unregister;
     }
 
     registerPane(pane: PaneController): Unsubscribe {
@@ -577,6 +629,7 @@ export class ChartController {
     paneIndex(pane: PaneController): PaneIndex | null {
         const live = this.live;
         if (!live) return null;
+        if (pane.id !== null) return live.binding?.chart.paneIndex(pane.id) ?? null;
         if (pane.main) return this.main === pane ? 0 : null;
         const position = live.panes.indexOf(pane);
         return position < 0 ? null : position + 1;
@@ -614,6 +667,50 @@ export class ChartController {
     private requireLive(): Live {
         if (!this.live) throw new Error('The chart has no viewport');
         return this.live;
+    }
+
+    private bindEditor(live: Live): void {
+        const { theme, editor: source } = this.settings();
+        if (!source) return;
+        const chart = bindChart(live.viewport, source.editor, { theme, colors: source.colors });
+        live.binding = { source, chart };
+        chart.onPanesChange(() => {
+            this.syncEditorPanes();
+            this.notifyLayout();
+        });
+        this.syncEditorPanes();
+    }
+
+    /** Takes an editor off a viewport that stays, with what the `<EditorPane>`s drew on its panes. */
+    private unbindEditor(live: Live): void {
+        const { binding } = live;
+        if (!binding) return;
+        for (const entry of this.editorPanes) {
+            if (entry.over) entry.pane.clear();
+            entry.over = null;
+        }
+        live.binding = null;
+        binding.chart.release();
+    }
+
+    /** Puts what each `<EditorPane>` holds on the pane its id names now, and lets go of what went with a pane that is gone. */
+    private syncEditorPanes(): void {
+        const { viewport, binding } = this.requireLive();
+        if (!binding) throw new Error('The chart has no editor');
+        for (const entry of this.editorPanes) {
+            const { pane } = entry;
+            const index = this.paneIndex(pane);
+            const over = index === null ? null : index === 0 ? 'main' : 'lower';
+            if (over === entry.over) continue;
+            // The main pane stays when a layout gives it another id; a pane below went with everything in it.
+            if (entry.over === 'main') pane.clear();
+            else if (entry.over === 'lower') pane.release();
+            entry.over = over;
+            if (index === null) continue;
+            // The main pane by its place: what was drawn on it is taken off it after the id has moved to another pane.
+            const at = over === 'main' ? () => 0 : () => this.indexOf(pane);
+            pane.attach({ viewport, pane: at, run: this.run }, viewport.paneWeights()[index]!, viewport.fixedPaneHeights()[index]!);
+        }
     }
 
     private attachPane(pane: PaneController): void {
