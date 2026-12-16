@@ -238,6 +238,8 @@ const WEBKIT_ALLOWANCES: Record<string, number> = {
     'drawings-tools-light': 1562,
     'drawings-tools-narrow': 466,
     'drawings-tools-top': 1218,
+    'editor-dark': 689,
+    'editor-light': 853,
     'equity-area-dark': 945,
     'equity-area-light': 1126,
     'export-landscape': 677,

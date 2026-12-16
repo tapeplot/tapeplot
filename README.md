@@ -9,7 +9,7 @@ and trade marks on a Canvas 2D context, and it has no runtime dependencies. It c
 
 | Package           | What it holds                                                                   |
 | ----------------- | ------------------------------------------------------------------------------- |
-| `@tapeplot/core`  | Trade stories, drawings, scenes, bar storage and price-scale math. No DOM.      |
+| `@tapeplot/core`  | Trade stories, saved charts, drawings, scenes and price-scale math. No DOM.     |
 | `@tapeplot/web`   | The canvas renderer, drawing tools, replay, PNG and MP4 export, and the themes. |
 | `@tapeplot/react` | React components and hooks, the drawing controls and the trade-story player.    |
 
@@ -77,6 +77,7 @@ chart.addLine(0, { color: darkTheme.accent, width: 1.5 }).setValues(bars.map((ba
 - [Themes and styling](docs/look.md): themes, color-blind presets, fonts, and how labels are laid out.
 - [React](docs/react.md): components, feeds, hooks and Content Security Policy.
 - [Drawings](docs/drawings.md): the tools, the document, undo and redo, and the React controls.
+- [Saved charts and commands](docs/editor.md): a chart as JSON you can save, commands, and one undo history.
 - [Trade story format](docs/replay.md): every field of a trade story, and companion charts.
 - [Playing a story](docs/story-player.md): the player, its keys, the default storyboard and replay sessions.
 - [How replay avoids look-ahead](docs/look-ahead.md): what a replay shows at each moment, and how that is tested.
@@ -94,9 +95,10 @@ For contributors: [CONTRIBUTING.md](CONTRIBUTING.md), [Working on Tapeplot](docs
 ## Browser support
 
 Tapeplot needs a browser with ES2022 and Canvas 2D. It is tested in Chrome (pixel-exact) and in Playwright's Firefox
-and WebKit builds (within a tolerance, and WebKit at 2× density). It has not been tested in Safari itself, on iOS or
-Android devices, or with a screen reader. MP4 export needs WebCodecs with an H.264 encoder; `storyClipSupport` tells
-you whether the browser has one. [Testing in other browsers](docs/browsers.md) has the details.
+and WebKit builds (within a tolerance, and WebKit at 2× density). It has been tried by hand on an iPhone, but not in
+Safari on a Mac, on Android devices, or with a screen reader. MP4 export needs WebCodecs with an H.264 encoder;
+`storyClipSupport` tells you whether the browser has one. [Testing in other browsers](docs/browsers.md) has the
+details.
 
 ## Versioning
 

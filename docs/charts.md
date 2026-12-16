@@ -73,12 +73,14 @@ the pane. `autoFit` keeps its price in view.
 
 ## Panning, zooming and behavior
 
-`visibleRange()`, `setVisibleRange(range)` and `fitAll()` read and set the bars in view. `coordinates(pane)` converts
-between bar indexes, prices and pixels.
+`visibleRange()`, `setVisibleRange(range)` and `fitAll()` read and set the bars in view; setting them ends a glide that
+follows a flick. `showsAll()` says whether the chart still shows every bar as `fitAll()` does, and `slotCount()` how many
+there are. `coordinates(pane)` converts between bar indexes, prices and pixels.
 
 `on(event, handler)` subscribes to an event and returns the function that unsubscribes. The events are:
 
-- `visibleRangeChange`, `pointerMove`, `click`, `priceScaleChange`, `paneResize` and `crosshairChange`;
+- `visibleRangeChange`, `pointerMove`, `click`, `priceScaleChange`, `paneResize` and `crosshairChange`.
+  `paneResize` has `done` true once, when a separator's drag ends;
 - `draw`, after each frame, for HTML placed over the chart;
 - `itemHover` and `itemClick`, for the scene item or level with an id under the pointer.
 

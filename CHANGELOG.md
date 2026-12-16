@@ -4,6 +4,31 @@ Every change to what the packages export or do is listed here, in the format of
 [Keep a Changelog](https://keepachangelog.com/en/1.1.0/). Until 1.0, a minor version may change or remove exports,
 and each such change is listed here (see [docs/api.md](docs/api.md)).
 
+## Unreleased
+
+### Added
+
+- **Saved charts**: `ChartEditor` holds a chart's panes, studies, drawings and view as plain JSON, to save and open again.
+  `parseChartState`, `parseChartLayout` and `parseChartView` read it back and throw a `ChartStateError` that names the
+  first wrong field. See [Saved charts and commands](docs/editor.md).
+- **Commands**: every change to a layout or a drawing is a JSON command for `ChartEditor.dispatch`, with one undo history
+  for both. `parseChartCommand` checks one on its own. Actions move the view, select a drawing, arm a tool and show the
+  crosshair.
+- **Study values**: `pendingStudies` lists the studies that need values, `setStudyData` gives them and refuses ones
+  worked out for settings that have since changed, and `setStudyValue` changes one bar.
+- `bindChart` in `@tapeplot/web` draws an editor on a viewport, and `<EditorChart>`, `<EditorPane>`, `useChartEditor` and
+  `useEditorState` do in React. `<Chart>` is unchanged.
+- `CanvasViewportHandle` gains `showsAll()` and `slotCount()`.
+- `DrawingEditor.setOwner` hands a chart's drawing document and history to something larger (`DrawingOwner`).
+
+### Changed
+
+- `PaneResize` has a new field, `done`. `paneResize` is reported once more when a separator's drag ends, with `done` true.
+
+### Fixed
+
+- `setVisibleRange` and `fitAll` end a glide under way. A view set just after a flick was carried away by it.
+
 ## 0.3.0 - 2026-12-15
 
 ### Added

@@ -62,6 +62,9 @@ Arrays are compared by identity, so keep them in state or a memo. Styles and opt
 be written inline. The exception is `sessions.calendar`, which is compared by identity. Errors from the viewport,
 including those raised by a feed update, reach the nearest error boundary.
 
+To save a chart people set up themselves, or change it with commands, use `<EditorChart>`: see
+[Saved charts and commands](editor.md).
+
 ## Live data without rendering
 
 Live data goes through a feed, which calls the viewport directly, so no component renders when a bar arrives:

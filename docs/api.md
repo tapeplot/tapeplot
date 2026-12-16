@@ -8,7 +8,7 @@ own packages. Nothing else in a package can be imported: its `exports` field nam
 
 | Import            | What it holds                                                                   |
 | ----------------- | ------------------------------------------------------------------------------- |
-| `@tapeplot/core`  | Trade stories, drawings, scenes, bar storage and price-scale math. No DOM.      |
+| `@tapeplot/core`  | Trade stories, saved charts, drawings, scenes and price-scale math. No DOM.     |
 | `@tapeplot/web`   | The canvas renderer, drawing tools, replay, PNG and MP4 export, and the themes. |
 | `@tapeplot/react` | React components and hooks, the drawing controls and the trade-story player.    |
 
@@ -44,8 +44,8 @@ reports show them.
 
 ### Errors
 
-The error classes (`TradeStoryError`, `DrawingDocumentError`, `ReplaySessionError`, `StoryExportError`), their `path`
-and their `reason` are part of the API: test for them with `instanceof` and read those fields. The message is written
+The error classes (`TradeStoryError`, `DrawingDocumentError`, `ChartStateError`, `ReplaySessionError`,
+`StoryExportError`), their `path` and their `reason` are part of the API: test for them with `instanceof` and read those fields. The message is written
 for people and may change in any version, so don't match its text.
 
 - `path` names the field a document, command or stored session was refused for, as `document.drawings[2].anchors[0]`.

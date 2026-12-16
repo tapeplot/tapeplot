@@ -8,6 +8,7 @@ import { generateBars, movingAverage, seededRandom } from '../getting-started/da
 import { exampleStory } from '../getting-started/story';
 import { describedChart, quieten } from '../guides/access';
 import { ChartWithDrawings } from '../guides/drawing-tools';
+import { SavedChart } from '../guides/editor-chart';
 import { drawFrame, portraitClip } from '../guides/export-clip';
 import { PriceChart } from '../guides/react-chart';
 import { ResumingPlayer } from '../guides/replay-session';
@@ -61,6 +62,43 @@ test('drawings.md: the drawing tools put their rail over a chart', async () => {
     await until(() => element.querySelectorAll('button').length > 5, 'the rail');
     expect(element.querySelector('button[aria-label="Trend line"]')).not.toBeNull();
     root.unmount();
+});
+
+test('editor.md: a chart saves its studies and opens with them again', async () => {
+    const key = 'example-chart';
+    const open = async (): Promise<{ press: (label: string) => void; undoable: () => boolean; close: () => void }> => {
+        const element = container();
+        const root = createRoot(element);
+        flushSync(() => root.render(<SavedChart bars={bars} />));
+        await until(() => element.querySelector('canvas') !== null, 'the chart');
+        const button = (label: string): HTMLButtonElement => {
+            const found = [...element.querySelectorAll('button')].find(({ textContent }) => textContent === label);
+            if (!found) throw new Error(`There is no ${label} button`);
+            return found;
+        };
+        return {
+            press: (label) => flushSync(() => button(label).click()),
+            undoable: () => !button('Undo').disabled,
+            close: () => root.unmount()
+        };
+    };
+    const saved = (): string[] => {
+        const state = JSON.parse(localStorage.getItem(key) ?? 'null') as { layout: { panes: { studies: { id: string }[] }[] } };
+        return state.layout.panes.flatMap((pane) => pane.studies.map(({ id }) => id));
+    };
+    const first = await open();
+    first.press('SMA 20');
+    expect(first.undoable()).toBe(true);
+    first.press('Save');
+    expect(saved()).toEqual(['average-20']);
+    first.close();
+    const second = await open();
+    expect(second.undoable()).toBe(false);
+    second.press('SMA 20');
+    second.press('Save');
+    expect(saved()).toEqual([]);
+    second.close();
+    localStorage.removeItem(key);
 });
 
 test('replay.md: a player opens at a saved session and saves where it stands', async () => {

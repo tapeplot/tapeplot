@@ -13,7 +13,7 @@ What the test suites run in, and what they do not:
   (`touch.pw.ts`) and the Android WebView: no test can send them to Firefox or WebKit, where the pages get the pointer
   events a touch screen gives instead.
 - **Not tested** by any suite: Safari itself (only Playwright's WebKit build), iOS devices, and real Android phones. The
-  touch rules were tried by hand in Mobile Safari in the iOS 27.2 Simulator, not on an iPhone. No screen
+  touch rules were tried by hand in Mobile Safari in the iOS 27.2 Simulator and then on an iPhone. No screen
   reader has been run against the charts or the player.
 
 ## Other browsers
