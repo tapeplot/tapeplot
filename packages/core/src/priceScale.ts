@@ -1,5 +1,14 @@
 import type { PriceExtent } from './minMaxPyramid';
-import { autoPriceViewMargins, linearToY, roundStep, smallerRoundStep, stepMultiples, yToLinear, type RoundStep } from './priceAxis';
+import {
+    autoPriceViewMargins,
+    linearToY,
+    MAX_DECIMALS,
+    roundStep,
+    smallerRoundStep,
+    stepMultiples,
+    yToLinear,
+    type RoundStep
+} from './priceAxis';
 
 /** How a price scale spaces prices: evenly, by ratio, or as the percent change from a base price. */
 export type PriceScaleMode = 'linear' | 'log' | 'percent';
@@ -28,10 +37,14 @@ export interface ScaleTick {
 
 /** Decimals a percentage label always shows, so `+2.50%` and `-1.00%` line up on the axis. */
 const PERCENT_DECIMALS = 2;
-/** The most decimals `toFixed` accepts. */
-const MAX_DECIMALS = 100;
+/** The smallest tick step there is: below it a double starts to lose digits, and no label could show it. */
+const MIN_STEP = 1e-300;
+/** How far from 1 a fitted log scale reaches, as a logarithm: inside what a double holds, however much padding is asked for. */
+const LOG_LIMIT = 700;
 /** Half the log-space height of a flat extent: the same one percent of the price a linear scale gives it. */
 const FLAT_LOG_HALF_SPAN = Math.log1p(0.01) / 2;
+/** The log-space height an extent must have not to be drawn as flat: the same fraction of the price as on a linear scale. */
+const FLAT_LOG_SPAN = 1e-12;
 /** Log ticks per decade, in order, when there is room for more than one. */
 const DECADE_MULTIPLIERS = [1, 2, 5] as const;
 const ONE_PER_DECADE = [1] as const;
@@ -106,9 +119,10 @@ export function autoScale(mode: PriceScaleMode, extent: PriceExtent, padding: nu
     if (!(extent.min > 0)) throw new Error(`A log scale needs positive prices, but the extent reaches ${extent.min}`);
     const low = Math.log(extent.min);
     const high = Math.log(extent.max);
-    const half = low === high ? FLAT_LOG_HALF_SPAN : 0;
+    // As on a linear scale, an extent no wider than rounding is flat.
+    const half = high - low > FLAT_LOG_SPAN ? 0 : FLAT_LOG_HALF_SPAN;
     const view = autoPriceViewMargins({ min: low - half, max: high + half }, top, bottom);
-    return checked({ mode, min: Math.exp(view.min), max: Math.exp(view.max), base });
+    return checked({ mode, min: Math.exp(Math.max(-LOG_LIMIT, view.min)), max: Math.exp(Math.min(LOG_LIMIT, view.max)), base });
 }
 
 /** Stretches or squeezes the scale about the price at `anchorY` (dragging on the price axis). factor > 1 shows a smaller range. */
@@ -250,8 +264,12 @@ export function scaleTicks(scale: PriceScale, height: number, minSpacing: number
 function spacedTicks(scale: PriceScale, height: number, minSpacing: number, minDecimals: number): ScaleTick[] {
     if (scale.mode === 'log') return logTicks(scale.min, scale.max, height, minSpacing, minDecimals);
     const space = stepSpace(scale, minDecimals);
-    return stepTicks(space, roundStep(((space.high - space.low) * minSpacing) / height));
+    const rough = ((space.high - space.low) * minSpacing) / height;
+    return isStep(rough) ? stepTicks(space, roundStep(rough)) : [];
 }
+
+/** Whether round steps can be taken this far apart; a range at the ends of what a double holds has no ticks. */
+const isStep = (rough: number): boolean => rough >= MIN_STEP && rough < Infinity;
 
 /**
  * Where a scale's round steps are taken, and how a multiple of one is labeled: in prices on a linear or log scale, and
@@ -310,7 +328,9 @@ function shortPaneTicks(
 ): ScaleTick[] | null {
     const space = stepSpace(scale, minDecimals);
     const pixelsPerUnit = height / (space.high - space.low);
-    for (let step = roundStep(((space.high - space.low) * minSpacing) / height); ; step = smallerRoundStep(step)) {
+    const rough = ((space.high - space.low) * minSpacing) / height;
+    if (!isStep(rough)) return null;
+    for (let step = roundStep(rough); ; step = smallerRoundStep(step)) {
         // Neighboring ticks are this far apart on a linear or percent scale, and closer near the top of a log one, so
         // once this is too close no smaller step can write two labels far enough apart either.
         if (step.step * pixelsPerUnit < closestSpacing) return null;
@@ -383,7 +403,7 @@ function logTicks(min: number, max: number, height: number, minSpacing: number, 
     // Across less than a decade there may be one power-of-ten tick or none, so try round linear
     // steps. Ticks crowd together towards the top of a log scale, so the step is sized for the top.
     const rough = max * Math.expm1(minSpacing / pixelsPerLog);
-    if (!Number.isFinite(rough)) return ticks;
+    if (!isStep(rough)) return ticks;
     const linear = stepTicks(stepSpace({ mode: 'log', min, max, base: 1 }, minDecimals), roundStep(rough));
     return linear.length <= ticks.length ? ticks : linear;
 }
@@ -395,15 +415,16 @@ function decadeStride(rough: number): number {
     }
 }
 
-/** A price with a fixed number of decimals, never showing a negative zero such as `-0.00`. */
+/** A price with a fixed number of decimals, as many as `toFixed` can give, never showing a negative zero such as `-0.00`. */
 function fixedText(value: number, decimals: number): string {
-    const text = value.toFixed(decimals);
-    return value < 0 && Number(text) === 0 ? (0).toFixed(decimals) : text;
+    const places = Math.min(decimals, MAX_DECIMALS);
+    const text = value.toFixed(places);
+    return value < 0 && Number(text) === 0 ? (0).toFixed(places) : text;
 }
 
 /** A change in percent with its sign: `+2.50%`, `-1.00%`, and `0.00%` for anything that rounds to zero. */
 function percentText(change: number, decimals: number): string {
-    const text = Math.abs(change).toFixed(decimals);
+    const text = Math.abs(change).toFixed(Math.min(decimals, MAX_DECIMALS));
     if (Number(text) === 0) return `${text}%`;
     return `${change > 0 ? '+' : '-'}${text}%`;
 }

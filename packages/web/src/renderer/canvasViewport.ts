@@ -292,7 +292,8 @@ class CanvasViewport implements CanvasViewportHandle {
     setVisibleRange(range: BarRange): void {
         this.assertAlive();
         if (!this.timeView.current) throw new Error('Cannot set the visible range before any bars are set');
-        this.gestures.stopGlide();
+        // A range the chart shows already moves nothing, so charts that copy each other's leave a flick gliding.
+        if (!this.timeView.shows(range)) this.gestures.stopGlide();
         this.timeView.setRange(range);
     }
 

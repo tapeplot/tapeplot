@@ -116,3 +116,64 @@ test('dragging a separator and a price axis go to the editor, and a view it save
     await page.evaluate((view) => window.tapeplotEditor!.load({ view }), moved);
     expect(await page.evaluate(() => window.tapeplotEditor!.view)).toEqual(moved);
 });
+
+/** The volume as a running total far below zero, whose labels are wider than any other on the chart. */
+const wide = {
+    id: 'total',
+    name: 'Total',
+    source: 'total',
+    params: {},
+    hidden: false,
+    series: [{ kind: 'line', id: 'line', output: 'value', color: 'blue', width: 1 }],
+    levels: []
+} as const;
+const plainScale = { mode: 'linear', range: 'auto' } as const;
+
+/** Gives that study values rising from `first`, and returns the view once they are drawn. */
+async function feed(page: Page, first: number): Promise<unknown> {
+    await page.evaluate((start) => {
+        const bars = window.tapeplotViewport!.slotCount();
+        window.tapeplotEditor!.setStudyData('total', { value: Array.from({ length: bars }, (_, i) => start + i * 0.5) });
+    }, first);
+    await digest(page);
+    return page.evaluate(() => window.tapeplotEditor!.view.time);
+}
+
+test('a view asked for stays to the digit when the price axis grows or narrows under it', async ({ page }) => {
+    await open(page, '');
+    const time = { kind: 'latest', bars: 60 } as const;
+    await dispatch(page, { type: 'setView', time });
+    const axis = (): Promise<number> => page.evaluate(() => window.tapeplotViewport!.neededPriceAxisWidth());
+    const narrow = await axis();
+    await dispatch(page, { type: 'addStudy', study: wide, newPane: { id: 'total', size: { weight: 0.3 }, scale: plainScale } });
+    expect(await feed(page, -123_456_789_012)).toEqual(time);
+    expect(await axis()).toBeGreaterThan(narrow);
+    const shown = await page.evaluate(() => {
+        const range = window.tapeplotViewport!.visibleRange()!;
+        return range.to - range.from;
+    });
+    expect(shown).toBeCloseTo(60, 6);
+
+    // The pane with the widest labels goes as another comes, and the chart has every pane of the layout throughout.
+    await dispatch(page, { type: 'moveStudy', id: 'total', newPane: { id: 'other', size: { weight: 0.3 }, scale: plainScale } });
+    await dispatch(page, { type: 'removePane', id: 'other' });
+    await digest(page);
+    expect(await axis()).toBe(narrow);
+    const after = await page.evaluate(() => ({
+        panes: [window.tapeplotViewport!.paneCount(), window.tapeplotEditor!.layout.panes.length],
+        time: window.tapeplotEditor!.view.time
+    }));
+    expect(after).toEqual({ panes: [4, 4], time });
+});
+
+test('undoing a study added to an empty pane leaves the empty pane as it was', async ({ page }) => {
+    await open(page, '');
+    await dispatch(page, { type: 'addPane', pane: { id: 'empty', size: { weight: 0.3 }, scale: plainScale, studies: [] } });
+    const before = await digest(page);
+    await dispatch(page, { type: 'addStudy', study: wide, pane: 'empty' });
+    // Labels no wider than the others: an axis that has grown stays that wide until the bars or the panes change.
+    await feed(page, 1);
+    expect(await digest(page)).not.toBe(before);
+    await dispatch(page, { type: 'undo' });
+    expect(await digest(page)).toBe(before);
+});

@@ -125,6 +125,11 @@ export const isAction = (message: ChartCommand | ChartAction): message is ChartA
 const whole = (value: number): string | null =>
     Number.isInteger(value) && value >= 0 ? null : `must be a whole number of 0 or more, got ${value}`;
 
+/** Throws for a field that would set the prototype of an object it is merged into, and not a field of it. */
+function assertNoProto(value: object, path: string): void {
+    if (Object.hasOwn(value, '__proto__')) throw stateFailure(path, 'has a field named __proto__');
+}
+
 /** The changes of an update as they were given: an object, whose fields are checked against what they change when applied. */
 function changesOf<T>(fields: StateFields): T {
     const value = fields.raw('changes');
@@ -132,6 +137,7 @@ function changesOf<T>(fields: StateFields): T {
     for (const key of ['id', 'kind']) {
         if (changes.has(key)) throw stateFailure(changes.at(key), 'cannot be changed; remove it and add another');
     }
+    assertNoProto(value as object, changes.path);
     return { ...(value as object) } as T;
 }
 
@@ -158,6 +164,7 @@ function readPaneChanges(fields: StateFields): Extract<LayoutCommand, { type: 'u
         ...changes.given('scale', (key) => {
             const scale = changes.raw(key);
             new StateFields(scale, changes.at(key), COMMAND);
+            assertNoProto(scale as object, changes.at(key));
             return { ...(scale as ChartChanges<ChartPaneScale>) };
         })
     };
@@ -235,7 +242,7 @@ const BATCHED: readonly CommandType[] = [...LAYOUT_TYPES, 'drawings'];
 /**
  * Checks a command or an action read from JSON, as an agent or a remote control sends one, and returns it typed; throws a
  * `ChartStateError` naming the first field that is wrong. The fields an update changes are checked when it is applied,
- * against what they change. `ChartEditor.dispatch` makes the same checks itself.
+ * against what they change. `ChartEditor.dispatch` makes all of these checks itself.
  */
 export function parseChartCommand(value: unknown): ChartCommand | ChartAction {
     return readMessage(value, 'command', TYPES);
@@ -396,13 +403,20 @@ function applyOne(contents: ChartContents, command: LayoutCommand | DrawingsComm
     return { layout: deepFreeze(layout), drawings: contents.drawings };
 }
 
+/** Whether two layouts are the same, written out. Panes a command left alone are the same objects, so few are written. */
+const sameLayout = (a: ChartLayout, b: ChartLayout): boolean =>
+    a === b ||
+    (a.panes.length === b.panes.length &&
+        a.panes.every((pane, index) => pane === b.panes[index] || JSON.stringify(pane) === JSON.stringify(b.panes[index])));
+
 /**
  * What a chart holds after a command that `parseChartCommand` has checked, or a `ChartStateError` naming what is wrong. What
- * it is given is never changed, so a command that fails changes nothing and the contents before are there to go back to.
+ * it is given is never changed, so a command that fails changes nothing and the contents before are there to go back to. A
+ * layout that comes out as it was is the same object.
  */
 export function applyChartCommand(contents: ChartContents, command: ChartCommand): ChartContents {
-    if (command.type !== 'batch') return applyOne(contents, command, 'command');
     let next = contents;
-    for (const [index, item] of command.commands.entries()) next = applyOne(next, item, `command.commands[${index}]`);
-    return next;
+    if (command.type !== 'batch') next = applyOne(contents, command, 'command');
+    else for (const [index, item] of command.commands.entries()) next = applyOne(next, item, `command.commands[${index}]`);
+    return sameLayout(contents.layout, next.layout) ? { layout: contents.layout, drawings: next.drawings } : next;
 }

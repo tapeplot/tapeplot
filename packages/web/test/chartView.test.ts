@@ -254,4 +254,14 @@ describe('a held fit', () => {
         chart.view.followRightMargin();
         expect(chart.view.current).toBeNull();
     });
+
+    test('tells a range it shows already, to within rounding, from any other', () => {
+        const chart = new TestChart();
+        expect(chart.view.shows({ from: 0, to: 10 })).toBe(false);
+        chart.view.fit();
+        chart.view.setRange({ from: 100.25, to: 163.7 });
+        const { from, to } = chart.range();
+        expect(chart.view.shows({ from: from + 1e-12, to })).toBe(true);
+        expect(chart.view.shows({ from: from + 0.001, to })).toBe(false);
+    });
 });

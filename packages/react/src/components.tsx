@@ -16,6 +16,7 @@ import type {
 } from '@tapeplot/core';
 import {
     AXIS_FONT_FAMILY,
+    bindChart,
     createCanvasViewport,
     type CanvasViewportHandle,
     type CanvasViewportOptions,
@@ -117,7 +118,7 @@ export interface EditorChartProps extends ChartProps {
  * `<DrawingTools>`, and any HTML; panes and series do not, since the editor holds them.
  */
 export function EditorChart({ editor, colors, ...props }: EditorChartProps): ReactNode {
-    return <ChartHost {...props} source={{ editor, colors }} />;
+    return <ChartHost {...props} source={{ editor, colors, bind: bindChart }} />;
 }
 
 function ChartHost(props: ChartProps & { source: EditorSource | null }): ReactNode {

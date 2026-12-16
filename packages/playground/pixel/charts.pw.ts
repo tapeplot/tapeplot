@@ -168,6 +168,22 @@ test.describe('The canvas renderer', () => {
         expect(shown?.from).toBeCloseTo(set.from, 6);
     });
 
+    test('a flick glides on when its own range comes back to the chart, as between two charts that copy each other', async ({ page }) => {
+        await openFixture(page, 'renderer.html?bars=23400');
+        await page.evaluate(() => {
+            const viewport = window.tapeplotViewport!;
+            viewport.setVisibleRange({ from: 20_000, to: 20_400 });
+            viewport.on('visibleRangeChange', (range) => viewport.setVisibleRange(range));
+        });
+        await page.mouse.move(400, 300);
+        await page.mouse.down();
+        await page.mouse.move(700, 300, { steps: 6 });
+        await page.mouse.up();
+        const released = await visibleRange(page);
+        await page.waitForTimeout(300);
+        expect((await visibleRange(page)).from).toBeLessThan(released.from - 5);
+    });
+
     test('arrow keys, zoom keys, Home, End and 0 move the chart; other keys are left alone', async ({ page }) => {
         await openFixture(page, 'renderer.html?bars=1950');
         await recordEvents(page);

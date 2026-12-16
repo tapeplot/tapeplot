@@ -19,7 +19,7 @@ import {
     type ViewportBehavior
 } from '@tapeplot/core';
 import { DEFAULT_CHART_ACCESS, changeBehavior, changeChartAccess } from '@tapeplot/core/internal';
-import { bindChart, type CanvasViewportHandle, type ChartBinding, type ChartColors, type ChartTheme } from '@tapeplot/web';
+import type { bindChart, CanvasViewportHandle, ChartBinding, ChartColors, ChartTheme } from '@tapeplot/web';
 import { BarFeed, TimeFeed, type FeedRunner } from './feeds';
 import { atomically, sameContent } from './util';
 
@@ -363,6 +363,8 @@ export interface ChartSettings {
 export interface EditorSource {
     readonly editor: ChartEditor;
     readonly colors: ChartColors | undefined;
+    /** Passed in by `<EditorChart>`, so that an app with only `<Chart>`s does not bundle it. */
+    readonly bind: typeof bindChart;
 }
 
 /** An `<EditorPane>` on a chart, and which of the editor's panes it is over now, if any: the main one, one below, or none. */
@@ -672,7 +674,7 @@ export class ChartController {
     private bindEditor(live: Live): void {
         const { theme, editor: source } = this.settings();
         if (!source) return;
-        const chart = bindChart(live.viewport, source.editor, { theme, colors: source.colors });
+        const chart = source.bind(live.viewport, source.editor, { theme, colors: source.colors });
         live.binding = { source, chart };
         chart.onPanesChange(() => {
             this.syncEditorPanes();

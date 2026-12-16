@@ -227,6 +227,7 @@ class ChartEditor {
     get pendingStudies(): readonly Study[];
     setStudyData(study: Study | string, outputs: StudyOutputs): boolean;
     setStudyValue(id: string, index: number, values: Readonly<Record<string, number>>): boolean;
+    clearStudyData(): void;
     studyData(id: string): StudyData | null;
     onChange(listener: (state: ChartState) => void): Unsubscribe;
     onViewChange(listener: (view: ChartViewState) => void): Unsubscribe;

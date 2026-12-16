@@ -83,7 +83,8 @@ describe('undo', () => {
                       ? { type: 'drawings', command: { type: 'remove', id: drawings[0]!.id } }
                       : addLine(fresh());
             editor.dispatch(parseChartCommand(JSON.parse(JSON.stringify(next))));
-            seen.push(written());
+            // A command that changes nothing is no step.
+            if (written() !== seen.at(-1)) seen.push(written());
         }
         for (let step = seen.length - 2; step >= 0; step--) {
             editor.undo();
@@ -233,6 +234,79 @@ describe('commands', () => {
     });
 });
 
+describe('a command that changes nothing', () => {
+    const none: ChartCommand[] = [
+        { type: 'batch', commands: [] },
+        { type: 'updatePane', id: 'main', changes: {} },
+        { type: 'updateStudy', id: 'sma-20', changes: { hidden: false } },
+        {
+            type: 'batch',
+            commands: [
+                { type: 'addStudy', study: studyOf('brief'), pane: 'main' },
+                { type: 'removeStudy', id: 'brief' }
+            ]
+        }
+    ];
+    for (const command of none) {
+        test(`is no step and keeps what could be redone: ${JSON.stringify(command).slice(0, 60)}`, () => {
+            const editor = new ChartEditor({ layout: twoPanes() });
+            editor.dispatch({ type: 'removeStudy', id: 'sma-50' });
+            editor.undo();
+            const { layout } = editor;
+            let changes = 0;
+            editor.onChange(() => changes++);
+            editor.dispatch(command);
+            expect(editor.layout).toBe(layout);
+            expect([editor.canUndo, editor.canRedo, changes]).toEqual([false, true, 0]);
+        });
+    }
+
+    test('cannot hide a field in a prototype', () => {
+        const editor = new ChartEditor({ layout: twoPanes() });
+        for (const text of [
+            '{"type":"updateStudy","id":"sma-20","changes":{"__proto__":{"junk":1}}}',
+            '{"type":"updateSeries","study":"sma-20","id":"line","changes":{"__proto__":{"gaps":"join"}}}',
+            '{"type":"updatePane","id":"rsi","changes":{"scale":{"__proto__":{"mode":"log"}}}}'
+        ])
+            expect(() => editor.dispatch(JSON.parse(text))).toThrow('__proto__');
+    });
+});
+
+describe('listeners', () => {
+    test('all hear the latest state last when one of them changes it again', () => {
+        const editor = new ChartEditor();
+        const heard: string[][] = [];
+        let first = true;
+        editor.onChange(() => {
+            if (first) {
+                first = false;
+                editor.dispatch({ type: 'addStudy', study: studyOf('b'), pane: 'main' });
+            }
+        });
+        editor.onChange(({ layout }) => heard.push(shape(layout)));
+        editor.dispatch({ type: 'addStudy', study: studyOf('a'), pane: 'main' });
+        expect(heard).toEqual([['main:a,b']]);
+    });
+
+    test('all hear the latest view last, and one taken off meanwhile hears nothing', () => {
+        const editor = new ChartEditor();
+        const heard: string[] = [];
+        editor.onViewChange(({ time }) => {
+            if (time.kind === 'latest') editor.dispatch({ type: 'setView', time: { kind: 'range', from: 1, to: 2 } });
+        });
+        editor.onViewChange(({ time }) => heard.push(time.kind));
+        editor.dispatch({ type: 'setView', time: { kind: 'latest', bars: 3 } });
+        expect(heard).toEqual(['range']);
+
+        let late = 0;
+        editor.onStudyDataChange(() => off());
+        const off = editor.onStudyDataChange(() => late++);
+        editor.dispatch({ type: 'addStudy', study: studyOf('a'), pane: 'main' });
+        editor.setStudyData('a', { value: [1] });
+        expect(late).toBe(0);
+    });
+});
+
 describe('the view', () => {
     test('keeps price ranges only for panes there are, and drops one when its pane is given another range', () => {
         const range = { min: 20, max: 60 };
@@ -334,6 +408,58 @@ describe('the values of studies', () => {
         expect(() => editor.setStudyValue('rsi-14', 2, {})).toThrow('output "value"');
         editor.setStudyData('rsi-14', { value: [1] });
         expect(editor.studyData('rsi-14')?.live.size).toBe(0);
+    });
+
+    test('are pending again for a study undo brings back when bars changed while it was away', () => {
+        const editor = new ChartEditor({ layout: twoPanes() });
+        for (const study of editor.pendingStudies) editor.setStudyData(study, { value: [1, 2] });
+        editor.dispatch({ type: 'removeStudy', id: 'sma-20' });
+        editor.setStudyValue('sma-50', 2, { value: 3 });
+        editor.undo();
+        expect(pending(editor)).toEqual(['sma-20']);
+
+        editor.setStudyData('sma-20', { value: [1, 2, 3] });
+        editor.dispatch({ type: 'removeStudy', id: 'sma-20' });
+        const cleared: unknown[] = [];
+        editor.onStudyDataChange((change) => cleared.push(change));
+        editor.clearStudyData();
+        expect(cleared).toEqual([
+            { id: 'sma-50', index: null },
+            { id: 'rsi-14', index: null }
+        ]);
+        editor.undo();
+        expect(pending(editor)).toEqual(['sma-20', 'sma-50', 'rsi-14']);
+        expect(editor.studyData('sma-20')).toBeNull();
+    });
+
+    test('that no chart could draw are refused, and those there before stay', () => {
+        const editor = new ChartEditor({ layout: twoPanes() });
+        editor.setStudyData('sma-20', { value: [1, NaN] });
+        expect(() => editor.setStudyData('sma-20', { value: [1, Infinity] })).toThrow('Output "value" of study "sma-20"');
+        const backwards = [
+            { time: 2, value: 1 },
+            { time: 1, value: 1 }
+        ];
+        expect(() => editor.setStudyData('sma-20', { value: { points: backwards } })).toThrow('ascending time order');
+        expect(() => editor.setStudyValue('sma-20', 1, { value: -Infinity })).toThrow('infinite');
+        expect(editor.studyData('sma-20')).toMatchObject({ outputs: { value: [1, NaN] }, live: new Map() });
+        expect(pending(editor)).not.toContain('sma-20');
+    });
+
+    test('are both by bar or both points under one range', () => {
+        const band: Study = studyOf('band', {
+            series: [{ kind: 'range', id: 'fill', outputs: ['upper', 'lower'], fill: { color: 'blue', opacity: 0.2 } }]
+        });
+        const points = { points: [{ time: 1, value: 1 }] };
+        const editor = new ChartEditor();
+        editor.dispatch({ type: 'addStudy', study: { ...band, series: [lineOf('a', 'upper'), lineOf('b', 'lower')] }, pane: 'main' });
+        editor.setStudyData('band', { upper: points, lower: [1] });
+        expect(pending(editor)).toEqual([]);
+        editor.dispatch({ type: 'updateStudy', id: 'band', changes: { series: band.series } });
+        expect(pending(editor)).toEqual(['band']);
+        expect(() => editor.setStudyData('band', { upper: points, lower: [1] })).toThrow('"upper" and "lower"');
+        editor.setStudyData('band', { upper: [2], lower: [1] });
+        expect(pending(editor)).toEqual([]);
     });
 
     test('are not needed by a study that draws nothing itself', () => {

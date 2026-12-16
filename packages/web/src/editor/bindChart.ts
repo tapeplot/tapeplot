@@ -1,4 +1,5 @@
 import type {
+    AxisMode,
     BarRange,
     ChartEditor,
     ChartInteraction,
@@ -6,12 +7,12 @@ import type {
     ChartPane,
     ChartPaneSize,
     ChartTimeView,
+    ChartViewState,
     DrawingOwner,
     LayoutCommand,
     LevelHandle,
     PaneIndex,
     PaneResize,
-    PriceRange,
     PriceScaleChange,
     PriceScaleOptions,
     RangeSeriesHandle,
@@ -88,6 +89,22 @@ interface BoundPane {
 
 const NO_STUDY_VALUES: StudyOutputs = {};
 
+/** Steps of one `follow` before it is sure the chart and the editor are being changed against each other; a few is usual. */
+const MAX_STEPS = 1000;
+
+/** The stretch of slots a chart shows, the width it shows them in, and which slots it has. */
+interface Seen extends BarRange {
+    readonly width: number;
+    readonly slots: number;
+    readonly first: UnixSeconds | null;
+}
+
+function seenOn(viewport: CanvasViewportHandle): Seen | null {
+    const range = viewport.visibleRange();
+    if (!range) return null;
+    return { ...range, width: viewport.coordinates(0).size().width, slots: viewport.slotCount(), first: viewport.indexToTime(0) };
+}
+
 /**
  * Draws a `ChartEditor` on a chart and keeps the two in step: a command changes only what it has to on screen, and what a
  * person does on the chart (a pan, a dragged axis or separator, a drawing) goes to the editor. The editor then owns every
@@ -103,15 +120,29 @@ class EditorBinding implements ChartBinding {
     private readonly editor: ChartEditor;
     private source: ColorSource;
     private readonly panes: BoundPane[];
+    /** The main pane's scale as the host had it, which `release` puts back. */
+    private readonly mainScale: PriceScaleOptions;
+    /** The layout on the chart; null before the first, and while one is being drawn. */
     private layout: ChartLayout | null = null;
-    /** The decimals the viewport gives a pane whose layout names none. */
-    private readonly decimals: number;
-    /** A time view asked for that the chart does not show yet, as it has no bars; null once it does. */
-    private wanted: ChartTimeView | null;
+    /** The price ranges of the view on the chart; null when every pane's is to be looked at again. */
+    private ranges: ChartViewState['priceRanges'] | null = null;
+    /** Whether the series are drawn as on a chart of bars or of times (see `drawnOf`). */
+    private mode: AxisMode;
     /** The time view the editor and the chart last agreed on. */
     private time: ChartTimeView | null = null;
-    /** Whether a change under way started on this side, so what comes back of it is not acted on again. */
-    private moving = false;
+    /**
+     * The time view last asked for, until a person or the host moves the chart. It is shown again when only the chart
+     * around it changed: its first bars or others came, or the panes got another width, as when a study's labels widen the
+     * price axis. So a saved chart opens as it was, however late its values come.
+     */
+    private asked: ChartTimeView | null = null;
+    /** What the chart showed, and of what, when its time view was last read. */
+    private seen: Seen | null = null;
+    /** Whether the chart's time view may have changed since it was last read. */
+    private moved = false;
+    /** Whether `follow` is at work, so that what changes meanwhile is left for it to find. */
+    private busy = false;
+    private settling = false;
     private readonly subscriptions: Unsubscribe[] = [];
     private readonly paneListeners = new Set<() => void>();
     private released = false;
@@ -125,23 +156,27 @@ class EditorBinding implements ChartBinding {
         this.viewport = viewport;
         this.editor = editor;
         this.source = { theme, colors };
-        this.decimals = viewport.priceScaleOptions(0).decimals;
-        this.wanted = editor.view.time;
+        this.mainScale = viewport.priceScaleOptions(0);
+        this.mode = viewport.axisMode();
         this.panes = [{ id: editor.layout.panes[0]!.id, drawn: null, range: 'auto', series: [], levels: [] }];
         // The drawings refuse a second owner, so a chart bound already fails here, before anything is changed.
         viewport.drawings.setOwner(drawingOwner(editor));
         this.subscriptions.push(
             () => viewport.drawings.setOwner(null),
-            editor.onChange(() => this.sync()),
-            editor.onViewChange(() => this.followView()),
+            editor.onChange(() => this.follow()),
+            editor.onViewChange(() => this.follow()),
             editor.onStudyDataChange(({ id, index }) => this.followData(id, index)),
             editor.onInteraction((action) => this.carryOut(action)),
-            viewport.on('visibleRangeChange', () => this.reportTime()),
+            viewport.on('visibleRangeChange', () => this.noteMove()),
             viewport.on('priceScaleChange', (change) => this.reportScale(change)),
             viewport.on('paneResize', (resize) => this.reportSizes(resize))
         );
-        this.sync();
-        this.showWanted();
+        try {
+            this.follow();
+        } catch (error) {
+            this.release();
+            throw error;
+        }
     }
 
     setTheme(theme: ChartTheme, colors: ChartColors = {}): void {
@@ -175,6 +210,9 @@ class EditorBinding implements ChartBinding {
         const main = this.panes[0]!;
         for (const { handle } of main.series) handle.handle.remove();
         for (const { handle } of main.levels) handle.remove();
+        // Named even when absent, so an option only the layout had goes.
+        const { format, padding, floor } = this.mainScale;
+        this.viewport.setPriceScale(0, { ...this.mainScale, format, padding, floor });
     }
 
     private removeLastPane(): void {
@@ -182,14 +220,127 @@ class EditorBinding implements ChartBinding {
         this.panes.pop();
     }
 
-    /** Brings the chart to the editor's layout, touching only what differs. */
-    private sync(): void {
-        const { layout } = this.editor;
-        if (this.released || layout === this.layout) return;
-        this.layout = layout;
-        const moved = this.syncPanes(layout);
-        for (const [index, pane] of layout.panes.entries()) this.syncPane(index, pane);
-        if (moved) for (const listener of [...this.paneListeners]) listener();
+    /**
+     * Brings the chart to the editor and the editor to the chart, until neither has anything the other lacks. Each step may
+     * set off others: a pane taken off narrows the axis, which moves the view, whose listeners may send another command. Those
+     * come back here while a step is half done, so they only leave their mark, and the next step sees to it.
+     */
+    private follow(): void {
+        if (this.busy || this.released || this.viewport.isDestroyed()) return;
+        let arranged = false;
+        this.busy = true;
+        try {
+            for (let steps = 0; ; steps++) {
+                const step = this.step();
+                if (step === null) break;
+                if (step === 'arranged') arranged = true;
+                if (steps === MAX_STEPS)
+                    throw new Error('The chart and its editor never settle: a listener keeps changing back what the other changes');
+            }
+        } finally {
+            this.busy = false;
+        }
+        if (arranged) for (const listener of [...this.paneListeners]) if (this.paneListeners.has(listener)) listener();
+    }
+
+    /** Takes the next difference between the chart and the editor away; null when there is none. Says when it added, removed or moved panes. */
+    private step(): 'arranged' | 'done' | null {
+        if (this.released) return null;
+        const { layout, view } = this.editor;
+        if (layout !== this.layout) {
+            // Until it is all drawn the chart has no layout, so one that could not be drawn is tried again.
+            this.layout = null;
+            const arranged = this.syncPanes(layout);
+            for (const [index, pane] of layout.panes.entries()) this.syncPane(index, pane);
+            this.layout = layout;
+            this.settleSoon();
+            return arranged ? 'arranged' : 'done';
+        }
+        if (view.priceRanges !== this.ranges) {
+            this.ranges = view.priceRanges;
+            for (const [index, pane] of layout.panes.entries()) this.syncScale(index, pane);
+            return 'done';
+        }
+        if (!sameTime(view.time, this.time)) {
+            this.time = view.time;
+            this.asked = view.time;
+            this.showAsked();
+            return 'done';
+        }
+        if (!this.moved) return null;
+        const mode = this.viewport.axisMode();
+        if (mode !== this.mode) {
+            this.mode = mode;
+            for (const pane of this.panes) for (const bound of pane.series) this.restyle(bound);
+        }
+        if (this.asked && this.isReframed()) this.showAsked();
+        else this.readTime();
+        return 'done';
+    }
+
+    /** Shows the time view asked for, and tells the editor where that came to: no nearer than the zoom allows, say. Waits for bars. */
+    private showAsked(): void {
+        const { viewport, asked } = this;
+        this.moved = false;
+        if (!asked || !viewport.visibleRange()) return;
+        const range = asked.kind === 'all' ? null : rangeOf(viewport, asked);
+        if (range) viewport.setVisibleRange(range);
+        else viewport.fitAll();
+        this.moved = false;
+        this.seen = seenOn(viewport);
+        const time = timeViewOf(viewport);
+        if (!time) return;
+        // What was asked for is kept to the digit where it is what is shown, so saving and opening it again never drifts.
+        const exact = range !== null && time.kind === asked.kind && sameSlots(range, this.seen) && !isOpenEnded(asked);
+        if (isOpenEnded(asked)) this.asked = time;
+        this.agree(exact ? asked : time);
+        this.settleSoon();
+    }
+
+    /** Takes where a person or the host moved the chart to. */
+    private readTime(): void {
+        const { viewport } = this;
+        this.moved = false;
+        this.seen = seenOn(viewport);
+        const time = timeViewOf(viewport);
+        if (!time || isNearly(time, this.time)) return;
+        this.asked = null;
+        this.agree(time);
+    }
+
+    private agree(time: ChartTimeView): void {
+        this.time = time;
+        this.editor.dispatch({ type: 'setView', time });
+    }
+
+    /**
+     * Whether the chart moved because it has other bars or the panes another width, and not because anyone moved it. A bar
+     * added at the end is not another set of bars: a view of the newest ones goes on with it.
+     */
+    private isReframed(): boolean {
+        const { seen } = this;
+        const now = seenOn(this.viewport);
+        if (!seen || !now) return true;
+        if (now.width !== seen.width || now.first !== seen.first || now.slots < seen.slots) return true;
+        return now.slots > seen.slots && now.from === seen.from && now.to === seen.to;
+    }
+
+    private noteMove(): void {
+        this.moved = true;
+        if (this.busy) return;
+        // Not from inside the chart's own report, which its other listeners have yet to hear, and before its next frame.
+        if (this.asked && this.isReframed()) queueMicrotask(() => this.follow());
+        else this.follow();
+    }
+
+    /** Has the price axis sized for what it now labels before the next frame, so a view asked for is first drawn as it stays. */
+    private settleSoon(): void {
+        if (!this.asked || this.settling) return;
+        this.settling = true;
+        queueMicrotask(() => {
+            this.settling = false;
+            if (this.asked && !this.released && !this.viewport.isDestroyed()) this.viewport.neededPriceAxisWidth();
+        });
     }
 
     /** Adds, removes and moves panes until they are the layout's, in its order. Returns whether any was. */
@@ -243,14 +394,14 @@ class EditorBinding implements ChartBinding {
     /** Draws a pane's scale as its layout says, in the range a person dragged it to when there is one. */
     private syncScale(index: PaneIndex, { id, scale }: ChartPane): void {
         const bound = this.panes[index]!;
-        const range = this.editor.view.priceRanges[id] ?? scale.range;
+        const range = ownValue(this.editor.view.priceRanges, id) ?? scale.range;
         if (bound.drawn?.scale === scale && sameRange(bound.range, range)) return;
         bound.range = range;
         const options: PriceScaleOptions = {
             mode: scale.mode,
             range,
             fitScene: scale.fitScene ?? true,
-            decimals: scale.decimals ?? this.decimals
+            decimals: scale.decimals ?? this.mainScale.decimals
         };
         const { format, padding, floor } = scale;
         // Named even when absent, so an option the layout no longer has goes back to its default.
@@ -261,6 +412,7 @@ class EditorBinding implements ChartBinding {
         const pane = this.panes[index]!;
         const before = new Map(pane.series.map((bound) => [bound.key, bound]));
         const next: BoundSeries[] = [];
+        // `pane.series` names every series on the pane throughout, so one that cannot be drawn leaves none forgotten there.
         for (const study of studies) {
             if (study.hidden) continue;
             for (const series of study.series) {
@@ -268,11 +420,14 @@ class EditorBinding implements ChartBinding {
                 const key = keyOf(study, series.kind, series.id);
                 const bound = before.get(key);
                 before.delete(key);
-                next.push(bound ? this.changeSeries(bound, study, series) : this.addSeries(index, key, study, series));
+                if (bound) this.changeSeries(bound, study, series);
+                next.push(bound ?? this.addSeries(index, key, study, series));
             }
         }
         for (const { handle } of before.values()) handle.handle.remove();
         pane.series = next;
+        // A pane with nothing to fit keeps its last scale. That of a series just taken off is not one to keep, so it is fitted anew.
+        if (before.size > 0) this.viewport.setPriceScale(index, { range: pane.range });
         this.viewport.setSeriesOrder(
             index,
             next.map(({ handle }) => handle.handle)
@@ -280,8 +435,9 @@ class EditorBinding implements ChartBinding {
     }
 
     private addSeries(index: PaneIndex, key: string, study: Study, series: StudySeries): BoundSeries {
-        const drawn = drawnSeries(study, series, this.source);
+        const drawn = this.drawnOf(study, series);
         const bound: BoundSeries = { key, study, series, style: JSON.stringify(drawn), handle: this.handleOf(index, drawn) };
+        this.panes[index]!.series.push(bound);
         this.fill(bound);
         return bound;
     }
@@ -300,17 +456,24 @@ class EditorBinding implements ChartBinding {
         }
     }
 
-    private changeSeries(bound: BoundSeries, study: Study, series: StudySeries): BoundSeries {
+    /** How a series is drawn now. A chart of times has no bars to color columns by, so each is colored as a bar that closes where it opened. */
+    private drawnOf(study: Study, series: StudySeries): DrawnSeries {
+        if (series.kind !== 'histogram' || series.colors.by !== 'barDirection' || this.viewport.axisMode() === 'bars')
+            return drawnSeries(study, series, this.source);
+        const { up, down, flat = 'up' } = series.colors;
+        return drawnSeries(study, { ...series, colors: { by: 'single', color: flat === 'up' ? up : down } }, this.source);
+    }
+
+    private changeSeries(bound: BoundSeries, study: Study, series: StudySeries): void {
         const outputs = outputNames(bound.series);
         bound.study = study;
         bound.series = series;
         this.restyle(bound);
         if (outputNames(series) !== outputs) this.fill(bound);
-        return bound;
     }
 
     private restyle(bound: BoundSeries): void {
-        const drawn = drawnSeries(bound.study, bound.series, this.source);
+        const drawn = this.drawnOf(bound.study, bound.series);
         const style = JSON.stringify(drawn);
         if (style === bound.style) return;
         // A style of the handle's own kind: the kind is in the series' key (see `syncSeries`).
@@ -348,7 +511,7 @@ class EditorBinding implements ChartBinding {
         const outputs = data?.outputs ?? NO_STUDY_VALUES;
         const { series, handle } = bound;
         if (handle.kind === 'range') fillRange(handle.handle, pairOf(series), outputs);
-        else fillValues(handle.handle, outputs[valueOutput(series)]);
+        else fillValues(handle.handle, ownValue(outputs, valueOutput(series)));
         if (data) for (const index of data.live.keys()) this.fillBar(bound, data, index);
     }
 
@@ -356,11 +519,11 @@ class EditorBinding implements ChartBinding {
         const values = data.live.get(index);
         if (!values) throw new Error(`There is no live value at bar ${index}`);
         if (handle.kind === 'range') {
-            const [first, second] = pairOf(series);
-            if (first in values && second in values) handle.handle.setValue(index, values[first]!, values[second]!);
+            const [first, second] = pairOf(series).map((name) => ownValue(values, name));
+            if (first !== undefined && second !== undefined) handle.handle.setValue(index, first, second);
             return;
         }
-        const value = values[valueOutput(series)];
+        const value = ownValue(values, valueOutput(series));
         if (value !== undefined) handle.handle.setValue(index, value);
     }
 
@@ -372,47 +535,7 @@ class EditorBinding implements ChartBinding {
                 else this.fillBar(bound, this.editor.studyData(id)!, index);
             }
         }
-    }
-
-    private followView(): void {
-        // A view may change with the layout it belongs to, before the layout's own change is announced.
-        this.sync();
-        for (const [index, pane] of this.editor.layout.panes.entries()) this.syncScale(index, pane);
-        const { time } = this.editor.view;
-        if (this.moving || sameTime(time, this.time)) return;
-        this.wanted = time;
-        this.showWanted();
-    }
-
-    /** Shows the time view asked for, once the chart has bars, and tells the editor where that came to. */
-    private showWanted(): void {
-        const { viewport, wanted } = this;
-        if (!wanted || !viewport.visibleRange()) return;
-        this.wanted = null;
-        this.moving = true;
-        try {
-            if (wanted.kind === 'all') viewport.fitAll();
-            else viewport.setVisibleRange(rangeOf(viewport, wanted));
-        } finally {
-            this.moving = false;
-        }
-        this.reportTime();
-    }
-
-    private reportTime(): void {
-        if (this.moving) return;
-        if (this.wanted) {
-            // The chart's first bars came: what was asked for before them is shown before its next frame, and not from
-            // inside its own report, which its other listeners have yet to hear.
-            queueMicrotask(() => {
-                if (!this.released && !this.viewport.isDestroyed()) this.showWanted();
-            });
-            return;
-        }
-        const time = timeViewOf(this.viewport);
-        if (!time) return;
-        this.time = time;
-        this.setView({ time });
+        if (index === null) this.settleSoon();
     }
 
     private reportScale({ pane, options }: PriceScaleChange): void {
@@ -420,18 +543,10 @@ class EditorBinding implements ChartBinding {
         const { [bound.id]: _, ...others } = this.editor.view.priceRanges;
         const { range } = options;
         bound.range = range;
-        this.setView({ priceRanges: range === 'auto' ? others : { ...others, [bound.id]: range } });
         // A scale sent back to `auto` goes on to the range its layout names, if it names one.
-        this.syncScale(pane, this.editor.layout.panes[pane]!);
-    }
-
-    private setView(changes: { time?: ChartTimeView; priceRanges?: Record<string, Readonly<PriceRange>> }): void {
-        this.moving = true;
-        try {
-            this.editor.dispatch({ type: 'setView', ...changes });
-        } finally {
-            this.moving = false;
-        }
+        this.ranges = null;
+        this.editor.dispatch({ type: 'setView', priceRanges: range === 'auto' ? others : { ...others, [bound.id]: range } });
+        this.follow();
     }
 
     /** Takes the sizes a separator's drag ended with as one step, for the panes whose size it changed. */
@@ -481,6 +596,10 @@ function valueOutput(series: StudySeries): string {
 
 const outputNames = (series: StudySeries): string => JSON.stringify(series.kind === 'range' ? series.outputs : series.output);
 
+/** A value an object has itself, and not one every object inherits, such as `constructor`: pane ids and outputs may have any name. */
+const ownValue = <T>(values: Readonly<Record<string, T>>, name: string): T | undefined =>
+    Object.hasOwn(values, name) ? values[name] : undefined;
+
 const isPoints = (values: StudyValues): values is { readonly points: readonly TimedValue[] } => 'points' in values;
 
 function fillValues(handle: ValueSeriesHandle<unknown>, values: StudyValues | undefined): void {
@@ -490,15 +609,12 @@ function fillValues(handle: ValueSeriesHandle<unknown>, values: StudyValues | un
 }
 
 function fillRange(handle: RangeSeriesHandle, [firstName, secondName]: readonly [string, string], outputs: StudyOutputs): void {
-    const first = outputs[firstName];
-    const second = outputs[secondName];
-    if (first === undefined || second === undefined) {
-        handle.setValues([], []);
-        return;
-    }
-    if (isPoints(first) && isPoints(second)) handle.setPoints(pairedPoints(first.points, second.points));
-    else if (!isPoints(first) && !isPoints(second)) handle.setValues(first, second);
-    else throw new Error(`Outputs "${firstName}" and "${secondName}" are drawn as one range, so both are values or both are points`);
+    const first = ownValue(outputs, firstName);
+    const second = ownValue(outputs, secondName);
+    if (first && second && isPoints(first) && isPoints(second)) handle.setPoints(pairedPoints(first.points, second.points));
+    else if (first && second && !isPoints(first) && !isPoints(second)) handle.setValues(first, second);
+    // Missing, or one by bar and the other as points: the editor counts the study as pending until it has both alike.
+    else handle.setValues([], []);
 }
 
 /** The times both lines have a point at, with both values: a range is drawn only where it has both. Each is in time order. */
@@ -529,8 +645,23 @@ const drawingOwner = (editor: ChartEditor): DrawingOwner => ({
     onChange: (listener) => editor.onChange(listener)
 });
 
-/** How near the right edge of a view may come to the newest bar and its margin and still be showing them, in slots: rounding. */
-const LATEST_ROUNDING = 1e-6;
+/** How far apart two edges of a view may be, in slots, and still be the same: rounding. */
+const SLOT_ROUNDING = 1e-6;
+
+/** The furthest from the bars a view is placed, in slots: the chart keeps its view near its bars, and needs numbers that add up. */
+const FAR = 1e12;
+
+const sameSlots = (a: BarRange, b: BarRange | null): boolean =>
+    b !== null && Math.abs(a.from - b.from) <= SLOT_ROUNDING && Math.abs(a.to - b.to) <= SLOT_ROUNDING;
+
+/** Whether a view leaves its length to what is in view when it is shown. */
+const isOpenEnded = (view: ChartTimeView): boolean => view.kind === 'latest' && view.bars === undefined;
+
+/** Whether two views are the same but for rounding: following a bar added at the end adds some to a view of the newest bars. */
+const isNearly = (a: ChartTimeView, b: ChartTimeView | null): boolean =>
+    a.kind === 'latest' && b?.kind === 'latest' && a.bars !== undefined && b.bars !== undefined
+        ? Math.abs(a.bars - b.bars) <= SLOT_ROUNDING
+        : sameTime(a, b);
 
 /** The right edge of a view of the newest bars: the last slot and the margin after it. */
 const latestEdge = (viewport: CanvasViewportHandle): number => viewport.slotCount() - 1 + viewport.behavior().rightMargin;
@@ -542,17 +673,28 @@ function timeViewOf(viewport: CanvasViewportHandle): ChartTimeView | null {
     if (viewport.showsAll()) return { kind: 'all' };
     const edge = latestEdge(viewport);
     const bars = edge - range.from;
-    if (range.to >= edge - LATEST_ROUNDING && bars > 0) return { kind: 'latest', bars };
+    if (range.to >= edge - SLOT_ROUNDING && bars > 0) return { kind: 'latest', bars };
     return { kind: 'range', from: timeAt(viewport, range.from), to: timeAt(viewport, range.to) };
 }
 
+/**
+ * The slots a view covers: at least one, so a stretch with no bars in it, such as a night, shows the bars beside it at the
+ * nearest the chart zooms.
+ */
 function rangeOf(viewport: CanvasViewportHandle, view: Exclude<ChartTimeView, { kind: 'all' }>): BarRange {
-    if (view.kind === 'range') return { from: slotAt(viewport, view.from), to: slotAt(viewport, view.to) };
+    if (view.kind === 'range') {
+        const from = nearBars(slotAt(viewport, view.from));
+        const to = nearBars(slotAt(viewport, view.to));
+        return to > from ? { from, to } : { from: to - 1, to };
+    }
     const to = latestEdge(viewport);
     const now = viewport.visibleRange();
     if (!now) throw new Error('The chart has no bars to show the newest of');
-    return { from: to - (view.bars ?? now.to - now.from), to };
+    const from = nearBars(to - (view.bars ?? now.to - now.from));
+    return { from: from < to ? from : to - 1, to };
 }
+
+const nearBars = (slot: number): number => Math.max(-FAR, Math.min(FAR, slot));
 
 function timeAt(viewport: CanvasViewportHandle, slot: number): UnixSeconds {
     const time = viewport.indexToTime(slot);

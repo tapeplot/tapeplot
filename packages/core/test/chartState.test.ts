@@ -61,6 +61,9 @@ describe('a chart layout', () => {
         ],
         ['a size that is both', changed(['panes', 0, 'size'], { weight: 1, height: 2 }), 'layout.panes[0].size', /either/],
         ['a size of neither', changed(['panes', 0, 'size'], {}), 'layout.panes[0].size', /either/],
+        ['a weight past any sum', changed(['panes', 0, 'size'], { weight: 1.7e308 }), 'layout.panes[0].size.weight', /at most/],
+        ['a price past any price', changed(['panes', 0, 'scale', 'floor'], -1.7e308), 'layout.panes[0].scale.floor', /1e\+100/],
+        ['an id no object can hold', changed(['panes', 0, 'id'], '__proto__'), 'layout.panes[0].id', /__proto__/],
         ['a weight of 0', changed(['panes', 0, 'size'], { weight: 0 }), 'layout.panes[0].size.weight', /above 0/],
         [
             'a reversed range',

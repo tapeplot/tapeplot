@@ -60,10 +60,8 @@ export function SavedChart({ bars }: { bars: readonly Bar[] }): ReactNode {
     const { pendingStudies, layout, canUndo } = useEditorState(editor);
     const studies = layout.panes.flatMap((pane) => pane.studies);
 
-    // Every study is worked out again for new bars, and one that is new or changed as soon as it is.
-    useEffect(() => {
-        for (const study of editor.layout.panes.flatMap((pane) => pane.studies)) editor.setStudyData(study, outputsOf(bars, study));
-    }, [editor, bars]);
+    // New bars leave every study without values, and each is worked out as soon as it has none.
+    useEffect(() => editor.clearStudyData(), [editor, bars]);
     useEffect(() => {
         for (const study of editor.pendingStudies) editor.setStudyData(study, outputsOf(bars, study));
     }, [editor, bars, pendingStudies]);
@@ -169,7 +167,11 @@ A layout never holds a study's values. `editor.pendingStudies` lists the studies
   nothing is drawn, and it returns `false`. The old line stays up until the new values arrive.
 - `editor.setStudyValue(id, barIndex, values)` changes one bar, for live data. Only that study's series are touched.
 
-Values stay with a study that undo can bring back. When you replace the bars, give every study its values again.
+Values must be ones a chart can draw. `setStudyData` throws for an infinite value, for points out of time order, and for a
+`range` with one output by bar and the other as points.
+
+When you replace the chart's bars, call `editor.clearStudyData()`. Every study is then pending, and so is one that undo
+brings back later. Adding a bar at the end, or changing the last one, needs only `setStudyValue`.
 
 `checkStudy` decides which studies your app accepts. It is called for every study that is new or changed, saved layouts
 included. Return what is wrong, or null.
@@ -194,12 +196,13 @@ included. Return what is wrong, or null.
 In `changes`, null takes an optional field off. A pane below the main one goes when its last study is removed or moved away.
 
 A command that cannot be made throws a `ChartStateError` and changes nothing. In a batch, if one change fails none is made.
+A command that leaves everything as it was is not a step of undo.
 
 `dispatch` also takes actions, which are not steps of undo: `undo`, `redo`, `setView`, `selectDrawing`, `armTool` and
 `showCrosshair`. The last three need a chart on screen and throw without one.
 
 Commands and actions are plain JSON, so they can come from an agent, a test or another window. `dispatch` checks them in
-full, and `parseChartCommand` makes the same checks without a chart.
+full. `parseChartCommand` checks one without a chart, all but the fields in `changes`, which depend on what they change.
 
 ## Drawing an editor without React
 
@@ -210,6 +213,8 @@ Bars, scenes and levels of your own still go on through the viewport; `binding.p
 - Change the theme with `binding.setTheme(theme)`, so the layout's colors follow it.
 - Call `binding.release()` before you destroy the viewport. The editor keeps everything, and can be drawn again.
 - An editor draws one chart at a time.
+- The view you load or set stays through new bars, a new size and a wider price axis, until someone moves the chart.
+- On a chart of times, columns colored `barDirection` all take one color, that of a flat bar, since times have no direction.
 
 ## In React
 

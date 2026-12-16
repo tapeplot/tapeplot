@@ -78,6 +78,13 @@ export class ChartView {
         this.hold(this.fitted());
     }
 
+    /** Whether the view shows a range of slots already, to within rounding, as one that comes back from a linked chart. */
+    shows({ from, to }: BarRange): boolean {
+        if (!this.view) return false;
+        const shown = viewRange(this.view, this.host.paneWidth());
+        return Math.abs(shown.from - from) <= FIT_ROUNDING_SLOTS && Math.abs(shown.to - to) <= FIT_ROUNDING_SLOTS;
+    }
+
     /** Shows a range of slots, as it is; when that is the fit's own to within rounding, the fit is held, else as `set`. */
     setRange(range: BarRange): void {
         const next = rangeView(range, this.host.paneWidth(), this.limits);

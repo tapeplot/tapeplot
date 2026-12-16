@@ -152,6 +152,133 @@ describe('a chart drawn from an editor', () => {
         expect(viewport.visibleRange()).toEqual({ from: 60.5, to: 70 });
     });
 
+    test('a view asked for stays through other bars, and goes once a person moves the chart', async () => {
+        const { editor, viewport } = bound(layout, 50);
+        editor.load({ view: { version: 1, time: { kind: 'latest', bars: 20 }, priceRanges: {} } });
+        viewport.setBars(minuteBars(500));
+        await Promise.resolve();
+        const { rightMargin } = viewport.behavior();
+        expect(viewport.visibleRange()).toEqual({ from: 499 + rightMargin - 20, to: 499 + rightMargin });
+        expect(editor.view.time).toEqual({ kind: 'latest', bars: 20 });
+        viewport.userView({ from: 100, to: 130 });
+        viewport.setBars(minuteBars(700));
+        await Promise.resolve();
+        expect(viewport.visibleRange()).toEqual({ from: 100, to: 130 });
+        expect(editor.view.time.kind).toBe('range');
+    });
+
+    test('a view with no bars in it shows those beside it, and can be opened again', () => {
+        const day = minuteBars(50);
+        const nextDay = minuteBars(50, 1440);
+        const gap = day.at(-1)!.time;
+        const view = { version: 1, time: { kind: 'range', from: gap + 3600, to: gap + 7200 }, priceRanges: {} } as const;
+        const viewport = new FakeViewport({ ...baseProps, container: document.createElement('div') });
+        viewport.setBars([...day, ...nextDay]);
+        const binding = bindChart(viewport, new ChartEditor({ view }), { theme: darkTheme });
+        const shown = viewport.visibleRange()!;
+        expect(shown.to - shown.from).toBe(1);
+        expect(shown.to).toBeGreaterThanOrEqual(49);
+        expect(shown.to).toBeLessThanOrEqual(50);
+        binding.release();
+    });
+
+    test('a listener may change the view or the panes while the chart is following another change', () => {
+        const { editor, viewport, binding } = bound(layout, 50);
+        let once = true;
+        editor.onViewChange(() => {
+            if (!once) return;
+            once = false;
+            editor.dispatch({ type: 'addPane', pane: pane('extra', 1) });
+            editor.dispatch({ type: 'setView', time: { kind: 'latest', bars: 7 } });
+        });
+        viewport.userView({ from: 5, to: 25 });
+        expect(viewport.paneCount()).toBe(4);
+        expect(binding.paneIndex('extra')).toBe(3);
+        const { from, to } = viewport.visibleRange()!;
+        expect(to - from).toBeCloseTo(7, 9);
+        expect(editor.view.time).toEqual({ kind: 'latest', bars: 7 });
+    });
+
+    test('a listener that always changes the view back is told so rather than run forever', () => {
+        const { editor, viewport } = bound(layout, 50);
+        // A chart that zooms in no further than 20 bars, and a host that will not have it.
+        const show = viewport.setVisibleRange.bind(viewport);
+        viewport.setVisibleRange = ({ from, to }) => show({ from: Math.min(from, to - 20), to });
+        editor.onViewChange(({ time }) => {
+            if (time.kind === 'latest' && time.bars !== 5) editor.dispatch({ type: 'setView', time: { kind: 'latest', bars: 5 } });
+        });
+        expect(() => editor.dispatch({ type: 'setView', time: { kind: 'latest', bars: 6 } })).toThrow('never settle');
+    });
+
+    test('panes and outputs may have the names of what every object inherits', () => {
+        const named = study('toString', { series: [{ kind: 'line', id: 'line', output: 'constructor', color: 'blue', width: 1 }] });
+        const editor = new ChartEditor({ layout: { version: 1, panes: [pane('constructor', 1, named), pane('valueOf', 1)] } });
+        const viewport = new FakeViewport({ ...baseProps, container: document.createElement('div') });
+        viewport.setBars(minuteBars(10));
+        bindChart(viewport, editor, { theme: darkTheme });
+        expect(viewport.calls.filter((call) => call.includes('setValues'))).toEqual([expect.stringContaining('setValues(0)')]);
+        expect(viewport.priceScaleOptions(0).range).toBe('auto');
+        viewport.userScale(1, { range: { min: 1, max: 2 } });
+        expect(editor.view.priceRanges).toEqual({ valueOf: { min: 1, max: 2 } });
+    });
+
+    test('columns colored by the bar are drawn on a chart of times, and take its colors once it has bars', () => {
+        const up = { color: 'up', opacity: 1 } as const;
+        const down = { color: 'down', opacity: 1 } as const;
+        const volume = study('volume', {
+            series: [
+                { kind: 'line', id: 'line', output: 'value', color: 'blue', width: 1 },
+                { kind: 'histogram', id: 'columns', output: 'value', colors: { by: 'barDirection', up, down, flat: 'down' } }
+            ]
+        });
+        const editor = new ChartEditor();
+        const viewport = new FakeViewport({ ...baseProps, container: document.createElement('div') });
+        viewport.setTimes(minuteBars(10).map(({ time }) => time));
+        bindChart(viewport, editor, { theme: darkTheme });
+        editor.dispatch({ type: 'addStudy', study: volume, pane: 'main' });
+        expect(editor.study('volume')).not.toBeNull();
+        viewport.setBars(minuteBars(10));
+        viewport.userView({ from: 2, to: 8 });
+        expect(viewport.calls.filter((call) => call.includes('setStyle'))).toEqual([expect.stringContaining('"by":"barDirection"')]);
+    });
+
+    test('a chart that cannot be bound is let go of, and the next editor finds it as it was', () => {
+        const viewport = new FakeViewport({ ...baseProps, container: document.createElement('div') });
+        viewport.setBars(minuteBars(10));
+        const before = viewport.priceScaleOptions(0);
+        const shaded = study('zone', {
+            series: [{ kind: 'range', id: 'fill', outputs: ['a', 'b'], fill: { color: 'blue', opacity: 0.5 } }]
+        });
+        const fine: ChartLayout = {
+            version: 1,
+            panes: [{ ...pane('main', 1, study('sma'), shaded), scale: { mode: 'log', range: 'auto', decimals: 6, floor: 1 } }]
+        };
+        const broken = new ChartEditor({ layout: fine });
+        expect(() => bindChart(viewport, broken, { theme: darkTheme, colors: { blue: 'royalblue' as never } })).toThrow();
+        expect([viewport.drawings.isOwned, viewport.listenerCount(), viewport.paneCount()]).toEqual([false, 0, 1]);
+        bindChart(viewport, broken, { theme: darkTheme }).release();
+        expect(viewport.priceScaleOptions(0)).toEqual(before);
+    });
+
+    test('a listener that lets go of the chart ends what it was following', () => {
+        const { editor, viewport } = (() => {
+            const editor = new ChartEditor({ layout });
+            let binding: ChartBinding | null = null;
+            const stop = (): void => {
+                binding?.release();
+                viewport.destroy();
+            };
+            editor.onStudyDataChange(stop);
+            const viewport = new FakeViewport({ ...baseProps, container: document.createElement('div') });
+            viewport.setBars(minuteBars(10));
+            binding = bindChart(viewport, editor, { theme: darkTheme });
+            return { editor, viewport };
+        })();
+        expect(() => editor.setStudyData('sma', values)).not.toThrow();
+        expect(viewport.destroyed).toBe(true);
+        expect(() => editor.dispatch({ type: 'removeStudy', id: 'sma' })).not.toThrow();
+    });
+
     test('actions reach the drawings and the crosshair, and drawings share the editor’s history', () => {
         const { editor, viewport } = bound();
         const line = createDrawing('horizontalLine', 'a', [{ time: minuteBars(1)[0]!.time, price: 100 }], 60);

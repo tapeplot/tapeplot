@@ -230,7 +230,15 @@ const HEX = /^#[0-9a-fA-F]{6}$/;
 const MAX_DECIMALS = 12;
 const MAX_LINE_WIDTH = 100;
 
-const above0 = (value: number): string | null => (value > 0 ? null : `must be above 0, got ${value}`);
+/** The furthest from zero a price of a layout or a view is: past any price, and well inside what drawing it can work out. */
+const MAX_PRICE = 1e100;
+/** The largest weight or height a pane has, which keeps the sums of them exact enough to share out. */
+const MAX_PANE_SIZE = 1e6;
+
+const paneSize = (value: number): string | null =>
+    value > 0 && value <= MAX_PANE_SIZE ? null : `must be above 0 and at most ${MAX_PANE_SIZE}, got ${value}`;
+const price = (value: number): string | null =>
+    Math.abs(value) <= MAX_PRICE ? null : `must be from -${MAX_PRICE} to ${MAX_PRICE}, got ${value}`;
 const fraction = (value: number): string | null => (value >= 0 && value <= 1 ? null : `must be from 0 to 1, got ${value}`);
 const lineWidth = (value: number): string | null =>
     value > 0 && value <= MAX_LINE_WIDTH ? null : `must be above 0 and at most ${MAX_LINE_WIDTH}, got ${value}`;
@@ -245,8 +253,11 @@ export class StateFields extends JsonFields {
         super(value, path, stateFailure, documentName);
     }
 
+    /** An id or the name of an output. Not `__proto__`, which no plain object can hold a price range or values under. */
     id(key: string): string {
-        return this.text(key, CHART_LAYOUT_LIMITS.idLength);
+        const value = this.text(key, CHART_LAYOUT_LIMITS.idLength);
+        if (value === '__proto__') throw stateFailure(this.at(key), 'cannot be __proto__');
+        return value;
     }
 
     text(key: string, longest: number): string {
@@ -398,7 +409,7 @@ function readColumnColors(value: unknown, path: string): StudyColumnColors {
 
 function readOutputs(fields: StateFields): [string, string] {
     const outputs = fields.list('outputs', 2, (output, path) => {
-        if (typeof output !== 'string' || output.trim() === '' || output.length > CHART_LAYOUT_LIMITS.idLength)
+        if (typeof output !== 'string' || output.trim() === '' || output.length > CHART_LAYOUT_LIMITS.idLength || output === '__proto__')
             throw stateFailure(path, `must be the name of an output, got ${describeJson(output)}`);
         return output;
     });
@@ -421,7 +432,7 @@ export function readStudySeries(value: unknown, path: string): StudySeries {
                     kind,
                     ...lineOf(fields),
                     fill: readFill(fields.raw('fill'), fields.at('fill')),
-                    ...fields.givenNumber('base'),
+                    ...fields.givenNumber('base', price),
                     ...fields.given('belowBase', (key) => readBelowBase(fields.raw(key), fields.at(key)))
                 };
                 if (area.belowBase !== undefined && area.base === undefined)
@@ -434,7 +445,7 @@ export function readStudySeries(value: unknown, path: string): StudySeries {
                     ...seriesBaseOf(fields),
                     output: fields.id('output'),
                     colors: readColumnColors(fields.raw('colors'), fields.at('colors')),
-                    ...fields.givenNumber('base'),
+                    ...fields.givenNumber('base', price),
                     ...fields.given('lastValue', (key) => readLastValue(fields.raw(key), fields.at(key)))
                 };
             case 'range':
@@ -458,7 +469,7 @@ function readLevel(value: unknown, path: string): StudyLevel {
     const fields = new StateFields(value, path);
     const level: StudyLevel = {
         id: fields.id('id'),
-        value: fields.number('value'),
+        value: fields.number('value', price),
         color: fields.color('color'),
         style: fields.oneOf('style', DASHES),
         ...fields.givenNumber('opacity', fraction),
@@ -527,7 +538,7 @@ export function readStudy(value: unknown, path: string): Study {
 export function readPaneSize(value: unknown, path: string): ChartPaneSize {
     const fields = new StateFields(value, path);
     if (fields.has('weight') === fields.has('height')) throw stateFailure(path, 'must have either a weight or a height');
-    const size = fields.has('weight') ? { weight: fields.number('weight', above0) } : { height: fields.number('height', above0) };
+    const size = fields.has('weight') ? { weight: fields.number('weight', paneSize) } : { height: fields.number('height', paneSize) };
     fields.done();
     return size;
 }
@@ -535,7 +546,7 @@ export function readPaneSize(value: unknown, path: string): ChartPaneSize {
 /** Checks a range of prices: two finite numbers, the second above the first. */
 export function readPriceRange(value: unknown, path: string): PriceRange {
     const fields = new StateFields(value, path);
-    const range = { min: fields.number('min'), max: fields.number('max') };
+    const range = { min: fields.number('min', price), max: fields.number('max', price) };
     if (!(range.max > range.min)) throw stateFailure(fields.at('max'), `must be above the min, ${range.min}, got ${range.max}`);
     fields.done();
     return range;
@@ -570,7 +581,7 @@ export function readPaneScale(value: unknown, path: string): ChartPaneScale {
         ...fields.givenNumber('decimals', decimals),
         ...fields.given('format', (key) => readFormat(fields.raw(key), fields.at(key))),
         ...fields.given('padding', (key) => readPadding(fields.raw(key), fields.at(key))),
-        ...fields.givenNumber('floor'),
+        ...fields.givenNumber('floor', price),
         ...fields.givenBoolean('fitScene')
     };
     fields.done();

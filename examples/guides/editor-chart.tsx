@@ -40,10 +40,8 @@ export function SavedChart({ bars }: { bars: readonly Bar[] }): ReactNode {
     const { pendingStudies, layout, canUndo } = useEditorState(editor);
     const studies = layout.panes.flatMap((pane) => pane.studies);
 
-    // Every study is worked out again for new bars, and one that is new or changed as soon as it is.
-    useEffect(() => {
-        for (const study of editor.layout.panes.flatMap((pane) => pane.studies)) editor.setStudyData(study, outputsOf(bars, study));
-    }, [editor, bars]);
+    // New bars leave every study without values, and each is worked out as soon as it has none.
+    useEffect(() => editor.clearStudyData(), [editor, bars]);
     useEffect(() => {
         for (const study of editor.pendingStudies) editor.setStudyData(study, outputsOf(bars, study));
     }, [editor, bars, pendingStudies]);

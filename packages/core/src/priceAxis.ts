@@ -17,6 +17,18 @@ export const priceToY = (view: PriceView, height: number, price: number): number
 export const yToPrice = (view: PriceView, height: number, y: number): number => yToLinear(view.min, view.max, height, y);
 
 /**
+ * The narrowest an extent is drawn as a range, as a fraction of its values. Anything narrower is a flat line and the
+ * rounding of the sums it came from, which no scale could label, so it is drawn as flat.
+ */
+const FLAT_FRACTION = 1e-12;
+
+/** The height of an extent in prices. A flat one still needs some: one percent of the price, or one unit at zero. */
+function spanOf({ min, max }: PriceExtent, middle: number): number {
+    const span = max - min;
+    return span > FLAT_FRACTION * Math.max(Math.abs(min), Math.abs(max)) ? span : Math.abs(middle) * 0.01 || 1;
+}
+
+/**
  * A view that shows a price extent with empty space above and below it.
  * @param margin Fraction of the pane height left empty at each of the top and bottom, below 0.5.
  */
@@ -24,8 +36,7 @@ export function autoPriceView(extent: PriceExtent, margin: number): PriceView {
     if (!(margin >= 0 && margin < 0.5)) throw new Error(`Margin must be at least 0 and below 0.5, got ${margin}`);
     if (!Number.isFinite(extent.min) || !Number.isFinite(extent.max)) throw new Error('Price extent is not finite');
     const middle = (extent.max + extent.min) / 2;
-    // A flat range still needs height: one percent of the price, or one unit at zero.
-    const span = extent.max > extent.min ? extent.max - extent.min : Math.abs(middle) * 0.01 || 1;
+    const span = spanOf(extent, middle);
     const full = span / (1 - 2 * margin);
     return { min: middle - full / 2, max: middle + full / 2 };
 }
@@ -41,7 +52,7 @@ export function autoPriceViewMargins(extent: PriceExtent, top: number, bottom: n
     }
     if (!Number.isFinite(extent.min) || !Number.isFinite(extent.max)) throw new Error('Price extent is not finite');
     const middle = (extent.max + extent.min) / 2;
-    const span = extent.max > extent.min ? extent.max - extent.min : Math.abs(middle) * 0.01 || 1;
+    const span = spanOf(extent, middle);
     const full = span / (1 - top - bottom);
     const low = middle - span / 2;
     return { min: low - full * bottom, max: low + span + full * top };
@@ -86,12 +97,19 @@ export function smallerRoundStep(current: RoundStep): RoundStep {
     return roundStep(current.step / 2.01);
 }
 
-/** Every multiple of a round step from `min` to `max`, both included. */
+/** The most decimals `toFixed` accepts. */
+export const MAX_DECIMALS = 100;
+
+/**
+ * Every multiple of a round step from `min` to `max`, both included. None when the step is so small beside the prices that
+ * a double cannot tell one multiple from the next: counting through them would never end.
+ */
 export function stepMultiples(min: number, max: number, { step, decimals }: RoundStep): number[] {
     const first = Math.ceil(min / step);
     const last = Math.floor(max / step);
     const values: number[] = [];
+    if (Math.max(Math.abs(first), Math.abs(last)) >= Number.MAX_SAFE_INTEGER) return values;
     // Multiplying an integer by the step avoids the drift that repeated addition builds up.
-    for (let k = first; k <= last; k++) values.push(Number((k * step).toFixed(Math.min(decimals + 2, 20))));
+    for (let k = first; k <= last; k++) values.push(Number((k * step).toFixed(Math.min(decimals + 2, MAX_DECIMALS))));
     return values;
 }

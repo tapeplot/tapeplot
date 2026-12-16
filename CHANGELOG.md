@@ -15,7 +15,8 @@ and each such change is listed here (see [docs/api.md](docs/api.md)).
   for both. `parseChartCommand` checks one on its own. Actions move the view, select a drawing, arm a tool and show the
   crosshair.
 - **Study values**: `pendingStudies` lists the studies that need values, `setStudyData` gives them and refuses ones
-  worked out for settings that have since changed, and `setStudyValue` changes one bar.
+  worked out for settings that have since changed, and `setStudyValue` changes one bar. `clearStudyData` forgets them all
+  when the bars are replaced.
 - `bindChart` in `@tapeplot/web` draws an editor on a viewport, and `<EditorChart>`, `<EditorPane>`, `useChartEditor` and
   `useEditorState` do in React. `<Chart>` is unchanged.
 - `CanvasViewportHandle` gains `showsAll()` and `slotCount()`.
@@ -27,6 +28,8 @@ and each such change is listed here (see [docs/api.md](docs/api.md)).
 
 ### Fixed
 
+- A line that is flat but for rounding, such as 100 and 100.00000000000003, froze the page. It is now drawn as a flat line
+  is, and a price scale too narrow or too wide for a double to label has no labels.
 - `setVisibleRange` and `fitAll` end a glide under way. A view set just after a flick was carried away by it.
 
 ## 0.3.0 - 2026-12-15

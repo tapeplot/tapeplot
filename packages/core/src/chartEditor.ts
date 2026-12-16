@@ -5,6 +5,7 @@ import { deepFreeze } from './deepFreeze';
 import { EMPTY_DRAWING_DOCUMENT, parseDrawingDocument, type DrawingDocument } from './drawingDocument';
 import type { Unsubscribe } from './types';
 import { UNDO_DEPTH, UndoHistory } from './undoHistory';
+import { assertPoints, assertValue, assertValues } from './valueSeries';
 import type { TimedValue } from './viewport';
 
 /** Options of a `ChartEditor`: what it starts with, which studies it takes, and the undo depth. */
@@ -62,8 +63,9 @@ interface StoredData {
     readonly recipe: string;
 }
 
+/** Those to be told of each of something that happens, such as a change of one study's values. */
 class Listeners<T> {
-    private readonly set = new Set<(value: T) => void>();
+    protected readonly set = new Set<(value: T) => void>();
 
     add(listener: (value: T) => void): Unsubscribe {
         this.set.add(listener);
@@ -76,8 +78,25 @@ class Listeners<T> {
         return this.set.size;
     }
 
+    /** Tells all there are now, but for one that an earlier one has taken off. */
     emit(value: T): void {
-        for (const listener of [...this.set]) listener(value);
+        for (const listener of [...this.set]) if (this.set.has(listener)) listener(value);
+    }
+}
+
+/**
+ * Those to be told the latest of something that has one value at a time. When a listener changes it again, all are told of
+ * that at once, and the rest are not then told the older value, so the last one any of them hears is the one there is.
+ */
+class LatestListeners<T> extends Listeners<T> {
+    private told = 0;
+
+    override emit(value: T): void {
+        const telling = ++this.told;
+        for (const listener of [...this.set]) {
+            if (telling !== this.told) return;
+            if (this.set.has(listener)) listener(value);
+        }
     }
 }
 
@@ -112,12 +131,14 @@ export class ChartEditor {
     private readonly checkStudy: (study: Study) => string | null;
     private readonly history: UndoHistory<Step>;
     private readonly data = new Map<string, StoredData>();
+    /** The studies with values that are not on the chart, but that undo or redo can bring back. */
+    private away: readonly string[] = [];
     /** The answers of the getters that build one, until something they are built from changes. */
     private cachedState: ChartState | null = null;
     private cachedPending: readonly Study[] | null = null;
     private changes = 0;
-    private readonly changeListeners = new Listeners<ChartState>();
-    private readonly viewListeners = new Listeners<ChartViewState>();
+    private readonly changeListeners = new LatestListeners<ChartState>();
+    private readonly viewListeners = new LatestListeners<ChartViewState>();
     private readonly dataListeners = new Listeners<StudyDataChange>();
     private readonly interactionListeners = new Listeners<ChartInteraction>();
 
@@ -159,7 +180,8 @@ export class ChartEditor {
 
     /**
      * Applies a command as one step of undo, or carries out an action. It checks either as `parseChartCommand` does, and
-     * throws a `ChartStateError` for one that is not valid or cannot be applied, changing nothing. An action for a chart on
+     * throws a `ChartStateError` for one that is not valid or cannot be applied, changing nothing. A command that leaves
+     * everything as it was is no step. An action for a chart on
      * screen (a selection, a tool, a crosshair) throws while no chart draws this editor, as does undoing with nothing to undo.
      */
     dispatch(message: ChartCommand | ChartAction): void {
@@ -235,8 +257,9 @@ export class ChartEditor {
     /**
      * Gives a study its values, replacing any it has. Pass the study the values were worked out for, as `pendingStudies` gave
      * it: values that arrive after its `source` or `params` changed, or after it left the chart, are then out of date and are
-     * not used, and this returns false. An id stands for the study as it is now. Throws when an output its series draw is
-     * missing.
+     * not used, and this returns false. An id stands for the study as it is now. Throws, changing nothing, when an output its
+     * series draw is missing or cannot be drawn: an infinite value, points out of time order, or a range between one output
+     * of values and one of points.
      */
     setStudyData(study: Study | string, outputs: StudyOutputs): boolean {
         const id = typeof study === 'string' ? study : study.id;
@@ -244,7 +267,13 @@ export class ChartEditor {
         if (!current) return false;
         const recipe = recipeOf(current);
         if (typeof study !== 'string' && recipeOf(study) !== recipe) return false;
-        assertOutputs(current, outputs);
+        assertNames(current, outputs);
+        for (const [name, values] of Object.entries(outputs)) assertStudyValues(id, name, values);
+        const mixed = mixedRange(current, outputs);
+        if (mixed)
+            throw new Error(
+                `Study "${id}" draws a range between "${mixed.join('" and "')}", so give both as values by bar or both as points`
+            );
         this.data.set(id, { outputs: { ...outputs }, live: new Map(), recipe });
         this.cachedPending = null;
         this.changes++;
@@ -255,17 +284,34 @@ export class ChartEditor {
     /**
      * Sets a study's values at one bar, a live update, without giving the rest again. `values` names every output its series
      * draw. Returns false, and does nothing, for a study that is not on the chart or is pending: the values it is waiting for
-     * will hold this bar's.
+     * will hold this bar's. A study that undo can bring back has missed this bar by then, so it will be pending again.
      */
     setStudyValue(id: string, index: number, values: Readonly<Record<string, number>>): boolean {
+        for (const missed of this.away) this.data.delete(missed);
+        this.away = [];
         const study = this.study(id);
         const stored = this.data.get(id);
         if (!study || !stored || this.isPending(study)) return false;
         if (!Number.isInteger(index) || index < 0) throw new Error(`A value is set at a whole bar index of 0 or more, got ${index}`);
-        assertOutputs(study, values);
+        assertNames(study, values);
+        for (const value of Object.values(values)) assertValue(index, value);
         stored.live.set(index, { ...values });
         this.dataListeners.emit({ id, index });
         return true;
+    }
+
+    /**
+     * Forgets the values of every study, as when the chart's bars are replaced: they no longer fit, those of a study that undo
+     * can bring back included. Every study shown is then pending, and is not drawn until it is given values again.
+     */
+    clearStudyData(): void {
+        if (this.data.size === 0) return;
+        const shown = [...this.data.keys()].filter((id) => this.study(id));
+        this.data.clear();
+        this.away = [];
+        this.cachedPending = null;
+        this.changes++;
+        for (const id of shown) this.dataListeners.emit({ id, index: null });
     }
 
     /** What a study is drawn from, or null for none. A study that was removed and can come back by undo keeps its values. */
@@ -318,6 +364,7 @@ export class ChartEditor {
     private applyCommand(command: ChartCommand): void {
         const before = this.contents;
         const after = applyChartCommand(before, command);
+        if (after.layout === before.layout && after.drawings === before.drawings) return;
         this.checkStudies(before.layout, after.layout);
         this.history.record({
             layout: after.layout === before.layout ? null : [before.layout, after.layout],
@@ -353,14 +400,16 @@ export class ChartEditor {
 
     /** Drops the values of studies that are neither on the chart nor in a step of history that could bring them back. */
     private forgetUnreachableData(): void {
-        if ([...this.data.keys()].every((id) => this.study(id))) return;
+        this.away = [...this.data.keys()].filter((id) => !this.study(id));
+        if (this.away.length === 0) return;
         const reachable = new Set<string>();
         const reach = (layout: ChartLayout): void => {
             for (const pane of layout.panes) for (const study of pane.studies) reachable.add(study.id);
         };
         reach(this.layout);
         for (const { layout } of this.history.steps()) layout?.forEach(reach);
-        for (const id of [...this.data.keys()]) if (!reachable.has(id)) this.data.delete(id);
+        for (const id of this.away) if (!reachable.has(id)) this.data.delete(id);
+        this.away = this.away.filter((id) => reachable.has(id));
     }
 
     /** Takes a dragged price range off a pane whose layout was given another range, and off panes that are gone. */
@@ -394,13 +443,14 @@ export class ChartEditor {
         return (
             !stored ||
             stored.recipe !== recipeOf(study) ||
+            mixedRange(study, stored.outputs) !== null ||
             study.series.some((series) => outputsOf(series).some((name) => !Object.hasOwn(stored.outputs, name)))
         );
     }
 }
 
 /** Throws unless `given` names every output the study's series draw. */
-function assertOutputs(study: Study, given: object): void {
+function assertNames(study: Study, given: object): void {
     for (const series of study.series) {
         for (const name of outputsOf(series)) {
             if (!Object.hasOwn(given, name))
@@ -409,4 +459,28 @@ function assertOutputs(study: Study, given: object): void {
                 );
         }
     }
+}
+
+/** Throws unless a chart can draw these values: none infinite, and points in time order. */
+function assertStudyValues(id: string, name: string, values: StudyValues): void {
+    try {
+        if ('points' in values) assertPoints(values.points);
+        else assertValues(values);
+    } catch (error) {
+        throw new Error(`Output "${name}" of study "${id}" cannot be drawn: ${(error as Error).message}`, { cause: error });
+    }
+}
+
+/** The outputs of the first range of the study that has one by bar and the other as points, which cannot be drawn together; null for none. */
+function mixedRange(study: Study, outputs: StudyOutputs): readonly [string, string] | null {
+    const isPoints = (name: string): boolean | null => {
+        const values = Object.hasOwn(outputs, name) ? outputs[name] : undefined;
+        return values === undefined ? null : 'points' in values;
+    };
+    for (const series of study.series) {
+        if (series.kind !== 'range') continue;
+        const [first, second] = series.outputs.map(isPoints);
+        if (first !== null && second !== null && first !== second) return series.outputs;
+    }
+    return null;
 }

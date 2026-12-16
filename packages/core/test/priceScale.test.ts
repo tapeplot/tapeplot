@@ -88,6 +88,42 @@ describe('autoScale', () => {
         expect(scaleToY(scale, 1000, 100)).toBeCloseTo(500, 6);
     });
 
+    test('a line flat but for rounding is drawn as flat, with labels', () => {
+        for (const mode of ['linear', 'log', 'percent'] as const) {
+            const scale = autoScale(mode, { min: 100, max: 100.00000000000003 }, 0.08, 100);
+            expect(scale.max - scale.min).toBeGreaterThan(1);
+            const ticks = scaleTicks(scale, 400, 40, 2);
+            expect(ticks.length).toBeGreaterThan(2);
+            expect(new Set(ticks.map(({ label }) => label)).size).toBe(ticks.length);
+        }
+    });
+
+    test('a range at the ends of what a double holds has ticks or none, and always an answer', () => {
+        const ranges: [number, number][] = [
+            [100, 100.00000000000001],
+            [1e15, 1e15 + 0.25],
+            [0, 5e-324],
+            [1e-300, 1],
+            [5e-324, 1e-320],
+            [-1.7e308, 1.7e308],
+            [1e-100, 1e100]
+        ];
+        for (const mode of ['linear', 'log', 'percent'] as const) {
+            for (const [min, max] of ranges) {
+                if (mode === 'log' && min <= 0) continue;
+                for (const labelHeight of [undefined, 12]) {
+                    for (const height of [30, 400]) {
+                        const ticks = scaleTicks({ mode, min, max, base: 100 }, height, 40, 2, labelHeight);
+                        expect(ticks.length).toBeLessThan(100);
+                        for (const { value } of ticks) expect(Number.isFinite(value)).toBe(true);
+                    }
+                }
+            }
+        }
+        const padded = autoScale('log', { min: 1e-100, max: 1e100 }, { above: 0.9999999, below: 0 }, 1);
+        expect(Number.isFinite(padded.max)).toBe(true);
+    });
+
     test('a flat extent still gets a range around it in every mode', () => {
         for (const mode of MODES) {
             const scale = autoScale(mode, { min: 50, max: 50 }, 0.1, 50);
