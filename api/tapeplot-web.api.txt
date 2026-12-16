@@ -11,6 +11,15 @@ interface AxisLabel {
     text: string;
 }
 
+// bindChart: function
+function bindChart(viewport: CanvasViewportHandle, editor: ChartEditor, options: BindChartOptions): ChartBinding;
+
+// BindChartOptions: interface
+interface BindChartOptions {
+    theme: ChartTheme;
+    colors?: ChartColors;
+}
+
 // BlindFrame: interface
 interface BlindFrame {
     time: PlayMs;
@@ -48,6 +57,8 @@ interface CanvasViewportHandle extends PanedViewport<HTMLCanvasElement> {
     description(): ChartDescription;
     isDestroyed(): boolean;
     fitAll(): void;
+    showsAll(): boolean;
+    slotCount(): number;
     setVisibleRange(range: BarRange): void;
     measurePriceAxis(): void;
 }
@@ -111,6 +122,17 @@ interface CardPlacementInput {
     gap?: number;
     margin?: number;
 }
+
+// ChartBinding: interface
+interface ChartBinding {
+    setTheme(theme: ChartTheme, colors?: ChartColors): void;
+    paneIndex(id: string): PaneIndex | null;
+    onPanesChange(listener: () => void): Unsubscribe;
+    release(): void;
+}
+
+// ChartColors: type
+type ChartColors = Readonly<Partial<Record<ChartColorName, string>>>;
 
 // ChartDrawings: class
 class ChartDrawings extends DrawingEditor {

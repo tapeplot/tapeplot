@@ -116,7 +116,7 @@ interface ScaleGesture {
 type DragTarget =
     | { kind: 'time'; fixed: ScaleGesture | null; glides: boolean }
     | { kind: 'priceAxis'; scale: ScaleGesture }
-    | { kind: 'separator'; above: number; weights: number[]; heights: (number | null)[]; dy: number };
+    | { kind: 'separator'; above: number; weights: number[]; heights: (number | null)[]; dy: number; moved: boolean };
 
 type PinchTarget = { kind: 'time'; spacing: number } | { kind: 'priceAxis'; scale: ScaleGesture };
 
@@ -194,7 +194,7 @@ export class GestureRouter implements Omit<GestureHandlers, 'requestFrame'> {
      * axis that switched between bars and times, where nothing pointed at on the old one means anything.
      */
     forgetAll(): void {
-        this.dragTarget = null;
+        this.endDrag();
         this.pinchTarget = null;
         if (!this.target) return;
         this.target = null;
@@ -205,7 +205,7 @@ export class GestureRouter implements Omit<GestureHandlers, 'requestFrame'> {
     followBehavior(next: ViewportBehavior): void {
         const drag = this.dragTarget;
         if ((!next.dragPan && drag?.kind === 'time') || (!next.priceAxisDrag && drag?.kind === 'priceAxis')) this.dragTarget = null;
-        if (!next.separatorDrag && this.dragTarget?.kind === 'separator') this.dragTarget = null;
+        if (!next.separatorDrag && this.dragTarget?.kind === 'separator') this.endDrag();
         if (!next.pinch) this.pinchTarget = null;
         if (!next.keyboard) this.leaveInspect();
     }
@@ -283,10 +283,13 @@ export class GestureRouter implements Omit<GestureHandlers, 'requestFrame'> {
 
     /** Routes a drag by where it began. Only a drag through time begun in a pane glides on after a flick. */
     drag(intent: DragIntent): boolean {
-        if (intent.phase === 'start') this.dragTarget = this.dragTargetAt(intent.origin);
+        if (intent.phase === 'start') {
+            this.endDrag();
+            this.dragTarget = this.dragTargetAt(intent.origin);
+        }
         const drag = this.dragTarget;
         if (intent.phase === 'end') {
-            this.dragTarget = null;
+            this.endDrag();
             this.syncCursor(this.host.hit(intent.point));
             return drag?.kind === 'time' && drag.glides;
         }
@@ -509,7 +512,14 @@ export class GestureRouter implements Omit<GestureHandlers, 'requestFrame'> {
                 return { kind: 'priceAxis', scale };
             }
             case 'separator':
-                return { kind: 'separator', above: hit.above, weights: this.panes.weights(), heights: this.panes.fixedHeights(), dy: 0 };
+                return {
+                    kind: 'separator',
+                    above: hit.above,
+                    weights: this.panes.weights(),
+                    heights: this.panes.fixedHeights(),
+                    dy: 0,
+                    moved: false
+                };
             case 'pane': {
                 if (!dragPan) return null;
                 const fixed = !this.sharedPress && this.panes.panes[hit.pane]?.options.range !== 'auto';
@@ -546,7 +556,19 @@ export class GestureRouter implements Omit<GestureHandlers, 'requestFrame'> {
         )
             return;
         this.panes.setSizes(sizes.weights, sizes.fixed);
-        this.host.emit('paneResize', { weights: this.panes.weights(), heights: this.panes.fixedHeights() });
+        drag.moved = true;
+        this.reportSizes(false);
+    }
+
+    private reportSizes(done: boolean): void {
+        this.host.emit('paneResize', { weights: this.panes.weights(), heights: this.panes.fixedHeights(), done });
+    }
+
+    /** Lets go of what the drag under way holds, reporting the sizes a separator's drag leaves. */
+    private endDrag(): void {
+        const drag = this.dragTarget;
+        this.dragTarget = null;
+        if (drag?.kind === 'separator' && drag.moved) this.reportSizes(true);
     }
 
     /** Where the keyboard crosshair starts: on the pointer's bar while the pointer has the crosshair, else on the newest bar wholly in view. */

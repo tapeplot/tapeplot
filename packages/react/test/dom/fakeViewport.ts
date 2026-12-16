@@ -86,6 +86,8 @@ export class FakeViewport implements CanvasViewportHandle {
     private accessState: ChartAccessSettings;
     private timeIndex: TimeIndex | null = null;
     private view: BarRange | null = null;
+    /** Whether the view is a fit nothing has changed since, as a new chart's is. */
+    private fitHeld = true;
     private readonly listeners: Listeners = {
         visibleRangeChange: new Set(),
         pointerMove: new Set(),
@@ -203,11 +205,26 @@ export class FakeViewport implements CanvasViewportHandle {
         this.record(`setVisibleRange(${range.from}, ${range.to})`);
         if (!this.view) throw new Error('Cannot set the visible range before any bars are set');
         this.view = { ...range };
+        this.fitHeld = false;
         this.emit('visibleRangeChange', { ...range });
     }
 
     fitAll(): void {
         this.record('fitAll');
+        this.fitHeld = true;
+        if (!this.view) return;
+        this.view = { from: 0, to: this.axis.length - 1 + this.behaviorState.rightMargin };
+        this.emit('visibleRangeChange', { ...this.view });
+    }
+
+    showsAll(): boolean {
+        this.assertAlive();
+        return this.fitHeld && this.view !== null;
+    }
+
+    slotCount(): number {
+        this.assertAlive();
+        return this.axis.length;
     }
 
     measurePriceAxis(): void {
@@ -517,15 +534,16 @@ export class FakeViewport implements CanvasViewportHandle {
         this.emit('priceScaleChange', { pane, options: this.panes.scaleOptions(pane), drawnMode: this.panes.drawnMode(pane, this.view) });
     }
 
-    /** The user drags a separator, leaving the panes with these weights and, if given, these fixed heights. */
-    userResize(weights: readonly number[], heights: readonly (number | null)[] = this.panes.fixedHeights()): void {
+    /** The user drags a separator, leaving the panes with these weights and, if given, these fixed heights; `done` lets go of it. */
+    userResize(weights: readonly number[], heights: readonly (number | null)[] = this.panes.fixedHeights(), done = false): void {
         this.panes.setSizes(weights, heights);
-        this.emit('paneResize', { weights: this.panes.weights(), heights: this.panes.fixedHeights() });
+        this.emit('paneResize', { weights: this.panes.weights(), heights: this.panes.fixedHeights(), done });
     }
 
     /** The user pans or zooms. */
     userView(range: BarRange): void {
         this.view = { ...range };
+        this.fitHeld = false;
         this.emit('visibleRangeChange', { ...range });
     }
 
@@ -623,6 +641,7 @@ export class FakeViewport implements CanvasViewportHandle {
         if (switched) this.panes.resetScales();
         this.timeIndex = length > 0 ? new TimeIndex(this.axis.time, this.options.barIntervalSeconds) : null;
         this.view = length > 0 ? ((switched ? null : this.view) ?? { from: -0.5, to: length - 0.5 }) : null;
+        if (this.view) this.emit('visibleRangeChange', { ...this.view });
     }
 
     private appended(change: 'appended' | 'replaced' | 'unchanged', time: UnixSeconds): void {

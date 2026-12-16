@@ -7,7 +7,6 @@ import {
     type DrawingDocument,
     type DrawingTool
 } from './drawingDocument';
-import { DrawingHistory, DRAWING_HISTORY_DEPTH } from './drawingHistory';
 import { newDrawingId } from './drawingIds';
 import type { DrawingHit, PointerKind } from './drawingHitTest';
 import {
@@ -21,6 +20,7 @@ import {
     type InteractionSettings,
     type InteractionState
 } from './drawingInteraction';
+import { UNDO_DEPTH, UndoHistory } from './undoHistory';
 import type { Unsubscribe } from './types';
 
 /** Options of a `DrawingEditor`: the document it starts with, who owns it, the undo depth and how ids are made. */
@@ -36,6 +36,29 @@ export interface DrawingEditorOptions {
      * used before. A host or test that needs known ids passes its own; an id already in the document is asked for again.
      */
     newId?: () => string;
+}
+
+/**
+ * What keeps the document and the undo history of a `DrawingEditor` that is part of something larger, as a `ChartEditor`
+ * does for the drawings of its chart. See `DrawingEditor.setOwner`.
+ */
+export interface DrawingOwner {
+    /** The document now. */
+    readonly document: DrawingDocument;
+    readonly canUndo: boolean;
+    readonly canRedo: boolean;
+    /** Applies a command to the document as one step of history, or throws. */
+    apply(command: DrawingCommand): void;
+    undo(): void;
+    redo(): void;
+    /** Calls back after the document, or what can be undone, has changed. */
+    onChange(listener: () => void): Unsubscribe;
+}
+
+/** One step of an editor's own history: the command applied and the command that undoes it exactly. */
+interface HistoryStep {
+    readonly command: DrawingCommand;
+    readonly inverse: DrawingCommand;
 }
 
 /** What one event did, for the web layer. */
@@ -80,6 +103,8 @@ class Listeners<T> {
  * Uncontrolled, the editor owns the document: a change is applied, recorded in history and announced. Controlled, the
  * host owns it: a change is proposed to the document listeners and takes effect when the host passes that same document
  * object back to `setDocument`. Any other document the host passes is taken as a new document and clears history.
+ *
+ * Owned (see `setOwner`), something larger keeps the document and the history, and every change and undo goes to it.
  */
 export class DrawingEditor {
     private current: DrawingDocument;
@@ -88,7 +113,9 @@ export class DrawingEditor {
     private changes = 0;
     /** Documents proposed to a controlled host and not yet passed back, oldest first. */
     private pending: DrawingDocument[] = [];
-    private readonly history: DrawingHistory;
+    private readonly history: UndoHistory<HistoryStep>;
+    /** What keeps the document and history in place of this editor, and how to stop listening to it. */
+    private owner: { readonly keeper: DrawingOwner; readonly release: Unsubscribe } | null = null;
     private interaction: InteractionState = IDLE_STATE;
     private settings: InteractionSettings = { keepDrawing: false, magnet: false, shortcuts: null };
     private hidden = false;
@@ -106,7 +133,7 @@ export class DrawingEditor {
     constructor(options: DrawingEditorOptions = {}) {
         this.current = options.document === undefined ? EMPTY_DRAWING_DOCUMENT : checked(options.document);
         this.controlled = options.controlled ?? false;
-        this.history = new DrawingHistory(options.historyDepth ?? DRAWING_HISTORY_DEPTH);
+        this.history = new UndoHistory(options.historyDepth ?? UNDO_DEPTH);
         this.makeId = options.newId ?? newDrawingId;
     }
 
@@ -120,8 +147,31 @@ export class DrawingEditor {
      * and history stay.
      */
     setControlled(controlled: boolean): void {
+        this.assertNotOwned();
         this.controlled = controlled;
         this.pending = [];
+    }
+
+    /** Whether something larger keeps the document and the history (see `setOwner`). */
+    get isOwned(): boolean {
+        return this.owner !== null;
+    }
+
+    /**
+     * Hands the document and the history to an owner, whose document replaces this editor's; null takes them back, with the
+     * document as it is and nothing to undo. While there is an owner, `apply`, `undo` and `redo` go to it, and its document
+     * is the one drawn. Throws for an editor whose document a host already controls, or that has another owner.
+     */
+    setOwner(owner: DrawingOwner | null): void {
+        if (owner && this.owner) throw new Error('These drawings already have an owner; take it away with setOwner(null) first');
+        if (owner && this.controlled)
+            throw new Error('These drawings are controlled by a host that passes their document, so they cannot have an owner');
+        this.owner?.release();
+        this.history.clear();
+        this.pending = [];
+        this.owner = owner && { keeper: owner, release: owner.onChange(() => this.followOwner(owner)) };
+        if (owner) this.followOwner(owner);
+        else this.viewListeners.emit();
     }
 
     /** A number that changes whenever anything drawn may have changed: the document, the selection, a gesture, a switch. */
@@ -136,9 +186,11 @@ export class DrawingEditor {
 
     /**
      * Sets the document. Throws a `DrawingDocumentError` for one that does not parse. Controlled, passing back a proposed
-     * document accepts it; any other replaces the document and clears history, as uncontrolled any document does.
+     * document accepts it; any other replaces the document and clears history, as uncontrolled any document does. Throws
+     * while the drawings have an owner, which is where their document is set.
      */
     setDocument(document: DrawingDocument): void {
+        this.assertNotOwned();
         if (document === this.current) return;
         const proposed = this.pending.indexOf(document);
         if (proposed >= 0) {
@@ -154,21 +206,29 @@ export class DrawingEditor {
 
     /** Applies a command (see `applyDrawingCommand`) as one step of history. Throws for a command that does not apply. */
     apply(command: DrawingCommand): void {
+        if (this.owner) {
+            this.owner.keeper.apply(command);
+            return;
+        }
         const { document, inverse } = applyDrawingCommand(this.latest(), command);
         this.history.record({ command, inverse });
         this.commit(document);
     }
 
     get canUndo(): boolean {
-        return this.history.canUndo;
+        return (this.owner?.keeper ?? this.history).canUndo;
     }
 
     get canRedo(): boolean {
-        return this.history.canRedo;
+        return (this.owner?.keeper ?? this.history).canRedo;
     }
 
     /** Takes back the latest step. Throws when there is none. */
     undo(): void {
+        if (this.owner) {
+            this.owner.keeper.undo();
+            return;
+        }
         const step = this.history.undoStep;
         if (!step) throw new Error('There is nothing to undo');
         const { document } = applyDrawingCommand(this.latest(), step.inverse);
@@ -178,6 +238,10 @@ export class DrawingEditor {
 
     /** Applies the latest undone step again. Throws when there is none. */
     redo(): void {
+        if (this.owner) {
+            this.owner.keeper.redo();
+            return;
+        }
         const step = this.history.redoStep;
         if (!step) throw new Error('There is nothing to redo');
         const { document } = applyDrawingCommand(this.latest(), step.command);
@@ -383,8 +447,8 @@ export class DrawingEditor {
             space,
             hit,
             settings: this.settings,
-            canUndo: this.history.canUndo,
-            canRedo: this.history.canRedo,
+            canUndo: this.canUndo,
+            canRedo: this.canRedo,
             newId: () => this.newId()
         });
         this.setInteraction(outcome.state);
@@ -392,6 +456,22 @@ export class DrawingEditor {
         if (outcome.history === 'undo') this.undo();
         if (outcome.history === 'redo') this.redo();
         return { handled: outcome.handled };
+    }
+
+    private assertNotOwned(): void {
+        if (this.owner) throw new Error('These drawings have an owner, such as a ChartEditor, which keeps their document; set it there');
+    }
+
+    /** Draws the owner's document, and tells the controls what can be undone now. */
+    private followOwner(owner: DrawingOwner): void {
+        const { document } = owner;
+        if (document === this.current) {
+            this.viewListeners.emit();
+            return;
+        }
+        this.current = document;
+        this.documentChanged();
+        this.documentListeners.emit(document);
     }
 
     private commit(document: DrawingDocument): void {

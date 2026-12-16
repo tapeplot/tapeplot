@@ -1,7 +1,7 @@
 import { describe, expect, test } from 'bun:test';
 import { DRAWING_COLOR_NAMES } from '../src/drawingDocument';
 import { DrawingEditor, type Drawing, type DrawingCommand, type DrawingDocument } from '../src/index';
-import { DRAWING_HISTORY_DEPTH, DrawingHistory } from '../src/drawingHistory';
+import { UNDO_DEPTH, UndoHistory } from '../src/undoHistory';
 import { applyDrawingCommand } from '../src/drawingCommands';
 import { at, documentOf, everyTool, generator } from './drawingFixtures';
 
@@ -110,7 +110,7 @@ describe('history', () => {
     });
 
     test('history keeps the stated depth and forgets the oldest step', () => {
-        expect(DRAWING_HISTORY_DEPTH).toBe(100);
+        expect(UNDO_DEPTH).toBe(100);
         const editor = new DrawingEditor({ historyDepth: 3 });
         const drawing = everyTool()[2]!;
         for (let i = 0; i < 5; i++) editor.apply({ type: 'add', drawing: { ...drawing, id: `h${i}` } as Drawing });
@@ -120,7 +120,7 @@ describe('history', () => {
         expect(editor.canUndo).toBe(false);
         expect(editor.document.drawings.map((d) => d.id)).toEqual(['h0', 'h1']);
         expect(() => editor.undo()).toThrow(/nothing to undo/);
-        expect(() => new DrawingHistory(0)).toThrow(/depth/);
+        expect(() => new UndoHistory(0)).toThrow(/depth/);
     });
 
     test('selection is not part of history', () => {

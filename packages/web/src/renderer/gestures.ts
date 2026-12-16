@@ -310,6 +310,11 @@ export class Gestures {
         else this.handlers.requestFrame();
     }
 
+    /** Ends a glide where it is, for a view the host set: one it asked for is not to be carried away. */
+    stopGlide(): void {
+        this.glideState = null;
+    }
+
     /** Removes every listener and timer. No handler is called afterwards. */
     destroy(): void {
         if (this.destroyed) return;

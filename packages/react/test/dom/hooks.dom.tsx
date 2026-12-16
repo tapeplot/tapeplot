@@ -177,6 +177,8 @@ describe('events', () => {
         const view = await mount(ui('first'));
         const viewport = only(factory);
         await view.render(ui('second'));
+        // Its bars gave the chart a view too, which it reported as they came.
+        ranges.length = 0;
         await outside(() => {
             viewport.userView({ from: 1, to: 5 });
             viewport.pointer({ pane: 0, x: 10, y: 10 });

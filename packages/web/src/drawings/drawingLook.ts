@@ -15,7 +15,7 @@ export const DRAWING_HUES: Readonly<Record<'dark' | 'light', Readonly<Record<'bl
 };
 
 /** Whether a theme's background is dark, which picks the shade of each hue. */
-const darkGround = (theme: Pick<ChartTheme, 'bg'>): boolean => relativeLuminance(theme.bg) < 0.5;
+export const isDarkTheme = (theme: Pick<ChartTheme, 'bg'>): boolean => relativeLuminance(theme.bg) < 0.5;
 
 /** A drawing color as a theme draws it, as six-digit hex. */
 export function drawingColor(color: DrawingColor, theme: ChartTheme): string {
@@ -23,7 +23,7 @@ export function drawingColor(color: DrawingColor, theme: ChartTheme): string {
     const name = color as DrawingColorName;
     if (name === 'neutral') return theme.muted;
     if (name === 'ink') return theme.text;
-    return DRAWING_HUES[darkGround(theme) ? 'dark' : 'light'][name];
+    return DRAWING_HUES[isDarkTheme(theme) ? 'dark' : 'light'][name];
 }
 
 /** The look a frame's drawings take in a theme. */

@@ -22,7 +22,6 @@ export {
 } from './drawingDocument';
 export { CALLOUT_TEXT_LAYOUT, calloutBox, drawingGeometry, layOutDrawingLabels, ratioText } from './drawingGeometry';
 export type { DrawingLook, DrawingShowing, DrawingSources, DrawingText, GeometryInput } from './drawingGeometry';
-export { DRAWING_HISTORY_DEPTH } from './drawingHistory';
 export { HANDLE_RADIUS, LINE_TOLERANCE, hitTestDrawings } from './drawingHitTest';
 export { isNumberedDrawingId } from './drawingIds';
 export { MAGNET_DISTANCE, MEASURE_ID, NO_MODIFIERS, PREVIEW_ID, locatePoint } from './drawingInteraction';

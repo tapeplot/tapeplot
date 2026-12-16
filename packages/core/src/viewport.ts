@@ -440,11 +440,16 @@ export interface PriceScaleChange {
     drawnMode: PriceScaleMode;
 }
 
-/** The panes after the user dragged a separator, top to bottom, as `paneWeights` and `fixedPaneHeights` report them. */
+/**
+ * The panes as the user drags a separator, top to bottom, as `paneWeights` and `fixedPaneHeights` report them: once for
+ * each frame of the drag that moves it, and once more, with `done` true, when a drag that moved it ends.
+ */
 export interface PaneResize {
     weights: number[];
     /** Each pane's fixed height in CSS pixels, or null for a pane laid out by weight. */
     heights: (number | null)[];
+    /** Whether the drag has ended, so these are the sizes to keep. */
+    done: boolean;
 }
 
 /** The item the pointer is over: a scene item or a level line with an id, in the pane it is drawn in. */

@@ -154,6 +154,20 @@ test.describe('The canvas renderer', () => {
         expect(resting).toBeLessThan(gliding ?? Number.NaN);
     });
 
+    test('a range the host sets during a glide stays where it was put', async ({ page }) => {
+        await openFixture(page, 'renderer.html?bars=23400');
+        await page.evaluate(() => window.tapeplotViewport?.setVisibleRange({ from: 20_000, to: 20_400 }));
+        await page.mouse.move(400, 300);
+        await page.mouse.down();
+        await page.mouse.move(700, 300, { steps: 6 });
+        await page.mouse.up();
+        const set = { from: 10_000, to: 10_400 };
+        await page.evaluate((range) => window.tapeplotViewport?.setVisibleRange(range), set);
+        await page.waitForTimeout(300);
+        const shown = await page.evaluate(() => window.tapeplotViewport?.visibleRange());
+        expect(shown?.from).toBeCloseTo(set.from, 6);
+    });
+
     test('arrow keys, zoom keys, Home, End and 0 move the chart; other keys are left alone', async ({ page }) => {
         await openFixture(page, 'renderer.html?bars=1950');
         await recordEvents(page);

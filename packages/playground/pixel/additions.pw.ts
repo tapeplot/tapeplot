@@ -434,8 +434,13 @@ test.describe('panes of fixed height', () => {
         const { resizes } = await recorded(page);
         expect(resizes.at(-1)).toEqual({
             weights: await page.evaluate(() => window.tapeplotViewport!.paneWeights()),
-            heights: [null, 124]
+            heights: [null, 124],
+            done: true
         });
+        expect(
+            resizes.filter((resize) => resize.done),
+            'a drag ends once'
+        ).toHaveLength(1);
         // The drag stops at the minimum height.
         await page.mouse.move(600, separator - 40);
         await page.mouse.down();

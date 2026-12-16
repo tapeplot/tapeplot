@@ -108,6 +108,10 @@ export interface CanvasViewportHandle extends PanedViewport<HTMLCanvasElement> {
      * first view is such a fit.
      */
     fitAll(): void;
+    /** Whether the chart is holding the view `fitAll` gives, so it goes on showing every bar; false before there are any. */
+    showsAll(): boolean;
+    /** How many slots the time axis has: one for each bar, or for each time of a chart set from times. */
+    slotCount(): number;
     /**
      * Shows a range of bars, which then keeps its right edge as the panes change width. It ends a fit, unless it is
      * the fit's own range, as a linked chart's fit copied in is: that is taken as the fit (see `fitAll`).

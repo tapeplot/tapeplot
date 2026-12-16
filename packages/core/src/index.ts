@@ -6,8 +6,38 @@ export { DEFAULT_BEHAVIOR } from './behavior';
 export type { LastPriceChange, LastPriceDisplay, ViewportBehavior } from './behavior';
 export { ZoneClock } from './calendar';
 export type { LocalTime } from './calendar';
+export { parseChartCommand } from './chartCommands';
+export type { BatchCommand, ChartAction, ChartChanges, ChartCommand, DrawingsCommand, LayoutCommand, StudyPlace } from './chartCommands';
 export { describeBar, describeChart } from './chartDescription';
 export type { ChartAccessSettings, ChartDescription, DescribedChart } from './chartDescription';
+export { ChartEditor } from './chartEditor';
+export type { ChartEditorOptions, ChartInteraction, StudyData, StudyDataChange, StudyOutputs, StudyValues } from './chartEditor';
+export { CHART_COLOR_NAMES, CHART_LAYOUT_LIMITS, ChartStateError, EMPTY_CHART_LAYOUT, parseChartLayout } from './chartLayout';
+export type {
+    ChartColor,
+    ChartColorName,
+    ChartFill,
+    ChartLayout,
+    ChartPaint,
+    ChartPane,
+    ChartPaneFormat,
+    ChartPaneScale,
+    ChartPaneSize,
+    ChartStroke,
+    JsonValue,
+    Study,
+    StudyArea,
+    StudyColumnColors,
+    StudyHistogram,
+    StudyLevel,
+    StudyLine,
+    StudyLineBase,
+    StudyRange,
+    StudySeries,
+    StudySeriesBase
+} from './chartLayout';
+export { DEFAULT_CHART_VIEW, parseChartState, parseChartView } from './chartState';
+export type { ChartState, ChartTimeView, ChartViewState } from './chartState';
 export { CHART_WORD_KEYS, ENGLISH_CHART_WORDS } from './chartWords';
 export type { BarWords, ChangeWords, ChartSubject, ChartWords, PaneValueWords, ScaleWords, SeriesValueWords } from './chartWords';
 export type { DrawingChanges, DrawingCommand } from './drawingCommands';
@@ -38,7 +68,7 @@ export type {
     ZoneOptions
 } from './drawingDocument';
 export { DrawingEditor } from './drawingEditor';
-export type { DrawingEditorOptions, DrawingEventResult, DrawingSwitches } from './drawingEditor';
+export type { DrawingEditorOptions, DrawingEventResult, DrawingOwner, DrawingSwitches } from './drawingEditor';
 export type {
     DrawingPriceChip,
     DrawingPrimitive,

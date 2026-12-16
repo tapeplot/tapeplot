@@ -1,27 +1,18 @@
-import type { DrawingCommand } from './drawingCommands';
-
 /**
- * Undo and redo of a drawings document, kept as commands: each step is the command that was applied and its inverse
- * (see `applyDrawingCommand`). Undo applies a step's inverse and redo its command again, so both give back exactly the
- * document they had. One gesture is one step: a whole drag, a placement, a text edit, a nudge. A new step clears what
- * could be redone. Selection, the armed tool and the switches are not part of history.
+ * Undo and redo, kept as steps that hold whatever it takes to go back and forth. One gesture is one step: a whole drag, a
+ * placement, a text edit, a nudge. A new step clears what could be redone. Selection, the armed tool and the switches are
+ * not part of history.
  */
 
 /** How many steps can be undone; the oldest is forgotten past this. */
-export const DRAWING_HISTORY_DEPTH = 100;
+export const UNDO_DEPTH = 100;
 
-/** One step: the command applied and the command that undoes it. */
-interface HistoryStep {
-    command: DrawingCommand;
-    inverse: DrawingCommand;
-}
-
-export class DrawingHistory {
-    private readonly past: HistoryStep[] = [];
-    private readonly future: HistoryStep[] = [];
+export class UndoHistory<TStep> {
+    private past: TStep[] = [];
+    private future: TStep[] = [];
     readonly depth: number;
 
-    constructor(depth = DRAWING_HISTORY_DEPTH) {
+    constructor(depth = UNDO_DEPTH) {
         if (!(Number.isInteger(depth) && depth > 0)) throw new Error(`History depth must be a whole number above 0, got ${depth}`);
         this.depth = depth;
     }
@@ -35,32 +26,32 @@ export class DrawingHistory {
     }
 
     /** The step undo would take back; null when there is none. */
-    get undoStep(): HistoryStep | null {
+    get undoStep(): TStep | null {
         return this.past[this.past.length - 1] ?? null;
     }
 
     /** The step redo would apply again; null when there is none. */
-    get redoStep(): HistoryStep | null {
+    get redoStep(): TStep | null {
         return this.future[this.future.length - 1] ?? null;
     }
 
     /** Records a new step, clearing redo and forgetting the oldest step past the depth. */
-    record(step: HistoryStep): void {
+    record(step: TStep): void {
         this.past.push(step);
         if (this.past.length > this.depth) this.past.shift();
         this.future.length = 0;
     }
 
-    /** Moves the latest step to redo, once its inverse has been applied. Throws when there is none. */
-    undone(): HistoryStep {
+    /** Moves the latest step to redo, once it has been taken back. Throws when there is none. */
+    undone(): TStep {
         const step = this.past.pop();
         if (!step) throw new Error('There is nothing to undo');
         this.future.push(step);
         return step;
     }
 
-    /** Moves the latest undone step back, once its command has been applied again. Throws when there is none. */
-    redone(): HistoryStep {
+    /** Moves the latest undone step back, once it has been made again. Throws when there is none. */
+    redone(): TStep {
         const step = this.future.pop();
         if (!step) throw new Error('There is nothing to redo');
         this.past.push(step);
@@ -71,5 +62,18 @@ export class DrawingHistory {
     clear(): void {
         this.past.length = 0;
         this.future.length = 0;
+    }
+
+    /** Every step that can be undone or redone. */
+    *steps(): Iterable<TStep> {
+        yield* this.past;
+        yield* this.future;
+    }
+
+    /** Replaces every step by what `revise` makes of it, forgetting those it gives null for. */
+    revise(revise: (step: TStep) => TStep | null): void {
+        const revised = (steps: readonly TStep[]): TStep[] => steps.map(revise).filter((step) => step !== null);
+        this.past = revised(this.past);
+        this.future = revised(this.future);
     }
 }

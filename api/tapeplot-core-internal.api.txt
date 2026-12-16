@@ -96,9 +96,6 @@ const DRAWING_COLOR_NAMES: readonly DrawingColorName[];
 // DRAWING_DASHES: const
 const DRAWING_DASHES: readonly DrawingDash[];
 
-// DRAWING_HISTORY_DEPTH: const
-const DRAWING_HISTORY_DEPTH = 100;
-
 // DRAWING_TOOL_NAMES: const
 const DRAWING_TOOL_NAMES: Readonly<Record<DrawingTool, string>>;
 

@@ -292,12 +292,24 @@ class CanvasViewport implements CanvasViewportHandle {
     setVisibleRange(range: BarRange): void {
         this.assertAlive();
         if (!this.timeView.current) throw new Error('Cannot set the visible range before any bars are set');
+        this.gestures.stopGlide();
         this.timeView.setRange(range);
     }
 
     fitAll(): void {
         this.assertAlive();
+        this.gestures.stopGlide();
         if (this.axis.length > 0) this.timeView.fit();
+    }
+
+    showsAll(): boolean {
+        this.assertAlive();
+        return this.timeView.fitHeld;
+    }
+
+    slotCount(): number {
+        this.assertAlive();
+        return this.axis.length;
     }
 
     measurePriceAxis(): void {

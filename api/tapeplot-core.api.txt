@@ -107,6 +107,12 @@ interface BarWords {
 // basePeriodRank: function
 function basePeriodRank(intervalSeconds: number): number;
 
+// BatchCommand: interface
+interface BatchCommand {
+    readonly type: 'batch';
+    readonly commands: readonly (LayoutCommand | DrawingsCommand)[];
+}
+
 // buildScene: function
 function buildScene(items: readonly SceneItem[], options?: SceneOptions): Scene;
 
@@ -128,6 +134,21 @@ interface ChangeWords {
 // chapterCaption: function
 function chapterCaption(chapter: ReplayChapter, position: number): string;
 
+// CHART_COLOR_NAMES: const
+const CHART_COLOR_NAMES: readonly ChartColorName[];
+
+// CHART_LAYOUT_LIMITS: const
+const CHART_LAYOUT_LIMITS: {
+    readonly panes: 16;
+    readonly studies: 128;
+    readonly series: 32;
+    readonly levels: 32;
+    readonly idLength: 128;
+    readonly textLength: 200;
+    readonly paramsLength: 10000;
+    readonly batch: 256;
+};
+
 // CHART_WORD_KEYS: const
 const CHART_WORD_KEYS: readonly (keyof ChartWords)[];
 
@@ -139,6 +160,44 @@ interface ChartAccessSettings {
     words: ChartWords;
 }
 
+// ChartAction: type
+type ChartAction = {
+    readonly type: 'undo';
+} | {
+    readonly type: 'redo';
+}
+ | {
+    readonly type: 'setView';
+    readonly time?: ChartTimeView;
+    readonly priceRanges?: ChartViewState['priceRanges'];
+}
+ | {
+    readonly type: 'selectDrawing';
+    readonly id: string | null;
+}
+ | {
+    readonly type: 'armTool';
+    readonly tool: DrawingTool | null;
+}
+ | {
+    readonly type: 'showCrosshair';
+    readonly time: UnixSeconds | null;
+};
+
+// ChartChanges: type
+type ChartChanges<T, TFixed extends PropertyKey = never> = T extends unknown ? {
+    readonly [K in Exclude<keyof T, TFixed>]?: T[K] | (undefined extends T[K] ? null : never);
+} : never;
+
+// ChartColor: type
+type ChartColor = ChartColorName | `#${string}`;
+
+// ChartColorName: type
+type ChartColorName = DrawingColorName | 'green' | 'orchid' | 'up' | 'down' | 'pos' | 'neg' | 'accent';
+
+// ChartCommand: type
+type ChartCommand = LayoutCommand | DrawingsCommand | BatchCommand;
+
 // ChartDescription: interface
 interface ChartDescription {
     summary: string;
@@ -146,10 +205,149 @@ interface ChartDescription {
     text: string;
 }
 
+// ChartEditor: class
+class ChartEditor {
+    constructor(options?: ChartEditorOptions);
+    get layout(): ChartLayout;
+    get drawings(): DrawingDocument;
+    get view(): ChartViewState;
+    get state(): ChartState;
+    get revision(): number;
+    dispatch(message: ChartCommand | ChartAction): void;
+    load(parts: {
+        readonly layout?: ChartLayout;
+        readonly view?: ChartViewState;
+        readonly drawings?: DrawingDocument;
+    }): void;
+    get canUndo(): boolean;
+    get canRedo(): boolean;
+    undo(): void;
+    redo(): void;
+    study(id: string): Study | null;
+    get pendingStudies(): readonly Study[];
+    setStudyData(study: Study | string, outputs: StudyOutputs): boolean;
+    setStudyValue(id: string, index: number, values: Readonly<Record<string, number>>): boolean;
+    studyData(id: string): StudyData | null;
+    onChange(listener: (state: ChartState) => void): Unsubscribe;
+    onViewChange(listener: (view: ChartViewState) => void): Unsubscribe;
+    onStudyDataChange(listener: (change: StudyDataChange) => void): Unsubscribe;
+    onInteraction(listener: (action: ChartInteraction) => void): Unsubscribe;
+}
+
+// ChartEditorOptions: interface
+interface ChartEditorOptions {
+    layout?: ChartLayout;
+    view?: ChartViewState;
+    drawings?: DrawingDocument;
+    checkStudy?: (study: Study) => string | null;
+    historyDepth?: number;
+}
+
+// ChartFill: type
+type ChartFill = ChartPaint | {
+    readonly top: ChartPaint;
+    readonly bottom: ChartPaint;
+};
+
+// ChartInteraction: type
+type ChartInteraction = Extract<ChartAction, {
+    type: 'selectDrawing' | 'armTool' | 'showCrosshair';
+}>;
+
+// ChartLayout: interface
+interface ChartLayout {
+    readonly version: 1;
+    readonly panes: readonly ChartPane[];
+}
+
+// ChartPaint: interface
+interface ChartPaint {
+    readonly color: ChartColor;
+    readonly opacity: number;
+}
+
+// ChartPane: interface
+interface ChartPane {
+    readonly id: string;
+    readonly size: ChartPaneSize;
+    readonly scale: ChartPaneScale;
+    readonly studies: readonly Study[];
+}
+
+// ChartPaneFormat: type
+type ChartPaneFormat = {
+    readonly kind: 'compact';
+    readonly decimals?: number;
+} | {
+    readonly kind: 'percent';
+    readonly decimals: number;
+};
+
+// ChartPaneScale: interface
+interface ChartPaneScale {
+    readonly mode: PriceScaleMode;
+    readonly range: 'auto' | Readonly<PriceRange>;
+    readonly decimals?: number;
+    readonly format?: ChartPaneFormat;
+    readonly padding?: Readonly<ScalePadding>;
+    readonly floor?: number;
+    readonly fitScene?: boolean;
+}
+
+// ChartPaneSize: type
+type ChartPaneSize = {
+    readonly weight: number;
+} | {
+    readonly height: number;
+};
+
+// ChartState: interface
+interface ChartState {
+    readonly version: 1;
+    readonly layout: ChartLayout;
+    readonly view?: ChartViewState;
+    readonly drawings?: DrawingDocument;
+}
+
+// ChartStateError: class
+class ChartStateError extends Error {
+    readonly path: string;
+    constructor(path: string, problem: string);
+}
+
+// ChartStroke: interface
+interface ChartStroke {
+    readonly color: ChartColor;
+    readonly width: number;
+    readonly dash?: DashStyle;
+}
+
 // ChartSubject: interface
 interface ChartSubject {
     instrument: string | null;
     interval: string | null;
+}
+
+// ChartTimeView: type
+type ChartTimeView =
+{
+    readonly kind: 'all';
+}
+ | {
+    readonly kind: 'latest';
+    readonly bars?: number;
+}
+ | {
+    readonly kind: 'range';
+    readonly from: UnixSeconds;
+    readonly to: UnixSeconds;
+};
+
+// ChartViewState: interface
+interface ChartViewState {
+    readonly version: 1;
+    readonly time: ChartTimeView;
+    readonly priceRanges: Readonly<Record<string, Readonly<PriceRange>>>;
 }
 
 // ChartWords: interface
@@ -256,6 +454,9 @@ type DashStyle = 'solid' | 'dashed' | 'dotted' | 'longDashed';
 // DEFAULT_BEHAVIOR: const
 const DEFAULT_BEHAVIOR: Readonly<ViewportBehavior>;
 
+// DEFAULT_CHART_VIEW: const
+const DEFAULT_CHART_VIEW: ChartViewState;
+
 // defaultStoryboard: function
 function defaultStoryboard(trade: StoryboardTrade): ReplayChapter[];
 
@@ -351,6 +552,8 @@ class DrawingEditor {
     constructor(options?: DrawingEditorOptions);
     get isControlled(): boolean;
     setControlled(controlled: boolean): void;
+    get isOwned(): boolean;
+    setOwner(owner: DrawingOwner | null): void;
     get revision(): number;
     get document(): DrawingDocument;
     setDocument(document: DrawingDocument): void;
@@ -433,6 +636,17 @@ interface DrawingOptionsByTool {
     callout: CalloutOptions;
 }
 
+// DrawingOwner: interface
+interface DrawingOwner {
+    readonly document: DrawingDocument;
+    readonly canUndo: boolean;
+    readonly canRedo: boolean;
+    apply(command: DrawingCommand): void;
+    undo(): void;
+    redo(): void;
+    onChange(listener: () => void): Unsubscribe;
+}
+
 // DrawingPane: type
 type DrawingPane = 'price';
 
@@ -456,6 +670,12 @@ interface DrawingProjection {
     slotX(slot: number): number;
     priceY(price: number): number;
     anchorSlot(anchor: DrawingAnchor, intervalSeconds: number): number;
+}
+
+// DrawingsCommand: interface
+interface DrawingsCommand {
+    readonly type: 'drawings';
+    readonly command: DrawingCommand;
 }
 
 // DrawingSpace: interface
@@ -506,6 +726,9 @@ interface DrawnDrawing {
     bottom: number;
     outcome: PositionOutcome | null;
 }
+
+// EMPTY_CHART_LAYOUT: const
+const EMPTY_CHART_LAYOUT: ChartLayout;
 
 // EMPTY_DRAWING_DOCUMENT: const
 const EMPTY_DRAWING_DOCUMENT: DrawingDocument;
@@ -798,6 +1021,11 @@ interface ItemHover {
     item: string;
 }
 
+// JsonValue: type
+type JsonValue = null | boolean | number | string | readonly JsonValue[] | {
+    readonly [key: string]: JsonValue;
+};
+
 // LastPriceChange: type
 type LastPriceChange = 'previousClose' | 'none' | {
     text: string;
@@ -812,6 +1040,54 @@ interface LastValueMarks {
     line?: boolean;
     title?: string;
 }
+
+// LayoutCommand: type
+type LayoutCommand = {
+    readonly type: 'addPane';
+    readonly pane: ChartPane;
+    readonly index?: number;
+} | {
+    readonly type: 'updatePane';
+    readonly id: string;
+    readonly changes: {
+        readonly size?: ChartPaneSize;
+        readonly scale?: ChartChanges<ChartPaneScale>;
+    };
+} | {
+    readonly type: 'movePane';
+    readonly id: string;
+    readonly index: number;
+}
+ | {
+    readonly type: 'removePane';
+    readonly id: string;
+} | ({
+    readonly type: 'addStudy';
+    readonly study: Study;
+} & StudyPlace)
+ | {
+    readonly type: 'updateStudy';
+    readonly id: string;
+    readonly changes: ChartChanges<Study, 'id'>;
+}
+ | {
+    readonly type: 'updateSeries';
+    readonly study: string;
+    readonly id: string;
+    readonly changes: ChartChanges<StudySeries, 'id' | 'kind'>;
+}
+ | ({
+    readonly type: 'moveStudy';
+    readonly id: string;
+} & StudyPlace)
+ | {
+    readonly type: 'removeStudy';
+    readonly id: string;
+}
+ | {
+    readonly type: 'replaceLayout';
+    readonly layout: ChartLayout;
+};
 
 // LevelEvidence: interface
 interface LevelEvidence<Text extends StoryText = StoryText> extends EvidenceCommon<Text> {
@@ -1062,6 +1338,7 @@ type PaneIndex = number;
 interface PaneResize {
     weights: number[];
     heights: (number | null)[];
+    done: boolean;
 }
 
 // PaneSeries: type
@@ -1102,6 +1379,18 @@ interface ParallelChannelOptions {
     extendRight: boolean;
     midline: boolean;
 }
+
+// parseChartCommand: function
+function parseChartCommand(value: unknown): ChartCommand | ChartAction;
+
+// parseChartLayout: function
+function parseChartLayout(value: unknown): ChartLayout;
+
+// parseChartState: function
+function parseChartState(value: unknown): ChartState;
+
+// parseChartView: function
+function parseChartView(value: unknown): ChartViewState;
 
 // parseDrawingDocument: function
 function parseDrawingDocument(document: unknown): DrawingDocument;
@@ -2129,6 +2418,140 @@ interface StoryTimeStyle {
 
 // StoryUnit: type
 type StoryUnit = 'price' | 'unitless' | 'volume';
+
+// Study: interface
+interface Study {
+    readonly id: string;
+    readonly name: string;
+    readonly source: string;
+    readonly params: {
+        readonly [key: string]: JsonValue;
+    };
+    readonly hidden: boolean;
+    readonly series: readonly StudySeries[];
+    readonly levels: readonly StudyLevel[];
+}
+
+// StudyArea: interface
+interface StudyArea extends StudyLineBase {
+    readonly kind: 'area';
+    readonly fill: ChartFill;
+    readonly base?: number;
+    readonly belowBase?: {
+        readonly color: ChartColor;
+        readonly fill: ChartFill;
+    };
+}
+
+// StudyColumnColors: type
+type StudyColumnColors = {
+    readonly by: 'single';
+    readonly color: ChartPaint;
+} | {
+    readonly by: 'sign';
+    readonly above: ChartPaint;
+    readonly below: ChartPaint;
+} | {
+    readonly by: 'barDirection';
+    readonly up: ChartPaint;
+    readonly down: ChartPaint;
+    readonly flat?: FlatBar;
+};
+
+// StudyData: interface
+interface StudyData {
+    readonly outputs: StudyOutputs;
+    readonly live: ReadonlyMap<number, Readonly<Record<string, number>>>;
+}
+
+// StudyDataChange: interface
+interface StudyDataChange {
+    readonly id: string;
+    readonly index: number | null;
+}
+
+// StudyHistogram: interface
+interface StudyHistogram extends StudySeriesBase {
+    readonly kind: 'histogram';
+    readonly output: string;
+    readonly colors: StudyColumnColors;
+    readonly base?: number;
+    readonly lastValue?: LastValueMarks;
+}
+
+// StudyLevel: interface
+interface StudyLevel {
+    readonly id: string;
+    readonly value: number;
+    readonly color: ChartColor;
+    readonly style: DashStyle;
+    readonly opacity?: number;
+    readonly width?: number;
+    readonly title?: string;
+    readonly titlePlacement?: LevelTitlePlacement;
+    readonly titleSide?: LevelTitleSide;
+    readonly axisLabel?: boolean;
+    readonly autoFit?: boolean;
+}
+
+// StudyLine: interface
+interface StudyLine extends StudyLineBase {
+    readonly kind: 'line';
+}
+
+// StudyLineBase: interface
+interface StudyLineBase extends StudySeriesBase, ChartStroke {
+    readonly output: string;
+    readonly gaps?: GapMode;
+    readonly lastValue?: LastValueMarks;
+    readonly crosshairDot?: {
+        readonly radius: number;
+    };
+    readonly percentBase?: 'own';
+}
+
+// StudyOutputs: type
+type StudyOutputs = Readonly<Record<string, StudyValues>>;
+
+// StudyPlace: type
+type StudyPlace = {
+    readonly pane: string;
+    readonly index?: number;
+    readonly newPane?: never;
+    readonly paneIndex?: never;
+} | {
+    readonly newPane: Omit<ChartPane, 'studies'>;
+    readonly paneIndex?: number;
+    readonly pane?: never;
+    readonly index?: never;
+};
+
+// StudyRange: interface
+interface StudyRange extends StudySeriesBase {
+    readonly kind: 'range';
+    readonly outputs: readonly [first: string, second: string];
+    readonly fill: ChartPaint;
+    readonly fillBelow?: ChartPaint;
+    readonly firstLine?: ChartStroke;
+    readonly secondLine?: ChartStroke;
+}
+
+// StudySeries: type
+type StudySeries = StudyLine | StudyArea | StudyHistogram | StudyRange;
+
+// StudySeriesBase: interface
+interface StudySeriesBase {
+    readonly id: string;
+    readonly name?: string;
+    readonly described?: boolean;
+    readonly band?: PaneBand;
+    readonly overSceneBands?: boolean;
+}
+
+// StudyValues: type
+type StudyValues = ArrayLike<number> | {
+    readonly points: readonly TimedValue[];
+};
 
 // TextItem: interface
 interface TextItem extends SceneLabel {
