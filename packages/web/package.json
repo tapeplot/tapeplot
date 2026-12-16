@@ -1,6 +1,6 @@
 {
     "name": "@tapeplot/web",
-    "version": "0.3.0",
+    "version": "0.4.0",
     "description": "Tapeplot's canvas renderer for market-data charts: candles, series, panes, drawings, trade replays, PNG and MP4 export.",
     "keywords": [
         "tapeplot",
@@ -55,6 +55,6 @@
         "prepack": "bun ../../scripts/requireBuild.ts"
     },
     "dependencies": {
-        "@tapeplot/core": "0.3.0"
+        "@tapeplot/core": "0.4.0"
     }
 }
