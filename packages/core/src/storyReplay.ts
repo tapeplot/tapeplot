@@ -462,6 +462,9 @@ export function prepareStory(document: TradeStory, options: PrepareStoryOptions 
     const source = new ReplaySource<StoryItem>({
         bars,
         barIntervalSeconds: interval,
+        ...(story.signal?.decidedAt === undefined
+            ? {}
+            : { decisionBar: barOf(times, interval, story.signal.decidedAt), closesAtNextOpen: true }),
         ...(finer ? { finer } : {}),
         series,
         items

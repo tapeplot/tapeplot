@@ -4,6 +4,14 @@ Every change to what the packages export or do is listed here, in the format of
 [Keep a Changelog](https://keepachangelog.com/en/1.1.0/). Until 1.0, a minor version may change or remove exports,
 and each such change is listed here (see [docs/api.md](docs/api.md)).
 
+## 0.4.1 - Unreleased
+
+### Fixed
+
+- A replay decision inside a bar now uses the actual close times of the finer bars. Missing minutes could previously
+  show a later price during blind play. If no reliable price has arrived, the chart keeps the last closed bar.
+  Blind play is unavailable if there is no price yet.
+
 ## 0.4.0 - 2026-12-16
 
 ### Added

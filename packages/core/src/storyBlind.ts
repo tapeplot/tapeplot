@@ -22,7 +22,7 @@ export const STORY_CALLS: readonly StoryCall[] = /* @__PURE__ */ deepFreeze(['lo
 export interface StoryDecision {
     /**
      * The replay position of the decision (see `storyDecisionPosition`): every bar the blind replay draws formed at or
-     * before it, and it is never after the entry's bar opens, so no fill is reached before it.
+     * before it. The decision can fall inside the entry bar, never after the first fill.
      */
     readonly position: number;
     /** The market time at the decision: the cursor's time there (`ReplayView.cursorTime`). */
@@ -63,7 +63,7 @@ export interface StoryDecision {
  *   where the entry's bar opens);
  * - otherwise (no signal, or the signal on the entry's own bar) the entry bar's open.
  *
- * It is never after the entry's bar opens, nor after the entry (the parser holds `decidedAt` to the entry), so every
+ * It is never after the entry (the parser holds `decidedAt` to the entry), so every
  * fill comes at or after it. With the default storyboard it is where the signal chapter stops, or, with no signal
  * chapter, where the entry chapter starts.
  */
@@ -82,7 +82,7 @@ export function storyDecisionPosition(prepared: PreparedStory): number {
  * The decision of a story played blind and the storyboard that plays up to it (see `StoryDecision`); null for a story
  * that cannot be played blind, whose replay shows nothing forming before the decision: no signal and the entry on the
  * first bar the replay plays (or the decision before the storyboard starts), or a storyboard of its own that ends
- * before the decision.
+ * before the decision. It also needs at least one observed price by the decision.
  */
 export function storyDecision(prepared: PreparedStory): StoryDecision | null {
     const { timeline } = prepared;
@@ -115,7 +115,7 @@ export function storyDecision(prepared: PreparedStory): StoryDecision | null {
     }
     const view = prepared.source.cursor(position).view;
     const price = view.lastClose();
-    if (price === null) throw new Error(`The story shows no bar at its decision, position ${position}`);
+    if (price === null) return null;
     const indexed = prepared.prices === 'indexed';
     return {
         position,

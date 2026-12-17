@@ -30,7 +30,12 @@ volume is theirs; nothing is scaled from the chart bar's own figures. The cursor
 finer bar. When the bar closes, it becomes the chart's own bar, official open, close and volume included. These can
 differ from the finer bars by up to the tolerance.
 
-On the main chart, whether a bar forms from finer bars is decided with all of its finer bars and its own open, high,
+**A decision inside a bar.** If a signal has a `decidedAt` time, the signal bar advances by market time. It uses
+only finer bars closed by that time and checks their first open against the chart bar's open. Missing minutes
+do not move the decision. Without matching observations the last closed price remains on screen. The decision
+bar never follows an illustrative path. This applies to the ordinary player, blind play and exports.
+
+For other bars on the main chart, whether a bar forms from finer bars is decided with all of its finer bars and its own open, high,
 low and close (`agreement: "whole"` in `fitFinerBars`). With finer bars that cover the whole bar, that tells only that
 the two feeds agree. With finer bars that stop before the bar closes, it also tells whether the rest of the bar stays
 within the tolerance. So give the main chart finer bars for the whole of every bar that has them. A companion decides

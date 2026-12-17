@@ -120,6 +120,18 @@ export function barCloses(times: ArrayLike<number>, intervalSeconds: number, atN
  * `FinerBarFit`.
  */
 export function fitFinerBars(bars: readonly Bar[], intervalSeconds: number, finer: FinerBars, closes?: ArrayLike<number>): FinerBarFit {
+    return fitBarRuns(bars, intervalSeconds, finer, closes, -1);
+}
+
+// The bar containing a recorded intrabar decision must qualify on its open alone. Its high, low and close
+// can still change after the viewer has to make a call.
+function fitBarRuns(
+    bars: readonly Bar[],
+    intervalSeconds: number,
+    finer: FinerBars,
+    closes: ArrayLike<number> | undefined,
+    decisionBar: number
+): FinerBarFit {
     const finerSeconds = finer.intervalSeconds;
     const tolerance = finer.tolerance ?? FINER_BAR_TOLERANCE;
     const agreement = finer.agreement ?? 'whole';
@@ -162,7 +174,7 @@ export function fitFinerBars(bars: readonly Bar[], intervalSeconds: number, fine
             priceDifference(finer.bars[first + count - 1]!.close, bar.close)
         );
         differences[i] = difference;
-        if ((agreement === 'open' ? opening : difference) > tolerance) {
+        if ((agreement === 'open' || i === decisionBar ? opening : difference) > tolerance) {
             starts[i] = -1;
             counts[i] = 0;
         }
@@ -191,6 +203,8 @@ export interface ReplaySourceInput<T> {
     readonly bars: readonly Bar[];
     readonly barIntervalSeconds: number;
     readonly finer?: FinerBars;
+    /** @internal A story's bar with a decision inside it, where only observed prices may be shown. */
+    readonly decisionBar?: number;
     readonly series?: readonly ReplaySeriesInput[];
     readonly items?: readonly ReplayItem<T>[];
     readonly higherTimeframes?: readonly HigherTimeframeInput[];
@@ -246,6 +260,8 @@ export class ReplaySource<T = unknown> {
     readonly formsAlongPath: boolean;
     /** @internal The chart's bars. */
     readonly bars = new BarSeries();
+    /** @internal The bar that advances by market time through a recorded decision, or -1. */
+    readonly decisionBar: number;
     /**
      * @internal When each bar closes: its open plus the interval; with `closesAtNextOpen`, the next bar's open when that
      * comes first, which matters only once the cursor has reached it, and so is known by then.
@@ -285,11 +301,12 @@ export class ReplaySource<T = unknown> {
         this.length = bars.length;
         this.barIntervalSeconds = barIntervalSeconds;
         this.formsAlongPath = input.formsAlongPath ?? true;
+        this.decisionBar = input.decisionBar ?? -1;
         const times = this.bars.time;
         this.closes = barCloses(times, barIntervalSeconds, input.closesAtNextOpen ?? false);
         this.volumeSums = runningSums(this.bars.volume);
         if (input.finer) {
-            const fit = fitFinerBars(bars, barIntervalSeconds, input.finer, this.closes);
+            const fit = fitBarRuns(bars, barIntervalSeconds, input.finer, this.closes, this.decisionBar);
             const finer = new BarSeries();
             finer.setBars(input.finer.bars);
             this.finer = finer;
@@ -343,6 +360,7 @@ export class ReplaySource<T = unknown> {
         // The time the cursor stands at with `closed` bars and nothing of the next: later than it, or nothing more is reached.
         const base = this.closeBefore(closed);
         if (time <= open || time <= base) return closed;
+        if (closed === this.decisionBar) return closed + (time - open) / this.barIntervalSeconds;
         const count = this.finerCounts?.[closed] ?? 0;
         if (count > 0) {
             const included = this.finerClosedBy(closed, time);
@@ -740,6 +758,16 @@ export class ReplayView<T = unknown> implements ReplayBars {
         }
         const closed = Math.min(Math.floor(position), source.length);
         const fraction = closed === source.length ? 0 : position - closed;
+        // A recorded decision is a fraction of elapsed time, not of the number of samples that arrived.
+        // Use their real close times, including when the first or last minute is missing.
+        if (closed === source.decisionBar && fraction > 0) {
+            const seconds = fraction * source.barIntervalSeconds;
+            const nearest = Math.round(seconds);
+            const elapsed = Math.abs(seconds - nearest) < FINER_SHARE_SLACK * source.barIntervalSeconds ? nearest : seconds;
+            // A short calendar bar can reach the next open before the nominal interval has passed.
+            this.#seekTime(Math.min(source.timeOf(closed) + elapsed, source.closeBefore(closed + 1)));
+            return;
+        }
         let time = source.closeBefore(closed);
         const formed = this.#form(closed, fraction, (count) => Math.min(count, Math.floor(fraction * count + FINER_SHARE_SLACK)));
         // Never before the close of the bar before, should that bar have run into this one's interval.
@@ -783,7 +811,8 @@ export class ReplayView<T = unknown> implements ReplayBars {
             this.#formingShown = true;
             return source.finerCloses![start + shown - 1]!;
         }
-        if (!source.formsAlongPath) return null;
+        // A path through the final high and low would reveal prices after the decision.
+        if (!source.formsAlongPath || closed === source.decisionBar) return null;
         this.#formingSource = 'path';
         pathBar(this.#sourceBar(closed), fraction, this.#forming);
         this.#formingShown = true;

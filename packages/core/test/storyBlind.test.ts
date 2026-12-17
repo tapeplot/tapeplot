@@ -75,6 +75,103 @@ describe('the decision a blind replay stops at', () => {
         expect(decision.timeline.chapters.at(-1)!.to).toBe(at);
     });
 
+    test('the decision uses closed minutes by time, even with gaps or an official close from a different feed', () => {
+        const story = tradeStory('decided');
+        const { time, decidedAt } = story.signal!;
+        const minutes = story.finerBars!.bars.filter(([t]) => t >= time && t < time + 300);
+        const previous = story.bars.find(([t]) => t === time - 300)![4];
+        const cases = [
+            { bars: minutes, price: minutes[2]![4] },
+            { bars: minutes.slice(0, 3), price: minutes[2]![4] },
+            { bars: [minutes[0]!, minutes[2]!, minutes[4]!], price: minutes[2]![4] },
+            { bars: minutes.slice(3), price: previous },
+            { bars: [], price: previous }
+        ];
+        for (const { bars, price } of cases) {
+            const { finerBars: _, ...without } = story;
+            const prepared = prepareStory(
+                parseTradeStory({
+                    ...without,
+                    ...(bars.length ? { finerBars: { intervalSeconds: 60, bars } } : {})
+                })
+            );
+            const decision = decided(prepared);
+            expect(decision.time).toBe(decidedAt!);
+            expect(decision.price).toBe(price);
+            const view = prepared.source.cursor(decision.position).view;
+            expect(view.illustrative).toBe(false);
+            expect(view.lastClose()).toBe(price);
+            expect(prepared.source.positionOf(decidedAt!)).toBe(decision.position);
+        }
+    });
+
+    test('an incompatible opening price keeps the last confirmed price, or rules out blind play on the first bar', () => {
+        const story = tradeStory('plain');
+        for (const index of [0, 1]) {
+            const time = story.bars[index]![0];
+            const prepared = prepareStory(
+                parseTradeStory({
+                    ...story,
+                    signal: { time, decidedAt: time + 60 },
+                    finerBars: { intervalSeconds: 60, bars: [[time, 10, 12, 9, 11, 100]] }
+                })
+            );
+            expect(storyDecisionPosition(prepared)).toBeGreaterThan(prepared.timeline.start);
+            const decision = storyDecision(prepared);
+            if (index === 0) expect(decision).toBeNull();
+            else expect(decision?.price).toBe(story.bars[0]![4]);
+        }
+    });
+
+    test('a short calendar bar cannot run into the following bar and rewind when playback reaches its open', () => {
+        const story = tradeStory('plain');
+        const time = story.bars[1]![0];
+        const next = story.bars[2]![0];
+        const { source } = prepareStory(
+            parseTradeStory({
+                ...story,
+                interval: { ...story.interval, seconds: story.interval.seconds * 2 },
+                signal: { time, decidedAt: time + 60 }
+            })
+        );
+        const cursor = source.cursor(1.75);
+        expect(cursor.view.cursorTime).toBe(next);
+        cursor.seek(2);
+        expect(cursor.view.cursorTime).toBe(next);
+    });
+
+    test('changing prices after the decision cannot change the last frame, including its indexed basis', () => {
+        const story = tradeStory('decided');
+        const { time, decidedAt } = story.signal!;
+        const late = story.finerBars!.bars.filter(([t]) => t >= decidedAt! && t < time + 300);
+        for (const indexed of [false, true]) {
+            const frame = (fourthClose: number, high: number) => {
+                const doc = parseTradeStory({
+                    ...story,
+                    bars: story.bars.map(([t, o, h, l, c, v]) => [t, o, t === time ? high : h, l, c, v]),
+                    finerBars: {
+                        intervalSeconds: 60,
+                        bars: late.map(([t, o, h, l, c, v]) => [t, o, h, l, t === decidedAt ? fourthClose : c, v])
+                    }
+                });
+                const prepared = prepareStory(indexed ? shareStory(doc, SHARED) : doc);
+                const decision = decided(prepared);
+                const cursor = prepared.source.cursor(0);
+                return [
+                    decision.time,
+                    decision.price,
+                    ...[0.2, 0.5, 1].map((part) => {
+                        cursor.seek(Math.floor(decision.position) + part * (decision.position % 1));
+                        const { view } = cursor;
+                        expect(view.cursorTime).toBeLessThanOrEqual(decidedAt!);
+                        return [view.length, view.cursorTime, view.bar(view.length - 1)];
+                    })
+                ];
+            };
+            expect(frame(183, 183.11)).toEqual(frame(182.9, 192));
+        }
+    });
+
     test('no signal recorded: the entry bar opening, where the entry chapter starts', () => {
         const prepared = prepareStory(tradeStory('unsignaled'));
         const decision = decided(prepared);

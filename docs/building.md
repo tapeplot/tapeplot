@@ -52,18 +52,18 @@ React.
 
 ## Package sizes
 
-The built entries at 0.1.0, each with the chunks it imports. Another package's code is not counted.
+The built entries for the 0.4.1 candidate, each with the chunks it imports. Another package's code is excluded.
 
 | Entry                     | its module and chunks | gzipped  | minified  | minified and gzipped |
 | ------------------------- | --------------------- | -------- | --------- | -------------------- |
-| `@tapeplot/core`          | 308.7 KiB             | 74.4 KiB | 179.3 KiB | 58.1 KiB             |
-| `@tapeplot/core/internal` | 373.3 KiB             | 89.1 KiB | 211.4 KiB | 69.7 KiB             |
-| `@tapeplot/web`           | 290.9 KiB             | 72.5 KiB | 167.2 KiB | 56.7 KiB             |
-| `@tapeplot/web/internal`  | 222.4 KiB             | 56.0 KiB | 125.8 KiB | 43.8 KiB             |
-| `@tapeplot/react`         | 130.9 KiB             | 30.4 KiB | 70.4 KiB  | 23.5 KiB             |
+| `@tapeplot/core`          | 358.2 KiB             | 85.7 KiB | 207.7 KiB | 66.7 KiB             |
+| `@tapeplot/core/internal` | 377.1 KiB             | 90.4 KiB | 213.4 KiB | 70.3 KiB             |
+| `@tapeplot/web`           | 321.8 KiB             | 80.4 KiB | 184.9 KiB | 62.9 KiB             |
+| `@tapeplot/web/internal`  | 223.6 KiB             | 56.3 KiB | 126.5 KiB | 44.1 KiB             |
+| `@tapeplot/react`         | 154.7 KiB             | 35.4 KiB | 83.7 KiB  | 27.4 KiB             |
 
 Your bundler keeps only what you import from each, so these are upper bounds. `@tapeplot/react` imports both internal
-entries, so a React app's bundle draws on them too. The tarballs are larger (458.2, 322.8 and 133.3 KiB packed)
+entries, so a React app's bundle draws on them too. The tarballs are larger (509.5, 353.7 and 154.1 KiB packed)
 because their source maps embed the sources.
 
 To build the packages from a checkout, or to run them from source in your app, see

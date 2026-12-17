@@ -73,6 +73,9 @@ any field the format does not name. Times are whole Unix seconds, and a time mus
   chart bar. With them, a bar that is still forming in the replay shows real prices. See
   [The forming bar](look-ahead.md#the-forming-bar).
 
+A signal with `decidedAt` uses only finer bars closed by the decision, checking the open alone
+(see [The forming bar](look-ahead.md#the-forming-bar)). For other bars, the following rule applies.
+
 Finer bars need not add up to their chart bar exactly. A chart bar forms from its finer bars when their open, high,
 low and close are each within a tolerance of its own: `FINER_BAR_TOLERANCE` (0.25% of the price), or the
 `finerTolerance` option of `prepareStory`. Volume is not compared. An official daily bar, for example, opens and
