@@ -39,7 +39,7 @@ Node even under `bun run`, which would otherwise put Bun in Node's place.
    day of publication, `## 0.4.0 - 2027-03-02`, in place of `Unreleased` (`## 0.4.0 - Unreleased` or
    `## Unreleased`). An empty `## Unreleased` heading may stay above it; one that holds entries may not. Check that
    the entries list every change to the exports since the last release.
-3. **Commit to `main`** through the usual review. There is no CI, so run the checks in
+3. **Commit to `main`** through the usual review. Review the automated checks and run the release checks in
    [CONTRIBUTING.md](../CONTRIBUTING.md) on that commit yourself.
 4. **Rehearse.** On a clean checkout of that commit, run `bun run release:check`.
 5. **Publish.** Run `npm login`, then `bun run release:publish -- --confirm 0.4.0`, naming the version again.

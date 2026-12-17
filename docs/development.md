@@ -64,7 +64,9 @@ installed on your machine, so install Chrome first; no browser download is neede
 - `bun run release:check` rehearses a release and `bun run release:publish` makes one (see
   [Releasing Tapeplot](releasing.md)).
 
-There is no CI. A maintainer runs the checks locally before merging.
+GitHub Actions checks the types, lint, formatting, unit tests, API reports, documentation and package installs
+on pull requests and pushes to main. Pull requests also compare screenshots from the base and proposed
+revisions on the same Mac. The workflow has read-only permissions and cannot publish a release.
 
 ## Pixel tests
 

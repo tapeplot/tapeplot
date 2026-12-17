@@ -11,7 +11,9 @@ the playground.
 
 ## Checks
 
-There is no CI: these checks are run locally before a change is merged.
+GitHub Actions checks packages on pull requests and pushes to main. For a pull request, it also
+renders the base revision and the proposed change in Chrome on the same Mac. Review intentional visual
+differences with a maintainer. You can run these checks locally before submitting a change.
 
 - `bun run type-check`: no type errors in any project.
 - `bun run lint`: no lint errors or warnings.
