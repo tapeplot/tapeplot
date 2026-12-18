@@ -70,8 +70,20 @@ It has a function per sentence that takes the facts already formatted. For anoth
 `access.words`; the chart checks that it has every sentence. `describeChart` and `describeBar` in `@tapeplot/core` are
 the pure functions behind it.
 
-**No screen reader has been run against it.** The browser tests read Chrome's accessibility tree. What a particular
-screen reader says from that tree has not been checked.
+## VoiceOver in Safari
+
+On 18 December 2026 we checked Tapeplot 0.4.1 with VoiceOver in Safari 27.3 on macOS 27.3 using synthetic data.
+VoiceOver spoke the chart name and the selected bar's time, prices, change, volume, SMA, EMA and RSI.
+Home moved to the first bar. Three quick arrow presses announced only the bar where the crosshair stopped.
+Escape ended inspection and left focus on the chart.
+
+**Speech can lag behind the crosshair.** Once VoiceOver starts reading a bar, it can finish that bar and other
+queued descriptions before reading the new selection. During this check the delay reached about 30 seconds.
+Listen for the timestamp at the start of each bar.
+
+In replay, VoiceOver identified the Play button and read the selected chapter and caption. Keyboard play and
+pause kept focus on the button. We checked the position slider and speed button by keyboard with VoiceOver off.
+The automated browser tests check Chrome's accessibility tree. They don't verify spoken output.
 
 The story player's own accessibility (its region, controls, live region and contrast) is described under
 [Accessibility](story-player.md#accessibility) in Playing a story.

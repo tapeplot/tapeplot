@@ -1,7 +1,7 @@
 import type { CDPSession, Page } from '@playwright/test';
 import type { ItemClick, PaneResize } from '@tapeplot/core';
 import { PLAYGROUND_URL } from '../server';
-import { sleep } from './processes';
+import { sleep, waitFor } from './processes';
 
 // What the Android check asserts, page by page and gesture by gesture, in the system WebView it is connected to.
 // Touches go in through the DevTools protocol's `Input.dispatchTouchEvent`, so the WebView turns them into
@@ -194,19 +194,24 @@ export class WebViewSession {
         if (this.touching) await this.lift();
     }
 
-    async press(point: Point): Promise<void> {
-        await this.expectOnScreen([point]);
+    // Check both ends before touching down. A WebView round trip between touchStart and the first
+    // move can turn a drag into a long press on a slow emulator.
+    async press(point: Point, destination?: Point): Promise<void> {
+        await this.expectOnScreen(destination ? [point, destination] : [point]);
         await this.touch('touchStart', [point]);
     }
 
-    /** Moves the finger that is down from `from` to `to` in even steps, and leaves it there. */
+    /** Follows the path checked by press in even steps, leaving the finger down. */
     async glideTo(from: Point, to: Point, steps = 12): Promise<void> {
-        await this.expectOnScreen([to]);
-        for (let step = 1; step <= steps; step++) {
-            const t = step / steps;
+        // A DevTools reply can take hundreds of milliseconds. Waiting for each one can get the swipe
+        // canceled after its first move. Send at finger speed, then finish every move before lifting.
+        const moves = Array.from({ length: steps }, async (_, i) => {
+            if (i) await sleep(i * MOVE_INTERVAL);
+            const t = (i + 1) / steps;
             await this.touch('touchMove', [{ x: from.x + (to.x - from.x) * t, y: from.y + (to.y - from.y) * t }]);
-            await sleep(MOVE_INTERVAL);
-        }
+        });
+        const failed = (await Promise.allSettled(moves)).find((move) => move.status === 'rejected');
+        if (failed) throw failed.reason;
     }
 
     /** Gives the page room to scroll past its chart: the page alone is no taller than the WebView's layout. */
@@ -236,7 +241,7 @@ export class WebViewSession {
 
     /** One finger from `from` to `to` in even steps, held still, then lifted. */
     async drag(from: Point, to: Point, steps = 12): Promise<void> {
-        await this.press(from);
+        await this.press(from, to);
         await this.glideTo(from, to, steps);
         await sleep(STILL_BEFORE_RELEASE);
         await this.lift();
@@ -353,6 +358,25 @@ function expectUnmoved(after: PanesState, before: PanesState): void {
 /** The main pane's middle row of the pane page, well clear of the separator below it. */
 const MAIN_Y = 150;
 
+// Start each swipe on a fresh page. In Android WebView, scrollTo(0, 0) can leave the visual viewport
+// below the top of the page even when scrollY is zero, putting the end of the next swipe off screen.
+async function verticalSwipe(session: WebViewSession, pageScroll: 'default' | 'off'): Promise<number> {
+    await openPanes(session);
+    await session.makeScrollable();
+    // Zoom in so a swipe that nudges the chart sideways will show.
+    await session.evaluate(() => window.tapeplotViewport?.setVisibleRange({ from: 100, to: 200 }));
+    if (pageScroll === 'off') await session.evaluate(() => window.tapeplotViewport?.setBehavior({ touchPageScroll: false }));
+    await session.frames();
+    const before = await session.panesState();
+    expectThat(before.scrolled === 0, `the page should start at the top, it is scrolled ${before.scrolled} px`);
+    await session.drag(await session.onCanvas({ x: 200, y: 300 }), await session.onCanvas({ x: 220, y: 60 }));
+    await sleep(500);
+    const after = await session.panesState();
+    if (pageScroll === 'default') expectUnmoved(after, before);
+    session.expectNoProblems();
+    return after.scrolled;
+}
+
 const touchChecks: Check[] = [
     {
         name: 'touch pan',
@@ -410,32 +434,11 @@ const touchChecks: Check[] = [
     {
         name: 'touch vertical drag',
         run: async (session) => {
-            await openPanes(session);
-            await session.makeScrollable();
-            // Zoomed in, so a swipe that nudged the chart sideways would show.
-            await session.evaluate(() => window.tapeplotViewport?.setVisibleRange({ from: 100, to: 200 }));
-            await session.frames();
-            const before = await session.panesState();
-            expectThat(before.scrolled === 0, `the page should start at the top, it is scrolled ${before.scrolled} px`);
-            const from = await session.onCanvas({ x: 200, y: 300 });
-            const to = await session.onCanvas({ x: 220, y: 60 });
-            await session.drag(from, to);
-            await sleep(500);
-            const after = await session.panesState();
-            expectThat(after.scrolled > 100, `a 240 px swipe up on the chart should scroll the page, it is scrolled ${after.scrolled} px`);
-            expectUnmoved(after, before);
-            // With `touchPageScroll` off the same swipe is the chart's.
-            await session.evaluate(() => {
-                window.scrollTo(0, 0);
-                window.tapeplotViewport?.setBehavior({ touchPageScroll: false });
-            });
-            await session.frames();
-            await session.drag(from, to);
-            await sleep(500);
-            const kept = await session.panesState();
-            expectThat(kept.scrolled === 0, `with touchPageScroll off the swipe scrolled the page ${kept.scrolled} px`);
-            session.expectNoProblems();
-            return `a 240 px swipe up on the chart scrolled the page ${after.scrolled} px and moved nothing; with touchPageScroll off it scrolled 0 px`;
+            const scrolled = await verticalSwipe(session, 'default');
+            expectThat(scrolled > 100, `a 240 px swipe up on the chart should scroll the page, it is scrolled ${scrolled} px`);
+            const kept = await verticalSwipe(session, 'off');
+            expectThat(kept === 0, `with touchPageScroll off the swipe scrolled the page ${kept} px`);
+            return `a 240 px swipe up on the chart scrolled the page ${scrolled} px and moved nothing; with touchPageScroll off it scrolled 0 px`;
         }
     },
     {
@@ -473,7 +476,9 @@ const touchChecks: Check[] = [
             const second = { x: 210, y: MAIN_Y + 120 };
             const firstBar = Math.round(await session.indexAt(first.x));
             const secondBar = Math.round(await session.indexAt(second.x));
-            await session.press(await session.onCanvas(first));
+            const from = await session.onCanvas(first);
+            const to = await session.onCanvas(second);
+            await session.press(from, to);
             await sleep(HOLD);
             await session.frames();
             const held = await session.panesState();
@@ -481,7 +486,7 @@ const touchChecks: Check[] = [
                 held.mark?.source === 'pointer' && held.mark.index === firstBar,
                 `a held finger should show the crosshair on bar ${firstBar}, it shows ${JSON.stringify(held.mark)}`
             );
-            await session.glideTo(await session.onCanvas(first), await session.onCanvas(second));
+            await session.glideTo(from, to);
             await session.frames();
             const moved = await session.panesState();
             expectThat(
@@ -561,6 +566,32 @@ const touchChecks: Check[] = [
             expectThat(after.scrolled === 0, `drawing scrolled the page ${after.scrolled} px`);
             session.expectNoProblems();
             return 'a 180 px drag drew a line, a 600 ms tap placed a point, a pinch placed nothing and zoomed, and the page did not scroll';
+        }
+    },
+    {
+        name: 'touch replay',
+        run: async (session) => {
+            const facts = await session.open('story', '?layout=embedded&width=340&height=440');
+            expectThat(facts.failed === null, `the page reported a failure: ${facts.failed}`);
+            const button = await session.evaluate(() => {
+                const box = document.querySelector('button[aria-label="Play"]')?.getBoundingClientRect();
+                if (!box) throw new Error('The replay has no Play button');
+                return { x: box.left + box.width / 2, y: box.top + box.height / 2 };
+            });
+            await session.tap(button);
+            await waitFor('the replay to advance', 10_000, () =>
+                session.evaluate(() => {
+                    const story = window.tapeplotStory;
+                    return story?.playing() && (story.frame()?.time ?? 0) > 0 ? true : null;
+                })
+            );
+            await session.tap(button);
+            expectThat(
+                (await session.evaluate(() => window.tapeplotStory?.playing())) === false,
+                'the second tap did not pause the replay'
+            );
+            session.expectNoProblems();
+            return 'tapping Play advanced the replay and tapping Pause stopped it';
         }
     },
     {

@@ -7,14 +7,13 @@ What the test suites run in, and what they do not:
   accessibility tree), and the benchmark. The unit tests run in Bun, under happy-dom where they need a page.
 - **Firefox and WebKit**, Playwright's own builds: the same pixel suite under a stated tolerance (below), the exports
   inside a worker, and WebKit at two device pixels to the CSS pixel.
-- **The Android System WebView**: a check of loading, pixel density and touch gestures that runs on a device or an
+- **The Android System WebView**: a check of loading, pixel density, touch gestures and replay that runs on a device or an
   emulator (below).
 - **Touches** made by the browser itself, which scroll the page or cancel the pointer, only in Chrome
   (`touch.pw.ts`) and the Android WebView: no test can send them to Firefox or WebKit, where the pages get the pointer
   events a touch screen gives instead.
-- **Not tested** by any suite: Safari itself (only Playwright's WebKit build), iOS devices, and real Android phones. The
-  touch rules were tried by hand in Mobile Safari in the iOS 27.2 Simulator and then on an iPhone. No screen
-  reader has been run against the charts or the player.
+- **Separate checks** covered [VoiceOver in Safari](accessibility.md#voiceover-in-safari) on macOS and touch in
+  Mobile Safari in the iOS 27.2 Simulator and on an iPhone. We haven't measured performance on a physical Android phone.
 
 ## Other browsers
 
@@ -74,6 +73,7 @@ non-zero if any fails:
   when it lifts; dragging a separator moves height between the two panes beside it; with a tool armed, a press and drag
   draws a line, a slow tap places a point and a pinch places nothing, none of them scrolling the page; a tap on a marker
   reports `itemClick` with the marker's id.
+- in the embedded story player, tapping Play advances the replay and tapping Pause stops it.
 
 It prints the WebView's user agent and device pixel ratio. An emulator draws without a graphics processor (the
 check boots one with SwiftShader), so on an emulator it proves the charts are correct there, not that they are fast.
