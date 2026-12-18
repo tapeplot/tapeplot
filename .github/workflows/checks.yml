@@ -29,6 +29,15 @@ jobs:
             - run: bun run format:check
             - name: Test code, public API reports and documentation
               run: bun test
+            # The frozen lockfile downloads archives without caching registry manifests.
+            # Resolve only the consumer's external dependencies before testing the tarballs offline.
+            - name: Prepare the offline consumer cache
+              run: |
+                  seed=$(mktemp -d)
+                  bun -e 'import {OUTSIDE_PACKAGES, developmentVersion} from "./scripts/packageManagers.ts";
+                    const dependencies = Object.fromEntries(OUTSIDE_PACKAGES.map(name => [name, developmentVersion(name)]));
+                    console.log(JSON.stringify({private:true, dependencies}))' > "$seed/package.json"
+                  (cd "$seed" && bun install --ignore-scripts)
             - name: Build and install packages in external Bun and npm projects
               run: bun run pack:check:npm
 

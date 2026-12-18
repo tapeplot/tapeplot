@@ -133,8 +133,9 @@ package's `prepack` script refuses to pack a missing build or one older than the
   `tapeplot-source` condition in Bun, Vite and TypeScript.
 
 It works in a new folder under the system's temporary folder (`TAPEPLOT_PACK_DIR` names another, which must have no
-`node_modules` above it), removed after a pass unless `--keep` is given. Run `bun install` first so Bun's cache holds
-React.
+`node_modules` above it), removed after a pass unless `--keep` is given. On a fresh machine, a frozen install can lack
+the registry manifests for the offline install. Run the “Prepare the offline consumer cache” step in
+[Checks](../.github/workflows/checks.yml) once to cache those dependencies.
 
 `bun run pack:check:npm` does the same with npm, and also runs a consumer under Node.
 
