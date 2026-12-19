@@ -97,6 +97,9 @@ same chart through `@tapeplot/react`), `chrome.html` (tags, levels, bands and ri
 (the fixture stories in the player), `storyExport.html` (each export format) and `access.html` (to try with a screen
 reader). Each page reads its options from the query string; see the page's source.
 
+Open `drawings.html?case=manager` in that folder to try the drawing manager alongside a chart. Choose the price
+style, draw on price or RSI, remove and restore RSI, then use Undo in the manager. Add `&theme=light` for a light chart.
+
 Every page's data is generated. Real market data never enters the repository (see
 [The benchmark](benchmark.md#benchmark-on-real-data) for drawing real data kept outside it). No pixel page loads a web
 font, so the pages name the story's fonts after fonts macOS has (Helvetica Neue for Space Grotesk, Menlo for

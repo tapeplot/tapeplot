@@ -3,6 +3,7 @@ import { DRAWING_TOOLS } from '../src/drawingDocument';
 import {
     DrawingEditor,
     createDrawing,
+    indicatorPane,
     type Drawing,
     type DrawingDocument,
     type DrawingTool,
@@ -142,6 +143,74 @@ function placementPoints(tool: DrawingTool): [number, number][] {
     ];
     return points.slice(0, PLACEMENT_POINTS[tool]);
 }
+
+describe('drawings are scoped to a pane', () => {
+    const lower = indicatorPane('oscillator');
+
+    test('every non-price tool previews and lands only in its pane', () => {
+        for (const tool of DRAWING_TOOLS) {
+            const h = new Harness();
+            h.space.pane = lower;
+            h.editor.arm(tool);
+            h.hover(h.x(20), h.y(97));
+            const priceOnly = tool === 'anchoredVwap' || tool === 'position';
+            expect(h.preview()?.pane).toBe(priceOnly ? undefined : lower);
+            for (const [slot, price] of placementPoints(tool)) h.click(h.x(slot), h.y(price));
+            expect(h.drawings.map((drawing) => drawing.pane)).toEqual(priceOnly ? [] : [lower]);
+            expect(h.editor.shownDrawings(testSpace())).toHaveLength(0);
+            if (priceOnly) expect(h.editor.tool).toBe(tool);
+        }
+    });
+
+    test('the first placed point pins a shape, unlike a preview, and a different pane cannot complete it', () => {
+        const h = new Harness();
+        h.editor.arm('trendLine');
+        h.hover(h.x(10), h.y(100));
+        expect(h.preview()?.pane).toBe('price');
+        h.space.pane = lower;
+        h.hover(h.x(15), h.y(99));
+        expect(h.preview()?.pane).toBe(lower);
+        h.click(h.x(20), h.y(97));
+        h.space.pane = 'price';
+        h.hover(h.x(30), h.y(101));
+        h.click(h.x(30), h.y(101));
+        expect(h.preview()).toBeNull();
+        expect(h.drawings).toHaveLength(0);
+        h.space.pane = lower;
+        h.click(h.x(40), h.y(103));
+        expect(h.drawings[0]?.anchors).toEqual([at(20, 97), at(40, 103)]);
+        expect(h.drawings[0]?.pane).toBe(lower);
+    });
+
+    test('a ruler follows the measured pane and never snaps to candles', () => {
+        const h = new Harness();
+        h.space.pane = lower;
+        h.editor.setSwitches({ magnet: true });
+        const y = h.y(h.space.bar(20)!.high) - 3;
+        h.drag(h.x(20), y, h.x(30), h.y(104), { modifiers: SHIFT });
+        const [ruler] = h.editor.shownDrawings(h.space);
+        expect(ruler?.pane).toBe(lower);
+        expect(ruler?.anchors[0]?.price).toBe(locatePoint(h.space, h.x(20), y, false).price);
+        expect(h.editor.shownDrawings(testSpace())).toHaveLength(0);
+        expect(h.editor.canUndo).toBe(false);
+    });
+
+    test('stale hits and edits on the wrong scale leave the document alone', () => {
+        const line = createDrawing('horizontalLine', 'on-indicator', [at(20, 97)], MINUTE, lower);
+        const h = new Harness(documentOf([line]));
+        const press = { type: 'press', x: h.x(20), y: h.y(97), pointer: 'mouse', modifiers: NO_MODIFIERS } as const;
+        const hit = () => ({ id: line.id, handle: null });
+        expect(h.editor.handle(press, h.space, hit).handled).toBe(false);
+        expect(h.editor.selection).toBeNull();
+        h.editor.select(line.id);
+        expect(h.key('ArrowUp')).toBe(false);
+        expect(h.key('d', { ctrl: true })).toBe(false);
+        h.editor.handle(press, { ...h.space, pane: lower }, hit);
+        h.editor.handle({ ...press, type: 'drag', phase: 'end', y: h.y(100), canceled: false }, h.space, hit);
+        expect(h.drawings).toEqual([line]);
+        expect(h.editor.canUndo).toBe(false);
+    });
+});
 
 describe('placing each tool', () => {
     for (const tool of DRAWING_TOOLS) {

@@ -138,6 +138,30 @@ describe('what the magnifier draws', () => {
         }
     });
 
+    test('a second pane draws under its own clip and has its handles removed in the magnifier', () => {
+        const frame = frameAt(1);
+        const lower = { ...frame.panes[0]!, top: 301, bars: null };
+        const drawings = frame.drawings!;
+        const both = {
+            ...frame,
+            height: 631,
+            timeAxisTop: 601,
+            panes: [...frame.panes, lower],
+            drawings: { ...drawings, additionalPanes: [{ ...drawings, pane: 1 }] }
+        };
+        const { x, y } = { x: 157, y: 451 };
+        const ctx = new RecordingContext();
+        drawMagnifier(ctx as unknown as DrawContext, both, { finger: { x, y }, point: { x, y } });
+        const strokes = ctx.log.flatMap(([name, value], i) => (name === 'strokeStyle' && value === '#ABCDEF' ? [i] : []));
+        expect(strokes).toHaveLength(2);
+        const between = ctx.log.slice(strokes[0]!, strokes[1]!);
+        // The second origin is the first plus the pane offset at twice the pixel ratio.
+        expect(between).toContainEqual(['setTransform', 2, 0, 0, 2, -x, y - 88 - 2 * y + 2 * lower.top]);
+        expect(between).toContainEqual(['clip']);
+        expect(ctx.log).not.toContainEqual(['strokeStyle', darkTheme.accent]);
+        expect(drawings.drawn[0]!.primitives).toHaveLength(2);
+    });
+
     test('the chart’s own label layout, which says what a tap finds, is left alone', () => {
         const frame = frameAt(1);
         const [pane] = frame.panes;

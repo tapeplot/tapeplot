@@ -52,6 +52,30 @@ function bound(
 }
 
 describe('a chart drawn from an editor', () => {
+    test('changing the bar style leaves the panes and studies alone and releasing restores the original style', () => {
+        const { editor, viewport, binding, since } = bound({ ...layout, barStyle: 'hollowCandles' });
+        expect(viewport.behavior().barStyle).toBe('hollowCandles');
+        editor.dispatch({ type: 'setBarStyle', style: 'ohlc' });
+        expect(since()).toEqual(['setBehavior({"barStyle":"ohlc"})']);
+        editor.undo();
+        expect(viewport.behavior().barStyle).toBe('hollowCandles');
+        binding.release();
+        expect(viewport.behavior().barStyle).toBe('candles');
+    });
+
+    test('an older layout takes ordinary candles, then gives back the host style without resetting other controls', () => {
+        const viewport = new FakeViewport({ ...baseProps, container: document.createElement('div'), behavior: { barStyle: 'ohlc' } });
+        const editor = new ChartEditor({ layout });
+        const binding = bindChart(viewport, editor, { theme: darkTheme });
+        expect(viewport.behavior().barStyle).toBe('candles');
+        viewport.setBehavior({ wheel: false });
+        editor.dispatch({ type: 'setBarStyle', style: 'hollowCandles' });
+        expect(viewport.behavior()).toMatchObject({ barStyle: 'hollowCandles', wheel: false });
+        binding.release();
+        editor.undo();
+        expect(viewport.behavior()).toMatchObject({ barStyle: 'ohlc', wheel: false });
+    });
+
     test('a live value touches only the series it is for', () => {
         const { editor, since } = bound();
         editor.setStudyValue('rsi', 10, { value: 55 });
@@ -85,6 +109,25 @@ describe('a chart drawn from an editor', () => {
         editor.dispatch({ type: 'addStudy', study: study('atr'), pane: 'main' });
         expect(since().some((call) => call.endsWith('setValues(0)'))).toBe(true);
         expect(editor.pendingStudies.map(({ id }) => id)).toEqual(['atr']);
+    });
+
+    test('lower drawings stay in the document through pane moves, removal, undo and restoring a layout', () => {
+        const { editor, viewport } = bound();
+        const line = createDrawing('horizontalLine', 'threshold', [{ time: minuteBars(1)[0]!.time, price: 70 }], 60, 'pane:rsi');
+        viewport.drawings.apply({ type: 'add', drawing: line });
+        expect(viewport.pane(0).drawingPane).toBe('price');
+        expect(viewport.pane(1).drawingPane).toBe('pane:rsi');
+        editor.dispatch({ type: 'movePane', id: 'rsi', index: 2 });
+        expect(viewport.pane(2).drawingPane).toBe('pane:rsi');
+        editor.dispatch({ type: 'removePane', id: 'rsi' });
+        expect(viewport.paneCount()).toBe(2);
+        expect(viewport.pane(1).drawingPane).toBe('pane:macd');
+        expect(viewport.drawings.document.drawings).toEqual([line]);
+        editor.undo();
+        expect(viewport.pane(2).drawingPane).toBe('pane:rsi');
+        editor.load({ layout, drawings: editor.drawings });
+        expect(viewport.pane(1).drawingPane).toBe('pane:rsi');
+        expect(viewport.drawings.document.drawings).toEqual([line]);
     });
 
     test('panes follow the layout’s order and are found by id', () => {

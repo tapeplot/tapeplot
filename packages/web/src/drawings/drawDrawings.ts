@@ -3,9 +3,9 @@ import type { DrawContext } from '../scene/renderScene';
 import { labelFont } from '../scene/textMeasure';
 import type { ChartTheme } from '../theme/tokens';
 
-/** The drawings of a frame: each one's primitives in pane pixels, and the chips they put on the axes. */
-export interface FrameDrawings {
-    /** The pane they are drawn in; only the price pane, 0, takes drawings. */
+/** One pane's projected drawings and the chips they put on the axes. */
+export interface PaneDrawings {
+    /** This pane's index in the current frame. */
     pane: number;
     /** In drawing order, the first at the bottom, with their labels kept clear of each other. */
     drawn: readonly DrawnDrawing[];
@@ -13,6 +13,15 @@ export interface FrameDrawings {
     priceChips: readonly DrawingPriceChip[];
     /** Times of vertical lines, on the time axis. */
     timeChips: readonly DrawingTimeChip[];
+}
+
+/** A single pane as before, plus any other panes with drawings in this frame. */
+export interface FrameDrawings extends PaneDrawings {
+    additionalPanes?: readonly PaneDrawings[];
+}
+
+export function drawingsInPane(drawings: FrameDrawings | null | undefined, index: number): PaneDrawings | undefined {
+    return drawings?.pane === index ? drawings : drawings?.additionalPanes?.find((layer) => layer.pane === index);
 }
 
 /** A selected drawing's handle: a ring of this radius in CSS pixels, in the accent, filled with the background. */
@@ -25,7 +34,7 @@ const LABEL_RADIUS = 2;
  * nothing else, so what is drawn is what is hit. Lines that run straight across or down are put on whole device
  * pixels, so a one-pixel line is sharp.
  */
-export function drawDrawings(ctx: DrawContext, drawings: FrameDrawings, theme: ChartTheme, fontFamily: string, ratio: number): void {
+export function drawDrawings(ctx: DrawContext, drawings: PaneDrawings, theme: ChartTheme, fontFamily: string, ratio: number): void {
     for (const drawing of drawings.drawn) {
         for (const primitive of drawing.primitives) drawPrimitive(ctx, primitive, theme, fontFamily, ratio);
     }

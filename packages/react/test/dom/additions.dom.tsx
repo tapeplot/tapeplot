@@ -118,7 +118,8 @@ describe('behavior', () => {
         // The same content written again changes nothing.
         await view.render(ui({ wheel: false, rightMargin: 4 }));
         expect(viewport.calls.filter((call) => call.startsWith('setBehavior'))).toEqual([]);
-        await view.render(ui({ wheel: false, rightMargin: 4, lastPrice: 'tag' }));
+        await view.render(ui({ wheel: false, rightMargin: 4, lastPrice: 'tag', barStyle: 'ohlc' }));
+        expect(viewport.behavior().barStyle).toBe('ohlc');
         await view.render(ui(undefined));
         expect(viewport.behavior()).toEqual((await import('@tapeplot/core')).DEFAULT_BEHAVIOR);
         expect(factory.made).toHaveLength(1);

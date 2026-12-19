@@ -1,8 +1,9 @@
-import type { BarSeries, LastPriceChange, LastPriceDisplay, PaneContents, SceneLabels } from '@tapeplot/core';
+import type { BarSeries, BarStyle, LastPriceChange, LastPriceDisplay, PaneContents, SceneLabels } from '@tapeplot/core';
 import type { PaneBox } from '@tapeplot/core/internal';
 import type { MeasureContext } from '../scene/textMeasure';
 import { CHROME } from '../theme/tokens';
 import { AXIS_FONT_SIZE } from './drawAxes';
+import { barRising } from './drawBars';
 import type { AxisLabel, FrameLevel, FramePane, FrameSeriesTag } from './frame';
 import { frameCrosshairDots, lastPriceChangeText, type SettledOverlays } from './paneOverlays';
 import { extentTexts, type AxisText, type AxisTextKind } from './priceLabels';
@@ -38,13 +39,18 @@ export interface LastPrice {
 }
 
 /** The last close as pane 0 shows it, or null when `display` hides it or there are no bars. */
-export function lastPriceOf(candles: BarSeries | null, display: LastPriceDisplay, change: LastPriceChange): LastPrice | null {
+export function lastPriceOf(
+    candles: BarSeries | null,
+    display: LastPriceDisplay,
+    change: LastPriceChange,
+    barStyle?: BarStyle
+): LastPrice | null {
     if (!candles || candles.length === 0 || display === 'none') return null;
     const last = candles.length - 1;
     const price = candles.close[last]!;
     return {
         price,
-        rising: price >= candles.open[last]!,
+        rising: barRising(candles, last, last, barStyle),
         line: display === 'lineAndTag',
         previous: last > 0 ? candles.close[last - 1]! : null,
         change

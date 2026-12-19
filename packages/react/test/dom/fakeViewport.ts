@@ -316,9 +316,9 @@ export class FakeViewport implements CanvasViewportHandle {
         for (const handlers of Object.values(this.listeners)) handlers.clear();
     }
 
-    addPane(weight: number): PaneIndex {
+    addPane(weight: number, id?: string): PaneIndex {
         this.assertAlive();
-        const pane = this.panes.addPane(weight);
+        const pane = this.panes.addPane(weight, id);
         this.calls.push(`addPane(${weight}) = ${pane}`);
         return pane;
     }

@@ -1,4 +1,5 @@
 import { BarSeries } from './barSeries';
+import { indicatorPane, type DrawingPane } from './drawingDocument';
 import type { PriceExtent } from './minMaxPyramid';
 import { assertFixedHeight, assertWeight } from './paneLayout';
 import { assertPriceFormat } from './priceFormat';
@@ -61,6 +62,8 @@ export type PaneSeries = SeriesScale &
 
 /** A pane as a renderer reads it. */
 export interface PaneContents {
+    /** Stable address of drawings for this pane. An unnamed lower pane has none. */
+    readonly drawingPane?: DrawingPane | null;
     /** Height relative to the other panes. */
     readonly weight: number;
     /** A fixed height in CSS pixels, which then takes the place of the weight; null for none. */
@@ -216,7 +219,7 @@ export class PaneStack {
         this.axis = axis instanceof BarSeries ? new SlotAxis(axis) : axis;
         this.decimals = decimals;
         this.onChange = onChange;
-        this.list.push(newPane(1, decimals));
+        this.list.push(newPane(1, decimals, 'price'));
     }
 
     get panes(): readonly PaneContents[] {
@@ -233,10 +236,14 @@ export class PaneStack {
     }
 
     /** Adds a pane below the others, with default scale options, and returns its index. */
-    addPane(weight: number): PaneIndex {
+    addPane(weight: number, id?: string): PaneIndex {
         this.assertAlive();
         assertWeight(this.list.length, weight);
-        this.list.push(newPane(weight, this.decimals));
+        const address = id === undefined ? null : indicatorPane(id);
+        if (address !== null && this.list.some((pane) => pane.drawingPane === address)) {
+            throw new Error(`A pane with id "${id}" already exists`);
+        }
+        this.list.push(newPane(weight, this.decimals, address));
         this.onChange();
         return this.list.length - 1;
     }
@@ -915,8 +922,9 @@ function slotOf(times: readonly UnixSeconds[], time: UnixSeconds): number {
     return Math.min(times.length - 1, Math.max(0, upperBound(times, time) - 1));
 }
 
-function newPane(weight: number, decimals: number): Pane {
+function newPane(weight: number, decimals: number, drawingPane: DrawingPane | null): Pane {
     return {
+        drawingPane,
         weight,
         height: null,
         options: { mode: 'linear', range: 'auto', fitScene: true, decimals },

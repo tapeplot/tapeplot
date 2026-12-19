@@ -326,7 +326,7 @@ class PaneStack {
     get panes(): readonly PaneContents[];
     get count(): number;
     pane(index: PaneIndex): PaneContents;
-    addPane(weight: number): PaneIndex;
+    addPane(weight: number, id?: string): PaneIndex;
     removePane(index: PaneIndex): void;
     movePane(from: PaneIndex, to: PaneIndex): void;
     setSeriesOrder(index: PaneIndex, handles: readonly SeriesHandle<unknown>[]): void;

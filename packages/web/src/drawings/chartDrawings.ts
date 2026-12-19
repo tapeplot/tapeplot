@@ -26,7 +26,7 @@ export interface DrawingView {
     bounds(id: string): DrawingBox | null;
     /** A callout's text box as drawn, in chart CSS pixels, or null when it is not drawn. */
     calloutBox(id: string): DrawingBox | null;
-    /** The price pane's coordinates now; null before it has slots. */
+    /** The selected drawing's coordinates, or the price pane's without a selection. Null without a scale or slots. */
     space(): DrawingSpace | null;
 }
 

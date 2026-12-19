@@ -1,5 +1,5 @@
 import { describe, expect, test } from 'bun:test';
-import { createDrawing, type Bar, type DrawingColorName } from '@tapeplot/core';
+import { createDrawing, indicatorPane, type Bar, type DrawingColorName } from '@tapeplot/core';
 import { PaneStack, SlotAxis } from '@tapeplot/core/internal';
 import { ChartDrawings } from '../src/drawings/chartDrawings';
 import { DrawingLayer, type DrawingLayerHost } from '../src/drawings/drawingLayer';
@@ -34,8 +34,8 @@ function harness() {
         view: () => view,
         settle: () => true,
         paneWidth: () => 500,
-        mainPane: () => panes.pane(0),
-        mainBox: () => ({ top: 0, height: 300 }),
+        panes: () => panes.panes,
+        boxes: () => panes.panes.map((_, i) => (i === 0 ? { top: 0, height: 300 } : { top: 301 + (i - 1) * 101, height: 100 })),
         times: () => axis.time,
         candles: () => axis.candles,
         intervalSeconds: MINUTE,
@@ -96,8 +96,231 @@ function harness() {
         modifiers: NO_KEYS,
         canceled: false
     });
-    return { drawings, layer, handlers, reached, point, drag, changes: () => changes };
+    const addPane = (id?: string): number => {
+        const index = panes.addPane(1, id);
+        panes.setScaleOptions(index, { range: { min: 0, max: 100 }, decimals: 1 });
+        panes.fit({ from: 0, to: 99 });
+        return index;
+    };
+    const click = (point: ChartPoint): void => {
+        handlers.press(point, mouse);
+        handlers.click(point, mouse);
+    };
+    return { drawings, layer, handlers, host, reached, point, drag, panes, addPane, click, changes: () => changes };
 }
+
+describe('drawing on indicator panes', () => {
+    const rsi = indicatorPane('rsi');
+    const line = createDrawing('horizontalLine', 'rsi-line', [{ time: bars[20]!.time, price: 70 }], MINUTE, rsi);
+    const on = { x: 100, y: 331 };
+
+    test('an empty chart skips drawing layout and all named panes reuse the chart’s settled boxes', () => {
+        const h = harness();
+        for (const id of ['rsi', 'macd', 'atr']) h.addPane(id);
+        const boxes = h.host.boxes();
+        h.host.settle = () => {
+            throw new Error('unexpected layout');
+        };
+        h.host.boxes = () => {
+            throw new Error('unexpected pane measurement');
+        };
+        expect(h.layer.compose()).toBeNull();
+        h.drawings.setDocument({ version: 1, drawings: [line] });
+        expect(h.layer.compose(boxes)?.pane).toBe(1);
+        h.drawings.removeAll();
+        expect(h.layer.compose()).toBeNull();
+        expect(h.layer.hit(100, 30, 'mouse', 1)).toBeNull();
+    });
+
+    test('a hide takes effect for hits before repaint, including edits pending a controlled host response', () => {
+        for (const controlled of [false, true]) {
+            const h = harness();
+            h.addPane('rsi');
+            h.drawings.setDocument({ version: 1, drawings: [line] });
+            h.drawings.setControlled(controlled);
+            h.layer.compose();
+            h.drawings.apply({ type: 'update', id: line.id, changes: { hidden: true } });
+            h.handlers.hover(on, mouse);
+            expect(h.drawings.state.hot).toBeNull();
+            h.click(on);
+            expect(h.drawings.selection).toBeNull();
+            expect(h.handlers.press(on, mouse)).toEqual(CHART_TERMS);
+        }
+    });
+
+    test('a replacement document can reuse an id without inheriting the last frame’s hit target', () => {
+        const h = harness();
+        h.addPane('rsi');
+        h.drawings.setDocument({ version: 1, drawings: [line] });
+        h.layer.compose();
+        const other = createDrawing('horizontalLine', line.id, [{ time: bars[20]!.time, price: 30 }], MINUTE, rsi);
+        h.drawings.setDocument({ version: 1, drawings: [other] });
+        h.click(on);
+        expect(h.drawings.selection).toBeNull();
+        h.layer.compose();
+        h.click({ x: 100, y: 371 });
+        expect(h.drawings.selectedDrawing).toEqual(other);
+    });
+
+    test('hiding or locking a drawing during a drag discards the draft and cannot commit it after release', () => {
+        for (const action of ['hide', 'lock', 'hideAll']) {
+            const h = harness();
+            h.addPane('rsi');
+            h.drawings.setDocument({ version: 1, drawings: [line] });
+            h.layer.compose();
+            h.handlers.press(on, mouse);
+            h.handlers.drag(h.drag('start', on));
+            const to = { x: 200, y: 351 };
+            h.handlers.drag(h.drag('move', to));
+            if (action === 'hideAll') h.drawings.setSwitches({ hideAll: true });
+            else h.drawings.apply({ type: 'update', id: line.id, changes: action === 'lock' ? { locked: true } : { hidden: true } });
+            h.handlers.drag(h.drag('end', to));
+            expect(h.drawings.document.drawings[0]!.anchors).toEqual(line.anchors);
+            expect(h.drawings.state.captured).toBe(false);
+        }
+    });
+
+    test('a lower line uses the right scale, price chips, bounds and hit test alongside price drawings', () => {
+        const h = harness();
+        h.addPane('rsi');
+        h.drawings.arm('horizontalLine');
+        h.click(h.point(40, 100));
+        h.drawings.arm('horizontalLine');
+        h.click(on);
+        const lower = h.drawings.selectedDrawing!;
+        expect(lower.pane).toBe(rsi);
+        expect(lower.anchors).toEqual(line.anchors);
+        const frame = h.layer.compose()!;
+        expect(frame.pane).toBe(0);
+        expect(frame.drawn).toHaveLength(1);
+        const indicator = frame.additionalPanes![0]!;
+        expect(indicator.pane).toBe(1);
+        expect(indicator.drawn.map(({ id }) => id)).toEqual([lower.id]);
+        expect(indicator.priceChips[0]?.text).toBe('70.0');
+        expect(h.drawings.selectionBounds()!.top).toBeGreaterThanOrEqual(301);
+        h.click({ x: 100, y: 30 });
+        expect(h.drawings.selection).toBeNull();
+        h.click({ x: 150, y: on.y });
+        expect(h.drawings.selection).toBe(lower.id);
+        h.panes.setScaleOptions(1, { decimals: 3 });
+        expect(h.layer.compose()!.additionalPanes![0]!.priceChips[0]?.text).toBe('70.000');
+    });
+
+    test('keyboard nudges and toolbar copies use the selected pane even over the main chart', () => {
+        const h = harness();
+        h.addPane('rsi');
+        h.drawings.setDocument({ version: 1, drawings: [line] });
+        h.layer.compose();
+        h.click(on);
+        h.handlers.hover(h.point(50, 100), mouse);
+        expect(h.handlers.rawKey!({ key: 'ArrowUp', modifiers: NO_KEYS })).toBe(true);
+        expect(h.drawings.selectedDrawing!.anchors[0]!.price).toBe(70.1);
+        h.drawings.duplicateSelection();
+        expect(h.drawings.selectedDrawing!.pane).toBe(rsi);
+        expect(h.drawings.selectedDrawing!.anchors[0]!.price).toBe(58.1);
+        h.drawings.undo();
+        h.drawings.undo();
+        expect(h.drawings.document.drawings).toEqual([line]);
+    });
+
+    test('unmounted drawings wait for their named pane and follow it through equal-sized reorders', () => {
+        const h = harness();
+        h.addPane();
+        h.drawings.setDocument({ version: 1, drawings: [line] });
+        h.drawings.select(line.id);
+        expect(h.layer.compose()).toBeNull();
+        expect(h.drawings.selection).toBe(line.id);
+        expect(h.drawings.selectionBounds()).toBeNull();
+        expect(h.handlers.rawKey!({ key: 'Delete', modifiers: NO_KEYS })).toBe(false);
+        h.drawings.arm('horizontalLine');
+        h.click(on);
+        expect(h.drawings.document.drawings).toEqual([line]);
+        h.drawings.arm(null);
+        h.addPane('rsi');
+        const frame = h.layer.compose();
+        expect(frame?.pane).toBe(2);
+        expect(h.layer.compose()).toBe(frame);
+        expect(h.drawings.selectionBounds()!.top).toBeGreaterThan(402);
+        h.panes.movePane(2, 1);
+        expect(h.layer.compose()?.pane).toBe(1);
+        expect(h.drawings.selectionBounds()!.top).toBeLessThan(402);
+        h.panes.removePane(1);
+        expect(h.layer.compose()).toBeNull();
+        expect(h.drawings.selection).toBeNull();
+        expect(h.drawings.document.drawings).toEqual([line]);
+        h.addPane('other');
+        expect(h.layer.compose()).toBeNull();
+        h.addPane('rsi');
+        expect(h.layer.compose()?.pane).toBe(3);
+    });
+
+    test('dragging a handle and a touch preview use the lower scale, with the magnifier in chart coordinates', () => {
+        const h = harness();
+        h.addPane('rsi');
+        h.drawings.setDocument({ version: 1, drawings: [line] });
+        h.drawings.select(line.id);
+        h.layer.compose();
+        const to = { x: 160, y: 341 };
+        h.handlers.press(on, touch);
+        h.handlers.drag(h.drag('start', on, 'touch'));
+        h.handlers.drag(h.drag('move', to, 'touch'));
+        expect(h.layer.magnified()).toEqual({ finger: to, point: to });
+        h.handlers.drag(h.drag('end', to, 'touch'));
+        expect(h.drawings.selectedDrawing!.anchors[0]!.price).toBe(60);
+        h.drawings.arm('trendLine');
+        h.handlers.press(on, touch);
+        h.handlers.drag(h.drag('start', on, 'touch'));
+        h.handlers.drag(h.drag('move', to, 'touch'));
+        expect(h.layer.magnified()).toEqual({ finger: to, point: to });
+        h.handlers.drag(h.drag('end', to, 'touch'));
+        expect(h.drawings.selectedDrawing!.pane).toBe(rsi);
+        expect(h.drawings.selectedDrawing!.anchors.map(({ price }) => price)).toEqual([70, 60]);
+    });
+
+    test('moving a pane mid-drag or removing it mid-placement cancels the gesture without editing another pane', () => {
+        const h = harness();
+        h.addPane('rsi');
+        h.addPane('other');
+        h.drawings.setDocument({ version: 1, drawings: [line] });
+        h.layer.compose();
+        h.handlers.press(on, mouse);
+        h.handlers.drag(h.drag('start', on));
+        h.handlers.drag(h.drag('move', { x: 120, y: 351 }));
+        h.panes.movePane(1, 2);
+        h.handlers.drag(h.drag('end', { x: 120, y: 351 }));
+        expect(h.drawings.document.drawings).toEqual([line]);
+        expect(h.drawings.canUndo).toBe(false);
+        h.drawings.arm('trendLine');
+        h.click(on);
+        h.panes.removePane(1);
+        h.layer.compose();
+        h.click(on);
+        expect(h.drawings.document.drawings).toEqual([line]);
+        h.click({ x: 200, y: 351 });
+        expect(h.drawings.selectedDrawing?.pane).toBe(rsi);
+    });
+
+    test('the callout editor follows its pane and a temporary loss of scale only hides its drawing', () => {
+        const h = harness();
+        h.addPane('rsi');
+        h.drawings.arm('callout');
+        h.click(on);
+        h.click({ x: 200, y: 351 });
+        h.layer.compose();
+        const request = h.drawings.textEditRequest()!;
+        expect(request.box.left).toBe(200);
+        expect(request.box.top).toBeGreaterThanOrEqual(301);
+        h.panes.setScaleOptions(1, { range: 'auto' });
+        h.panes.fit({ from: 0, to: 99 });
+        expect(h.layer.compose()).toBeNull();
+        expect(h.drawings.selection).toBe(request.id);
+        expect(h.drawings.textEditRequest()).toBeNull();
+        h.panes.setScaleOptions(1, { range: { min: 0, max: 100 } });
+        h.panes.fit({ from: 0, to: 99 });
+        h.layer.compose();
+        expect(h.drawings.textEditRequest()).toEqual(request);
+    });
+});
 
 describe('the drawing layer hands gestures to the drawings first', () => {
     test('a press and drag on a drawing move it, and the chart never pans', () => {

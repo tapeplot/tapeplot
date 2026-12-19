@@ -3,7 +3,7 @@
 
 export { BarSeries } from './barSeries';
 export { DEFAULT_BEHAVIOR } from './behavior';
-export type { LastPriceChange, LastPriceDisplay, ViewportBehavior } from './behavior';
+export type { BarStyle, LastPriceChange, LastPriceDisplay, ViewportBehavior } from './behavior';
 export { ZoneClock } from './calendar';
 export type { LocalTime } from './calendar';
 export { parseChartCommand } from './chartCommands';
@@ -41,7 +41,15 @@ export type { ChartState, ChartTimeView, ChartViewState } from './chartState';
 export { CHART_WORD_KEYS, ENGLISH_CHART_WORDS } from './chartWords';
 export type { BarWords, ChangeWords, ChartSubject, ChartWords, PaneValueWords, ScaleWords, SeriesValueWords } from './chartWords';
 export type { DrawingChanges, DrawingCommand } from './drawingCommands';
-export { DrawingDocumentError, EMPTY_DRAWING_DOCUMENT, createDrawing, parseDrawingDocument, readDrawing } from './drawingDocument';
+export {
+    DrawingDocumentError,
+    EMPTY_DRAWING_DOCUMENT,
+    createDrawing,
+    drawingToolAllowed,
+    indicatorPane,
+    parseDrawingDocument,
+    readDrawing
+} from './drawingDocument';
 export type {
     AnchoredVwapOptions,
     CalloutOptions,

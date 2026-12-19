@@ -163,6 +163,8 @@ export class PaneController implements Placed {
     readonly main: boolean;
     /** The id of the editor's pane this is drawn over, for an `<EditorPane>`; null for a pane the component itself adds. */
     readonly id: string | null;
+    /** Stable drawing identity for a component-owned lower pane. */
+    readonly drawingId: string | undefined;
     private readonly box: ElementRef<HTMLElement>;
     private props: PaneSettings = {};
     private items: PaneItem[] = [];
@@ -178,10 +180,11 @@ export class PaneController implements Placed {
     knownWeight = 0;
     knownHeight: number | null = null;
 
-    constructor(main: boolean, box: ElementRef<HTMLElement>, id: string | null = null) {
+    constructor(main: boolean, box: ElementRef<HTMLElement>, id: string | null = null, drawingId?: string) {
         this.main = main;
         this.box = box;
         this.id = id;
+        this.drawingId = drawingId;
     }
 
     get name(): string {
@@ -484,8 +487,9 @@ export class ChartController {
         }
         live.theme = props.theme;
         const behavior = fullBehavior(props.behavior);
-        if (!sameContent(live.behavior, behavior)) {
-            live.viewport.setBehavior(behavior);
+        // The editor owns the bar style while bound. Restore the latest prop when the editor lets go.
+        if (!sameContent(live.behavior, behavior) || (binding && !live.binding)) {
+            live.viewport.setBehavior(live.binding ? { ...behavior, barStyle: live.viewport.behavior().barStyle } : behavior);
             live.behavior = behavior;
         }
         const access = fullAccess(props.access);
@@ -724,7 +728,7 @@ export class ChartController {
             return;
         }
         const weight = pane.newPaneWeight();
-        viewport.addPane(weight);
+        viewport.addPane(weight, pane.drawingId);
         live.panes.push(pane);
         pane.attach(place, weight, null);
     }

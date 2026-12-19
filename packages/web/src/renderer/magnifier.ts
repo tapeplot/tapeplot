@@ -1,3 +1,4 @@
+import type { PaneDrawings } from '../drawings/drawDrawings';
 import type { DrawContext } from '../scene/renderScene';
 import { renderFrame, type Frame } from './frame';
 import type { ChartPoint } from './gestures';
@@ -122,12 +123,19 @@ function enlarged(frame: Frame): Frame {
         panes: frame.panes.map(({ sceneLabels: _sceneLabels, levelLabels: _levelLabels, ...pane }) => pane),
         drawings: drawings
             ? {
-                  ...drawings,
-                  drawn: drawings.drawn.map((drawing) => ({
-                      ...drawing,
-                      primitives: drawing.primitives.filter((primitive) => primitive.kind !== 'handle')
-                  }))
+                  ...withoutHandles(drawings),
+                  ...(drawings.additionalPanes ? { additionalPanes: drawings.additionalPanes.map(withoutHandles) } : {})
               }
             : null
+    };
+}
+
+function withoutHandles(layer: PaneDrawings): PaneDrawings {
+    return {
+        ...layer,
+        drawn: layer.drawn.map((drawing) => ({
+            ...drawing,
+            primitives: drawing.primitives.filter((primitive) => primitive.kind !== 'handle')
+        }))
     };
 }

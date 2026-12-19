@@ -37,6 +37,30 @@ const layout: ChartLayout = { version: 1, panes: [pane('main', study('sma')), pa
 const level = { price: 100, color: '#ff0000', style: 'solid' } as const;
 
 describe('<EditorChart>', () => {
+    test('a behavior prop change keeps the editor’s bar style and another editor brings its own', async () => {
+        const factory = fakeFactory();
+        const editor = new ChartEditor({ layout });
+        const ui = (source: ChartEditor, wheel: boolean): ReactNode => (
+            <EditorChart
+                {...baseProps}
+                bars={bars}
+                editor={source}
+                behavior={{ wheel, barStyle: 'ohlc' }}
+                createViewport={factory.create}
+            />
+        );
+        const view = await mount(ui(editor, true));
+        const viewport = only(factory);
+        expect(viewport.behavior().barStyle).toBe('candles');
+        await outside(() => editor.dispatch({ type: 'setBarStyle', style: 'hollowCandles' }));
+        await view.render(ui(editor, false));
+        expect(viewport.behavior()).toMatchObject({ wheel: false, barStyle: 'hollowCandles' });
+        await view.render(ui(new ChartEditor(), false));
+        expect(viewport.behavior().barStyle).toBe('candles');
+        expect(factory.made).toHaveLength(1);
+        await view.unmount();
+    });
+
     test('draws the editor, follows it without rendering, and leaves nothing behind', async () => {
         const factory = fakeFactory();
         const editor = new ChartEditor({ layout, view: { version: 1, time: { kind: 'latest', bars: 5 }, priceRanges: {} } });
@@ -144,10 +168,10 @@ describe('<EditorChart>', () => {
                     {child}
                 </EditorChart>
             );
-            expect(mount(ui)).rejects.toThrow(message);
+            await expect(mount(ui)).rejects.toThrow(message);
         }
         const plain = fakeFactory();
-        expect(
+        await expect(
             mount(
                 <Chart {...baseProps} bars={bars} createViewport={plain.create}>
                     <EditorPane id="main" />
@@ -245,6 +269,6 @@ describe('hooks', () => {
             useChartEditor();
             return null;
         }
-        expect(mount(<Lost />)).rejects.toThrow('useChartEditor must be used inside an <EditorChart>');
+        await expect(mount(<Lost />)).rejects.toThrow('useChartEditor must be used inside an <EditorChart>');
     });
 });

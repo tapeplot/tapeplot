@@ -56,12 +56,9 @@ function watchFonts(): void {
  */
 export function sceneTextMeasure(ctx: MeasureContext, fontFamily: string): MeasureText {
     watchFonts();
-    let current = '';
     const measure = (font: string, text: string): number => {
-        if (font !== current) {
-            ctx.font = font;
-            current = font;
-        }
+        // A drawing keeps this measure across frames. The axes can change the shared context's font in between.
+        if (ctx.font !== font) ctx.font = font;
         measuredTotal++;
         return ctx.measureText(text).width;
     };

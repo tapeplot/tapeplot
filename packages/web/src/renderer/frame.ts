@@ -1,6 +1,17 @@
 import { scaleToYFunction, viewAxis, viewRange } from '@tapeplot/core/internal';
-import type { BarRange, BarSeries, LevelStyle, PaneSeries, PriceScale, Scene, SceneLabels, TimeTick, TimeView } from '@tapeplot/core';
-import { drawDrawings, type FrameDrawings } from '../drawings/drawDrawings';
+import type {
+    BarRange,
+    BarSeries,
+    BarStyle,
+    LevelStyle,
+    PaneSeries,
+    PriceScale,
+    Scene,
+    SceneLabels,
+    TimeTick,
+    TimeView
+} from '@tapeplot/core';
+import { drawDrawings, drawingsInPane, type FrameDrawings } from '../drawings/drawDrawings';
 import { renderScene, type DrawContext, type RenderSceneStats, type SceneProjection } from '../scene/renderScene';
 import { CHROME, withAlpha, type ChartTheme } from '../theme/tokens';
 import { drawAxes } from './drawAxes';
@@ -172,6 +183,8 @@ export interface Frame {
     timeTicks: readonly TimeTick[];
     /** Top to bottom; the first is the main pane, which holds the bars. */
     panes: readonly FramePane[];
+    /** How to draw the main pane's price bars. Defaults to `candles`. */
+    barStyle?: BarStyle;
     maxMarkers: number;
     /** Null when the chart shades no sessions. */
     sessions: FrameSessions | null;
@@ -179,7 +192,7 @@ export interface Frame {
     periods: FramePeriods | null;
     crosshair: FrameCrosshair | null;
     /**
-     * The drawings a person made on the price pane, drawn over its bars and scene and under the crosshair, with their
+     * The drawings a person made on each pane, drawn over its bars and scene and under the crosshair, with their
      * chips on the axes; absent or null for none.
      */
     drawings?: FrameDrawings | null;
@@ -359,7 +372,7 @@ function drawPane(
             drawSeriesLines(ctx, over, geometry, pane.scale);
         };
         drawAllSeries(ctx, frame, geometry, under, pane.scale);
-        if (pane.bars) drawBars(ctx, pane.bars, geometry, theme);
+        if (pane.bars) drawBars(ctx, pane.bars, geometry, theme, frame.barStyle);
         drawSeriesLines(ctx, under, geometry, pane.scale);
         drawPriceLines(ctx, frame, pane, toY);
         if (pane.scene) {
@@ -371,8 +384,8 @@ function drawPane(
         } else if (front) {
             drawFront();
         }
-        const { drawings } = frame;
-        if (drawings && drawings.pane === index) drawDrawings(ctx, drawings, theme, frame.fontFamily, ratio);
+        const drawings = drawingsInPane(frame.drawings, index);
+        if (drawings) drawDrawings(ctx, drawings, theme, frame.fontFamily, ratio);
     } else {
         const banded = pane.series.filter((series) => series.style.band !== undefined);
         if (banded.length > 0) {

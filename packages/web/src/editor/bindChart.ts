@@ -1,6 +1,7 @@
 import type {
     AxisMode,
     BarRange,
+    BarStyle,
     ChartEditor,
     ChartInteraction,
     ChartLayout,
@@ -108,7 +109,7 @@ function seenOn(viewport: CanvasViewportHandle): Seen | null {
 /**
  * Draws a `ChartEditor` on a chart and keeps the two in step: a command changes only what it has to on screen, and what a
  * person does on the chart (a pan, a dragged axis or separator, a drawing) goes to the editor. The editor then owns every
- * pane, series and drawing of the chart, so the viewport must have no panes of its own but the main one; the bars, the
+ * pane, series, bar style and drawing of the chart, so the viewport must have no panes of its own but the main one. The bars, the
  * scenes and any levels of its own are still the host's, through the viewport, by the `paneIndex` of a pane.
  */
 export function bindChart(viewport: CanvasViewportHandle, editor: ChartEditor, options: BindChartOptions): ChartBinding {
@@ -122,6 +123,7 @@ class EditorBinding implements ChartBinding {
     private readonly panes: BoundPane[];
     /** The main pane's scale as the host had it, which `release` puts back. */
     private readonly mainScale: PriceScaleOptions;
+    private readonly mainBarStyle: BarStyle;
     /** The layout on the chart; null before the first, and while one is being drawn. */
     private layout: ChartLayout | null = null;
     /** The price ranges of the view on the chart; null when every pane's is to be looked at again. */
@@ -157,6 +159,7 @@ class EditorBinding implements ChartBinding {
         this.editor = editor;
         this.source = { theme, colors };
         this.mainScale = viewport.priceScaleOptions(0);
+        this.mainBarStyle = viewport.behavior().barStyle ?? 'candles';
         this.mode = viewport.axisMode();
         this.panes = [{ id: editor.layout.panes[0]!.id, drawn: null, range: 'auto', series: [], levels: [] }];
         // The drawings refuse a second owner, so a chart bound already fails here, before anything is changed.
@@ -213,6 +216,11 @@ class EditorBinding implements ChartBinding {
         // Named even when absent, so an option only the layout had goes.
         const { format, padding, floor } = this.mainScale;
         this.viewport.setPriceScale(0, { ...this.mainScale, format, padding, floor });
+        this.syncBarStyle(this.mainBarStyle);
+    }
+
+    private syncBarStyle(barStyle: BarStyle = 'candles'): void {
+        if (this.viewport.behavior().barStyle !== barStyle) this.viewport.setBehavior({ barStyle });
     }
 
     private removeLastPane(): void {
@@ -250,6 +258,7 @@ class EditorBinding implements ChartBinding {
         if (layout !== this.layout) {
             // Until it is all drawn the chart has no layout, so one that could not be drawn is tried again.
             this.layout = null;
+            this.syncBarStyle(layout.barStyle);
             const arranged = this.syncPanes(layout);
             for (const [index, pane] of layout.panes.entries()) this.syncPane(index, pane);
             this.layout = layout;
@@ -360,7 +369,7 @@ class EditorBinding implements ChartBinding {
             const index = position + 1;
             let from = panes.findIndex((pane, at) => at > 0 && pane.id === id);
             if (from < 0) {
-                from = viewport.addPane(1);
+                from = viewport.addPane(1, id);
                 panes.push({ id, drawn: null, range: 'auto', series: [], levels: [] });
                 changed = true;
             }

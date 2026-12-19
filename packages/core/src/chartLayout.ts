@@ -1,3 +1,4 @@
+import { BAR_STYLES, type BarStyle } from './behavior';
 import { deepFreeze } from './deepFreeze';
 import { DRAWING_COLOR_NAMES, type DrawingColorName } from './drawingDocument';
 import { describeJson, JsonFields } from './jsonFields';
@@ -177,6 +178,8 @@ export interface ChartPane {
 export interface ChartLayout {
     readonly version: 1;
     readonly panes: readonly ChartPane[];
+    /** The main pane's price bars. Omitted for the default filled candles. */
+    readonly barStyle?: BarStyle;
 }
 
 /** How much a layout may hold, so that one from an untrusted place cannot stall a page. */
@@ -626,11 +629,17 @@ export function readVersion(fields: StateFields): 1 {
     throw stateFailure(fields.at('version'), `must be 1, the only version this library reads, got ${describeJson(version)}${newer}`);
 }
 
+/** Keep the original version 1 representation for ordinary candles, including when switching back to them. */
+export function layoutOf(panes: readonly ChartPane[], barStyle: BarStyle = 'candles'): ChartLayout {
+    return barStyle === 'candles' ? { version: 1, panes } : { version: 1, panes, barStyle };
+}
+
 /** Checks a layout as `parseChartLayout`, with error paths that start with `path`. */
 export function readLayout(value: unknown, path: string): ChartLayout {
     const fields = new StateFields(value, path);
-    const version = readVersion(fields);
-    const layout: ChartLayout = { version, panes: fields.list('panes', CHART_LAYOUT_LIMITS.panes, readPane) };
+    readVersion(fields);
+    const panes = fields.list('panes', CHART_LAYOUT_LIMITS.panes, readPane);
+    const layout = layoutOf(panes, fields.givenOneOf('barStyle', BAR_STYLES).barStyle);
     fields.done();
     if (layout.panes.length === 0) throw stateFailure(fields.at('panes'), 'must hold at least the main pane');
     assertLayout(layout, path);

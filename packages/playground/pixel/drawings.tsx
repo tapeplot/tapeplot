@@ -1,25 +1,39 @@
 import {
+    ChartEditor,
+    EMPTY_CHART_LAYOUT,
     buildScene,
     createDrawing,
+    indicatorPane,
     TimeIndex,
     tradeRibbonItems,
     type Bar,
+    type ChartPane,
     type Drawing,
     type DrawingAnchor,
     type DrawingDocument,
     type DrawingTool
 } from '@tapeplot/core';
 import { defaultDrawingOptions } from '@tapeplot/core/internal';
-import { Chart, DrawingTools, MainPane, useChartDrawings, type DrawingToolbarLayout } from '@tapeplot/react';
+import {
+    Chart,
+    DrawingManager,
+    DrawingTools,
+    EditorChart,
+    MainPane,
+    useChartDrawings,
+    useEditorState,
+    type DrawingToolbarLayout
+} from '@tapeplot/react';
 import { AXIS_FONT_FAMILY, createCanvasViewport, darkTheme, lightTheme, tradeRibbonStyle, type CanvasViewportHandle } from '@tapeplot/web';
 import { useEffect, useState, type ReactNode } from 'react';
 import { flushSync } from 'react-dom';
 import { createRoot } from 'react-dom/client';
 import { flaggedTrade } from '../fixtures/flaggedTrades';
+import { relativeStrength } from '../fixtures/demoIndicators';
 import { seededRandom, syntheticBars } from '../fixtures/syntheticBars';
 import { chartElement, markFailed, markReady } from './ready';
 
-// Drawings on the price pane. ?case= picks the picture; &theme=light switches theme.
+// Drawings on a chart. ?case= picks the picture; &theme=light switches theme.
 //   grid      one small chart per tool, each with its drawing; &state=selected selects each, &state=placing leaves each
 //             tool armed for the test to place all but its last point. The twelfth chart holds a locked zone, selected,
 //             and a hidden trend line, which is not drawn.
@@ -28,6 +42,7 @@ import { chartElement, markFailed, markReady } from './ready';
 //   crowded   many drawings whose labels and axis chips would cover one another
 //   scene     drawings among trade ribbons and level lines
 //   labels    the grid's retracement and anchored VWAP on its bars at full size, the VWAP selected so its axis chip shows
+//   manager   the drawing manager beside an editable chart with price and RSI drawings, plus a choice of bar styles
 //   tools     the React drawing tools on a chart: the rail at the left (&rail=top along the top), a selected trend
 //             line with its toolbar; &narrow=on in a narrow chart, &size=390x560 in one of that size; &layout= sets the
 //             toolbar's layout; &select=fib or note selects a retracement or a callout instead, and &arm=<tool> arms a tool
@@ -37,8 +52,8 @@ import { chartElement, markFailed, markReady } from './ready';
 
 export interface DrawingsPage {
     bars: Bar[];
-    /** Where bar `index` at `price` is on the page, in chart `chart`'s price pane (0 on a page with one chart). */
-    point?: (chart: number, index: number, price: number) => { x: number; y: number };
+    /** Where bar `index` at `price` is on the page, in chart `chart` (zero-based), on its price pane by default. */
+    point?: (chart: number, index: number, price: number, pane?: number) => { x: number; y: number };
     /** The document the host holds on the controlled page, and every document proposed to it. */
     hostDocument?: () => DrawingDocument;
     proposals?: DrawingDocument[];
@@ -387,6 +402,102 @@ function ToolsPage({ bars }: { bars: Bar[] }): ReactNode {
     );
 }
 
+const rsiPane: ChartPane = {
+    id: 'RSI 14',
+    size: { weight: 0.4 },
+    scale: { mode: 'linear', range: { min: 0, max: 100 } },
+    studies: [
+        {
+            id: 'rsi',
+            name: 'RSI 14',
+            source: 'rsi',
+            params: { length: 14 },
+            hidden: false,
+            levels: [],
+            series: [{ id: 'line', kind: 'line', output: 'value', width: 1.5, color: 'violet', lastValue: { title: 'RSI', tag: true } }]
+        }
+    ]
+};
+
+/** A single history for the manager, tools and layout controls. Removing and restoring RSI keeps its drawings. */
+function ManagerPage({ bars }: { bars: Bar[] }): ReactNode {
+    const [editor] = useState(() => {
+        const at = placer(bars);
+        const pane = indicatorPane(rsiPane.id);
+        return new ChartEditor({
+            layout: { version: 1, barStyle: 'hollowCandles', panes: [...EMPTY_CHART_LAYOUT.panes, rsiPane] },
+            drawings: {
+                version: 1,
+                drawings: [
+                    createDrawing('trendLine', 'trend', [at(12, 0.2), at(68, 0.72)], MINUTE),
+                    createDrawing('horizontalLine', 'upper', [{ time: bars[30].time, price: 70 }], MINUTE, pane),
+                    createDrawing('horizontalLine', 'lower', [{ time: bars[30].time, price: 30 }], MINUTE, pane)
+                ]
+            }
+        });
+    });
+    const [viewport, setViewport] = useState<CanvasViewportHandle | null>(null);
+    const { layout, pendingStudies } = useEditorState(editor);
+    const hasRsi = layout.panes.length > 1;
+    useEffect(() => {
+        publish(viewport);
+        return () => publish(null);
+    }, [viewport]);
+    useEffect(() => {
+        for (const study of pendingStudies)
+            editor.setStudyData(study, {
+                value: relativeStrength(
+                    bars.map((bar) => bar.close),
+                    14
+                )
+            });
+    }, [editor, bars, pendingStudies]);
+    return (
+        <div className="manager-page" style={{ color: theme.text, background: theme.bg }}>
+            <div className="manager-chart">
+                <div role="group" aria-label="Chart settings">
+                    {(
+                        [
+                            ['candles', 'Candles'],
+                            ['hollowCandles', 'Hollow candles'],
+                            ['ohlc', 'OHLC bars']
+                        ] as const
+                    ).map(([style, label]) => (
+                        <button
+                            key={style}
+                            aria-pressed={(layout.barStyle ?? 'candles') === style}
+                            onClick={() => editor.dispatch({ type: 'setBarStyle', style })}
+                        >
+                            {label}
+                        </button>
+                    ))}
+                    <button
+                        aria-pressed={hasRsi}
+                        onClick={() =>
+                            editor.dispatch(hasRsi ? { type: 'removePane', id: rsiPane.id } : { type: 'addPane', pane: rsiPane })
+                        }
+                    >
+                        RSI 14
+                    </button>
+                </div>
+                <EditorChart
+                    editor={editor}
+                    bars={bars}
+                    theme={theme}
+                    barIntervalSeconds={MINUTE}
+                    timeZone="America/New_York"
+                    viewportRef={setViewport}
+                    style={{ flex: 1, minHeight: 0 }}
+                >
+                    <DrawingTools shortcuts={{ h: 'horizontalLine', t: 'trendLine' }} />
+                </EditorChart>
+            </div>
+            {/* Fix the line box in the fixture so each pane heading takes the same space in all three engines. */}
+            <DrawingManager drawings={viewport?.drawings ?? null} theme={theme} style={{ minHeight: 0, lineHeight: '13px' }} />
+        </div>
+    );
+}
+
 function PlayPage({ bars, controlled }: { bars: Bar[]; controlled: boolean }): ReactNode {
     const [document, setDocument] = useState<DrawingDocument>({ version: 1, drawings: [] });
     const [rail, setRail] = useState<'left' | 'top' | 'none'>('left');
@@ -430,16 +541,16 @@ function PlayPage({ bars, controlled }: { bars: Bar[]; controlled: boolean }): R
 }
 
 /** The page point of bar `index` at `price` in chart `chart`, each chart's canvas taken in page order. */
-function pagePoint(chart: number, index: number, price: number): { x: number; y: number } {
+function pagePoint(chart: number, index: number, price: number, pane = 0): { x: number; y: number } {
     const viewport = (window.tapeplotViewports ?? (window.tapeplotViewport ? [window.tapeplotViewport] : []))[chart];
     const canvas = document.querySelectorAll('#chart canvas')[chart];
     if (!viewport || !canvas) throw new Error(`The drawings page has no chart ${chart}`);
-    const coordinates = viewport.coordinates(0);
+    const coordinates = viewport.coordinates(pane);
     const x = coordinates.indexToX(index);
     const y = coordinates.priceToY(price);
     if (x === null || y === null) throw new Error(`Bar ${index} at ${price} has no place in chart ${chart} yet`);
     const box = canvas.getBoundingClientRect();
-    return { x: box.left + x, y: box.top + viewport.paneTop(0) + y };
+    return { x: box.left + x, y: box.top + viewport.paneTop(pane) + y };
 }
 
 async function main(): Promise<void> {
@@ -460,6 +571,16 @@ async function main(): Promise<void> {
         case 'labels':
             labels();
             break;
+        case 'manager': {
+            const element = chartElement();
+            element.className = 'manager';
+            sizeChart(element);
+            const bars = syntheticBars(96);
+            window.drawingsPage = { bars };
+            const root = createRoot(element);
+            flushSync(() => root.render(<ManagerPage bars={bars} />));
+            break;
+        }
         case 'tools':
         case 'play': {
             const element = chartElement();
@@ -480,7 +601,7 @@ async function main(): Promise<void> {
             break;
         }
         default:
-            throw new Error(`?case must be grid, log, crowded, scene, labels, tools or play, got "${kind}"`);
+            throw new Error(`?case must be grid, log, crowded, scene, labels, manager, tools or play, got "${kind}"`);
     }
     const page = window.drawingsPage;
     if (!page) throw new Error('The drawings page set up no drawingsPage');

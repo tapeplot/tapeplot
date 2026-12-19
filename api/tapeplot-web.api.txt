@@ -306,6 +306,7 @@ interface Frame {
     lastIndex: number;
     timeTicks: readonly TimeTick[];
     panes: readonly FramePane[];
+    barStyle?: BarStyle;
     maxMarkers: number;
     sessions: FrameSessions | null;
     periods: FramePeriods | null;
@@ -349,11 +350,8 @@ interface FrameDot {
 }
 
 // FrameDrawings: interface
-interface FrameDrawings {
-    pane: number;
-    drawn: readonly DrawnDrawing[];
-    priceChips: readonly DrawingPriceChip[];
-    timeChips: readonly DrawingTimeChip[];
+interface FrameDrawings extends PaneDrawings {
+    additionalPanes?: readonly PaneDrawings[];
 }
 
 // FrameLevel: interface
@@ -447,6 +445,14 @@ interface MotionQuery {
     readonly matches: boolean;
     addEventListener(type: 'change', listener: () => void): void;
     removeEventListener(type: 'change', listener: () => void): void;
+}
+
+// PaneDrawings: interface
+interface PaneDrawings {
+    pane: number;
+    drawn: readonly DrawnDrawing[];
+    priceChips: readonly DrawingPriceChip[];
+    timeChips: readonly DrawingTimeChip[];
 }
 
 // PlacedLevelLabel: interface

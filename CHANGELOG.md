@@ -4,6 +4,40 @@ Every change to what the packages export or do is listed here, in the format of
 [Keep a Changelog](https://keepachangelog.com/en/1.1.0/). Until 1.0, a minor version may change or remove exports,
 and each such change is listed here (see [docs/api.md](docs/api.md)).
 
+## 0.5.0 - 2026-12-19
+
+### Added
+
+- `<DrawingManager>` and `DrawingManagerProps` in `@tapeplot/react` list drawings by pane, including hidden ones.
+  Select, lock, hide, reorder or delete a drawing and undo or redo with the chart's own history.
+- `DrawingEditor.commandDocument` gives controls the document the next command will use, including pending edits
+  when a host controls the chart.
+- `BarStyle` adds hollow candles and OHLC bars alongside the default filled candles. Set `behavior.barStyle` on a
+  viewport or React chart, or `Frame.barStyle` when rendering a frame. A saved chart uses `ChartLayout.barStyle`
+  and the undoable `setBarStyle` command.
+- Draw on named indicator panes with `addPane(weight, id)`, `<Pane id>`, or a saved layout's pane ids.
+  `DrawingPane`, `DrawingSpace` and `createDrawing` support the stable addresses made by `indicatorPane(id)`.
+  `drawingToolAllowed` identifies the two price-only tools, position and anchored VWAP.
+- `PaneContents.drawingPane` identifies the pane for renderers. `FrameDrawings` accepts additional `PaneDrawings`
+  so one frame can show drawings on multiple scales.
+
+Existing price drawings and layouts keep their version 1 JSON. Readers before 0.5 cannot load a document containing
+an indicator drawing or a layout using a new bar style.
+
+### Changed
+
+- Placement and measuring gestures remember their pane. `DrawingEditor.shownDrawings(space)` returns drawings
+  for that pane. Switching owners clears the selection and any unfinished gesture or text edit.
+- Hiding a drawing clears its selection. Locking or hiding one during a drag discards the unfinished change.
+- The docked toolbar waits for a visible drawing before offering Duplicate and Edit text. Other controls remain
+  available while bars load or an indicator pane is absent. When the toolbar would block a drawing near the bottom
+  of the chart, it moves to the top if there is room.
+
+### Fixed
+
+- Drawing labels keep their own font measurements when the axes use the same canvas between frames.
+- Resizing a chart past the docking threshold no longer triggers a resize observer loop warning.
+
 ## 0.4.1 - 2026-12-17
 
 ### Fixed

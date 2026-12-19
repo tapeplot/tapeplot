@@ -74,7 +74,7 @@ export interface SessionShadingOptions {
 /** The viewport `createCanvasViewport` returns, plus a read-out of what the scene renderer drew. */
 export interface CanvasViewportHandle extends PanedViewport<HTMLCanvasElement> {
     /**
-     * The drawings a person makes on the price pane: the document, history, selection, armed tool, switches and
+     * The drawings on price and named indicator panes, including the document, history, selection, armed tool, switches and
      * commands, and where the selection and a callout being edited are on screen. See `ChartDrawings`.
      */
     readonly drawings: ChartDrawings;

@@ -1,9 +1,8 @@
 # Drawings
 
-The user draws on the price pane with eleven tools: trend line, ray, horizontal line, vertical line, zone, parallel
-channel, Fibonacci retracement, position (a risk-reward box), anchored VWAP, ruler and callout. Every canvas viewport
-has them as `viewport.drawings`, a `ChartDrawings`. `@tapeplot/react` adds the rail, the selected drawing's toolbar and
-the callout editor.
+Draw on price and indicator panes with the same set of controls. Every canvas viewport exposes its tools through
+`viewport.drawings`, a `ChartDrawings`. `@tapeplot/react` adds a tool rail, a toolbar for the selection, a callout editor
+and a [drawing manager](react.md#drawing-manager).
 
 ## The document
 
@@ -37,7 +36,7 @@ export interface DrawingDocument {
 | `ruler`           | two ends                                                          | none                                                                |
 | `callout`         | the point it names, the text box's top-left                       | `text` (one or more lines)                                          |
 
-`createDrawing(tool, id, anchors, intervalSeconds)` makes one with the default style and options.
+`createDrawing(tool, id, anchors, intervalSeconds, pane?)` makes one with the default style and options.
 
 Every drawing has an `id`, unique in its document and at most 128 characters. The editor names each new drawing with
 `newDrawingId()`: `tp-` and 20 random lowercase letters and digits from Web Crypto. So no other editor, tab or device
@@ -47,6 +46,25 @@ can treat one id as one drawing.
 Web Crypto is in every browser. Where it is absent, `newDrawingId` throws. There, or in a test that wants known ids,
 make the `DrawingEditor` (or `ChartDrawings`) with your own generator, `{ newId }`. If it returns an id the document
 already has, it is asked again.
+
+### Indicator panes
+
+The main pane always uses `'price'`, the default for existing drawings. Give a lower pane a stable id to enable drawing
+there. Use `viewport.addPane(0.3, 'rsi')`, `<Pane id="rsi" weight={0.3}>`, or a [saved layout](editor.md#panes) with
+that pane id. An unnamed lower pane continues to work as a display pane. Each id must be unique among the lower
+panes, non-blank, at most 128 characters and different from `__proto__`.
+
+For a drawing made in code, pass `indicatorPane('rsi')` from `@tapeplot/core` as the last argument to `createDrawing`.
+The document stores `pane: "pane:rsi"`. An anchor at `{ time, price: 70 }` then marks 70 on the RSI scale. The first
+point chooses the pane for the entire drawing. All panes share the time axis. Snapping to a bar's open, high, low or
+close applies only on the main pane. Position and anchored VWAP require price bars, so `drawingToolAllowed(tool, pane)`
+returns false for those two tools on an indicator pane.
+
+Moving a pane moves its drawings with it. Removing a pane leaves its drawings in the document and in the manager.
+They appear on the chart again when a pane with that id returns. Use a different id for an unrelated indicator.
+Older documents load unchanged. Upgrade every reader to 0.5 or later before saving drawings on lower panes.
+
+### Anchors and scales
 
 - **Anchors on the time axis**. The axis gives every bar one slot and leaves out
   time when nothing trades, so lines are straight in slots and an anchor is drawn at its slot's center. On a chart of
@@ -90,8 +108,10 @@ latest 100 steps, and a new change clears what could be redone. The selection is
 
 Uncontrolled (the default), the drawings own the document. Controlled (`setControlled(true)`), your app does. Each
 change is proposed to `onDocumentChange`, and drawn once you pass that same document object back to `setDocument`. A
-change made before you answer is worked out from the one proposed before it. Any other document passed in replaces the
-document and clears history. `onSelectionChange`, `onToolChange`, `onSwitchesChange` and
+change made before you answer is worked out from the one proposed before it. `commandDocument` gives the document the
+next command will act on, including unanswered proposals. `document` gives the one on screen. To decline a proposal,
+pass a fresh copy of the document to keep. This clears pending changes and history. Passing the current object again
+does nothing. `onSelectionChange`, `onToolChange`, `onSwitchesChange` and
 `onEditingChange` report the rest.
 
 ## Using the tools
@@ -102,7 +122,7 @@ document and clears history. `onSelectionChange`, `onToolChange`, `onSwitchesCha
   and target, with the stop at half that distance the other way. After a placement the pointer comes back unless
   `keepDrawing` is on. Escape drops the points placed, then disarms, then clears the selection. With a finger, see
   Touch below.
-- **Magnet** (`magnet` switch): time always snaps to a slot; with the magnet on, price snaps to the nearest open, high,
+- **Magnet** (`magnet` switch) always snaps time to a slot. On the main pane it also snaps price to the nearest open, high,
   low or close of that bar within 12 CSS pixels. Ctrl or Cmd held turns it the other way for the
   gesture. Shift keeps a trend line, ray, ruler or channel side level.
 - **Selecting and editing**: a press on a drawing selects it and drags it, and a handle drags its own point; a press
@@ -200,15 +220,17 @@ The toolbar has two layouts, set with `layout` on `<DrawingTools>` or `<DrawingT
 
 - **`floating`**: one bar by the drawing, with its colors, widths, dashes and options, then Lock, Duplicate, Delete and
   Close. It follows the drawing as the chart moves, and is hidden while the drawing is out of view.
-- **`docked`**: one row along the bottom of the chart, over the time axis: Style, Edit text (for a callout), Lock,
-  Duplicate, Delete and **Done**. It never wraps in a chart 320 pixels wide or more, and shows every button's name where
-  there is room. Style opens a panel above the row with the colors, widths, dashes, options and a retracement's levels.
+- **`docked`** puts Style, Edit text (for a callout), Lock, Duplicate, Delete and **Done** in one row over the time axis.
+  When the row would cover the selected drawing and there is space above it, the row moves to the top of the chart.
+  It never wraps in a chart 320 pixels wide or more, and shows every button's name where there is room. Style opens
+  a panel toward the inside of the chart with the colors, widths, dashes, options and a retracement's levels.
   The panel scrolls in a short chart, and closes with Style, Escape or Done, or when another drawing is selected. Every
-  button is at least 44 CSS pixels each way. The row stays while the drawing is out of view.
+  button is at least 44 CSS pixels each way. The row stays while the drawing is out of view. Duplicate and Edit text
+  become available when the drawing is visible on its pane.
 
 `auto`, the default, docks the toolbar where the primary pointer is a finger (`pointer: coarse`) or the chart is narrower
-than 480 pixels (`DRAWING_CHROME.dockedBelow`), and follows a change of either. A rail at the left then ends above the
-row, and scrolls when it is taller than that.
+than 480 pixels (`DRAWING_CHROME.dockedBelow`), and follows a change of either. A rail at the left keeps clear of the
+row and scrolls when it is taller than the space left.
 
 Done and Close clear the selection, and so does Escape in the toolbar (with the Style panel open, Escape closes the
 panel first). After Done, Close or Delete, the chart has the keyboard's focus.

@@ -3,9 +3,11 @@ import {
     DRAWING_ANCHOR_COUNTS,
     defaultDrawingOptions,
     defaultDrawingStyle,
+    drawingToolAllowed,
     type Drawing,
     type DrawingAnchor,
     type DrawingDocument,
+    type DrawingPane,
     type DrawingTool
 } from './drawingDocument';
 import type { DrawingProjection } from './drawingGeometry';
@@ -25,6 +27,8 @@ import { deepFreeze } from './deepFreeze';
 
 /** Where things are on the chart, in both directions, for turning a pointer into a point of data. */
 export interface DrawingSpace extends DrawingProjection {
+    /** The pane these coordinates belong to. Omit for the price pane. */
+    pane?: DrawingPane;
     /** The chart's bar interval in seconds: anchors placed here are stored at it. */
     intervalSeconds: number;
     /** The slot at an x, fractional. */
@@ -35,7 +39,7 @@ export interface DrawingSpace extends DrawingProjection {
     slotTime(slot: number): UnixSeconds;
     /** The open, high, low and close of the bar on a whole slot, or null where there is no bar. */
     bar(slot: number): BarPrices | null;
-    /** How many decimals the price pane writes: placed prices are rounded to them, and a nudge moves one step of them. */
+    /** How many decimals the pane writes. Placed values are rounded to them, and a nudge moves one step of them. */
     priceDecimals: number;
 }
 
@@ -103,7 +107,7 @@ export const MEASURE_ID = '__measure';
  * can take it back.
  */
 export interface FingerPlacement {
-    /** Where it landed, in CSS pixels from the price pane's top-left corner, and the point of data picked there. */
+    /** Where it landed, in CSS pixels from the pane's top-left corner, and the point of data picked there. */
     x: number;
     y: number;
     landed: LocatedPoint;
@@ -124,14 +128,21 @@ export type Gesture =
      * A tool is armed. `points` are the points placed for good. `pressed`: a mouse or pen press placed the last point, and
      * a drag from it places the next on release. `finger`: the finger that will place what it shows when it lifts.
      */
-    | { kind: 'placing'; points: LocatedPoint[]; preview: LocatedPoint | null; pressed: boolean; finger: FingerPlacement | null }
+    | {
+          kind: 'placing';
+          pane?: DrawingPane;
+          points: LocatedPoint[];
+          preview: LocatedPoint | null;
+          pressed: boolean;
+          finger: FingerPlacement | null;
+      }
     /** A press on a drawing, taken by the drawings, not yet a drag. */
     | { kind: 'pressed'; id: string; handle: number | null; x: number; y: number }
     | { kind: 'dragging'; id: string; handle: number | null; x: number; y: number; original: Drawing; draft: Drawing }
     /** A press the drawings took that does nothing more until it ends: a drag of a locked drawing, or one canceled. */
     | { kind: 'held' }
     /** A quick measure: Shift and a drag on an empty chart. `active` while the drag runs; after it, shown until the next press. */
-    | { kind: 'measuring'; from: LocatedPoint; to: LocatedPoint; active: boolean };
+    | { kind: 'measuring'; pane?: DrawingPane; from: LocatedPoint; to: LocatedPoint; active: boolean };
 
 /**
  * The drawings' pointer and key state, as `DrawingEditor.state` gives it: the armed tool, the selection, what is hot and
@@ -159,7 +170,7 @@ export const IDLE_STATE: InteractionState = {
     editing: null
 };
 
-/** Pointer coordinates are CSS pixels from the price pane's top-left corner. */
+/** Pointer coordinates are CSS pixels from the drawing pane's top-left corner. */
 export type InteractionEvent =
     | { type: 'hover'; x: number; y: number; pointer: PointerKind; modifiers: Modifiers }
     | { type: 'leave' }
@@ -217,6 +228,23 @@ interface StepResult {
 const byId = (document: DrawingDocument, id: string | null): Drawing | null =>
     id === null ? null : (document.drawings.find((drawing) => drawing.id === id) ?? null);
 
+const paneOf = (space: DrawingSpace): DrawingPane => space.pane ?? 'price';
+
+/** The first point chooses the pane. Later points cannot reinterpret those values on another scale. */
+function canPlace(gesture: Gesture, tool: DrawingTool, pane: DrawingPane): boolean {
+    if (!drawingToolAllowed(tool, pane)) return false;
+    return gesture.kind !== 'placing' || (!gesture.finger && gesture.points.length === 0) || (gesture.pane ?? 'price') === pane;
+}
+
+/** A host can still be showing the previous frame when a pane or its document changes. */
+function hitInPane(context: StepContext, event: { x: number; y: number; pointer: PointerKind }): DrawingHit | null {
+    if (!context.space) return null;
+    const hit = context.hit(event.x, event.y, event.pointer);
+    if (!hit) return null;
+    const drawing = byId(context.document, hit.id);
+    return drawing && !drawing.hidden && drawing.pane === paneOf(context.space) ? hit : null;
+}
+
 /** A price rounded to the pane's decimals, as it is stored. */
 function roundPrice(price: number, decimals: number): number {
     return Number(price.toFixed(Math.max(0, Math.min(20, decimals))));
@@ -234,7 +262,7 @@ export function locatePoint(space: DrawingSpace, x: number, y: number, magnet: b
     const slot = Math.round(space.xToSlot(x));
     const time = space.slotTime(slot);
     let price = roundPrice(space.yToPrice(y), space.priceDecimals);
-    if (magnet) {
+    if (magnet && paneOf(space) === 'price') {
         const bar = space.bar(slot);
         if (bar) {
             let nearest = MAGNET_DISTANCE;
@@ -317,7 +345,7 @@ const placingNothing = (): Extract<Gesture, { kind: 'placing' }> => ({
 /** The drawing a placement in progress shows: its placed points and the preview. Null before the first point. */
 export function placementDrawing(state: InteractionState, space: DrawingSpace): Drawing | null {
     const { gesture, tool } = state;
-    if (gesture.kind !== 'placing' || tool === null) return null;
+    if (gesture.kind !== 'placing' || tool === null || (gesture.pane ?? 'price') !== paneOf(space)) return null;
     const points = [...gesture.points];
     if (gesture.finger?.drawing) points.push(gesture.finger.landed);
     if (gesture.preview) points.push(gesture.preview);
@@ -325,7 +353,7 @@ export function placementDrawing(state: InteractionState, space: DrawingSpace): 
     return {
         id: PREVIEW_ID,
         tool,
-        pane: 'price',
+        pane: paneOf(space),
         intervalSeconds: space.intervalSeconds,
         anchors: placementAnchors(tool, points, space),
         style: defaultDrawingStyle(tool),
@@ -338,11 +366,11 @@ export function placementDrawing(state: InteractionState, space: DrawingSpace): 
 /** The ruler a quick measure shows, or null when there is none. */
 export function measureDrawing(state: InteractionState, space: DrawingSpace): Drawing | null {
     const { gesture } = state;
-    if (gesture.kind !== 'measuring') return null;
+    if (gesture.kind !== 'measuring' || (gesture.pane ?? 'price') !== paneOf(space)) return null;
     return {
         id: MEASURE_ID,
         tool: 'ruler',
-        pane: 'price',
+        pane: paneOf(space),
         intervalSeconds: space.intervalSeconds,
         anchors: [toAnchor(gesture.from), toAnchor(gesture.to)],
         style: defaultDrawingStyle('ruler'),
@@ -504,7 +532,7 @@ function finishPlacement(
     const drawing = {
         id,
         tool,
-        pane: 'price',
+        pane: paneOf(space),
         intervalSeconds: space.intervalSeconds,
         anchors: placementAnchors(tool, points, space),
         style: defaultDrawingStyle(tool),
@@ -536,14 +564,25 @@ function placePoint(
     const gesture = state.gesture.kind === 'placing' ? state.gesture : placingNothing();
     const points = [...gesture.points, constrainPlacement(tool, gesture.points, point, false)];
     if (points.length >= PLACEMENT_POINTS[tool]) return finishPlacement({ ...state, captured: pressed }, tool, points, context, space);
-    return result({ ...state, captured: pressed, gesture: { kind: 'placing', points, preview: null, pressed, finger: null } }, true);
+    return result(
+        { ...state, captured: pressed, gesture: { kind: 'placing', pane: paneOf(space), points, preview: null, pressed, finger: null } },
+        true
+    );
 }
 
 /**
  * A finger went down while a tool is armed: its point shows under it at once, and is placed when it lifts (see
  * `liftFinger`). The press that places the first of several points shows where it landed and, dragged, draws from there.
  */
-function pressFinger(state: InteractionState, tool: DrawingTool, x: number, y: number, at: LocatedPoint, shift: boolean): StepResult {
+function pressFinger(
+    state: InteractionState,
+    tool: DrawingTool,
+    pane: DrawingPane,
+    x: number,
+    y: number,
+    at: LocatedPoint,
+    shift: boolean
+): StepResult {
     const gesture = state.gesture.kind === 'placing' ? state.gesture : placingNothing();
     const landed = constrainPlacement(tool, gesture.points, at, shift);
     return result(
@@ -551,7 +590,7 @@ function pressFinger(state: InteractionState, tool: DrawingTool, x: number, y: n
             ...state,
             hot: null,
             captured: true,
-            gesture: { ...gesture, preview: landed, pressed: false, finger: { x, y, landed, drawing: false } }
+            gesture: { ...gesture, pane, preview: landed, pressed: false, finger: { x, y, landed, drawing: false } }
         },
         true
     );
@@ -635,7 +674,7 @@ function onKey(state: InteractionState, key: string, modifiers: Modifiers, conte
         return context.canRedo ? result(state, true, null, 'redo') : result(state, false);
     const selected = byId(document, state.selection);
     if (command && !modifiers.alt && !modifiers.shift && lower === 'd') {
-        if (!selected || !space) return result(state, false);
+        if (!selected || !space || selected.pane !== paneOf(space)) return result(state, false);
         const copy = duplicateDrawing(selected, context.newId(), space);
         const index = document.drawings.indexOf(selected) + 1;
         return result({ ...state, selection: copy.id }, true, { type: 'add', drawing: copy, index });
@@ -647,7 +686,7 @@ function onKey(state: InteractionState, key: string, modifiers: Modifiers, conte
             id: selected.id
         });
     }
-    if (key.startsWith('Arrow') && selected && space && state.gesture.kind === 'none') {
+    if (key.startsWith('Arrow') && selected && space && selected.pane === paneOf(space) && state.gesture.kind === 'none') {
         if (selected.locked) return result(state, true);
         const factor = modifiers.shift ? NUDGE_SHIFT_FACTOR : 1;
         const horizontal = key === 'ArrowLeft' ? -factor : key === 'ArrowRight' ? factor : 0;
@@ -698,19 +737,27 @@ export function stepDrawings(state: InteractionState, event: InteractionEvent, c
         }
         case 'hover': {
             if (gesture.kind === 'placing' && tool !== null && space) {
+                if (!canPlace(gesture, tool, paneOf(space))) {
+                    if (gesture.points.length || gesture.finger || !gesture.preview) return result(state, false);
+                    return result({ ...state, gesture: placingNothing() }, false);
+                }
                 if (gesture.points.length === 0 && event.pointer === 'touch') return result(state, false);
                 const point = locatePoint(space, event.x, event.y, settings.magnet !== inverts(event.modifiers));
                 return result(
                     {
                         ...state,
                         hot: null,
-                        gesture: { ...gesture, preview: constrainPlacement(tool, gesture.points, point, event.modifiers.shift) }
+                        gesture: {
+                            ...gesture,
+                            pane: paneOf(space),
+                            preview: constrainPlacement(tool, gesture.points, point, event.modifiers.shift)
+                        }
                     },
                     false
                 );
             }
             if (gesture.kind !== 'none' && gesture.kind !== 'measuring') return result(state, false);
-            const hit = context.hit(event.x, event.y, event.pointer);
+            const hit = hitInPane(context, event);
             const same =
                 hit === state.hot || (hit !== null && state.hot !== null && hit.id === state.hot.id && hit.handle === state.hot.handle);
             return result(same ? state : { ...state, hot: hit }, false);
@@ -719,14 +766,15 @@ export function stepDrawings(state: InteractionState, event: InteractionEvent, c
             const cleared: InteractionState =
                 gesture.kind === 'measuring' && !gesture.active ? { ...state, gesture: { kind: 'none' } } : state;
             if (tool !== null) {
-                if (!space) return result(cleared, false);
+                if (!space || !canPlace(gesture, tool, paneOf(space))) return result(cleared, false);
                 const point = locatePoint(space, event.x, event.y, settings.magnet !== inverts(event.modifiers));
-                if (event.pointer === 'touch') return pressFinger(cleared, tool, event.x, event.y, point, event.modifiers.shift);
+                if (event.pointer === 'touch')
+                    return pressFinger(cleared, tool, paneOf(space), event.x, event.y, point, event.modifiers.shift);
                 const placing = cleared.gesture.kind === 'placing' ? cleared.gesture : null;
                 const constrained = placing ? constrainPlacement(tool, placing.points, point, event.modifiers.shift) : point;
                 return placePoint(cleared, tool, constrained, true, context, space);
             }
-            const hit = context.hit(event.x, event.y, event.pointer);
+            const hit = hitInPane(context, event);
             if (hit && takesPress(cleared, hit, event.pointer)) {
                 return result(
                     {
@@ -742,7 +790,14 @@ export function stepDrawings(state: InteractionState, event: InteractionEvent, c
             }
             if (!hit && event.modifiers.shift && event.pointer !== 'touch' && space) {
                 const point = locatePoint(space, event.x, event.y, settings.magnet !== inverts(event.modifiers));
-                return result({ ...cleared, captured: true, gesture: { kind: 'measuring', from: point, to: point, active: true } }, true);
+                return result(
+                    {
+                        ...cleared,
+                        captured: true,
+                        gesture: { kind: 'measuring', pane: paneOf(space), from: point, to: point, active: true }
+                    },
+                    true
+                );
             }
             return result({ ...cleared, captured: false }, false);
         }
@@ -750,8 +805,10 @@ export function stepDrawings(state: InteractionState, event: InteractionEvent, c
             if (!state.captured) return result(state, false);
             const ending = event.phase === 'end';
             const released = (next: InteractionState): InteractionState => (ending ? { ...next, captured: false } : next);
+            if ((gesture.kind === 'placing' || gesture.kind === 'measuring') && (!space || (gesture.pane ?? 'price') !== paneOf(space)))
+                return result(armed(state, tool), true);
             // A finger's press that places nothing takes back only itself; the points placed before it stay.
-            if (gesture.kind === 'placing' && gesture.finger && ending && (event.canceled || !space))
+            if (gesture.kind === 'placing' && gesture.finger && ending && event.canceled)
                 return result(released({ ...state, gesture: { ...gesture, preview: null, finger: null } }), true);
             if (gesture.kind === 'placing' && tool !== null && space) {
                 const { finger } = gesture;
@@ -769,9 +826,18 @@ export function stepDrawings(state: InteractionState, event: InteractionEvent, c
                 return { ...placed, state: { ...placed.state, captured: false } };
             }
             if (gesture.kind === 'pressed' || gesture.kind === 'dragging') {
-                const drawing = gesture.kind === 'dragging' ? gesture.original : byId(document, gesture.id);
-                if (!drawing || !space) return result(released({ ...state, gesture: { kind: 'held' } }), true);
-                if (drawing.locked) return result(released({ ...state, gesture: ending ? { kind: 'none' } : { kind: 'held' } }), true);
+                const current = byId(document, gesture.id);
+                const drawing = gesture.kind === 'dragging' ? gesture.original : current;
+                if (
+                    !drawing ||
+                    !space ||
+                    !current ||
+                    current.locked ||
+                    current.hidden ||
+                    current.pane !== drawing.pane ||
+                    drawing.pane !== paneOf(space)
+                )
+                    return result(released({ ...state, gesture: ending ? { kind: 'none' } : { kind: 'held' } }), true);
                 if (ending && event.canceled) return result(released({ ...state, gesture: { kind: 'none' } }), true);
                 const anchors =
                     gesture.handle === null
@@ -826,14 +892,14 @@ export function stepDrawings(state: InteractionState, event: InteractionEvent, c
                 return result({ ...state, gesture: next, captured: false }, true);
             }
             // A click the drawings did not take on press: a tap selects what it is on, anywhere else clears the selection.
-            const hit = context.hit(event.x, event.y, event.pointer);
+            const hit = hitInPane(context, event);
             if (hit) return result({ ...state, selection: hit.id, hot: event.pointer === 'touch' ? null : hit, editing: null }, true);
             if (state.selection !== null || state.editing !== null) return result({ ...state, selection: null, editing: null }, false);
             return result(state, false);
         }
         case 'doubleClick': {
             if (tool !== null) return result(state, true);
-            const hit = context.hit(event.x, event.y, event.pointer);
+            const hit = hitInPane(context, event);
             if (!hit) return result(state, false);
             const drawing = byId(document, hit.id);
             if (drawing && drawing.tool === 'callout' && !drawing.locked)

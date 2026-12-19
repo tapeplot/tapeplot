@@ -44,6 +44,7 @@ describe('a chart layout', () => {
 
     const refused: [string, unknown, string, RegExp][] = [
         ['another version', changed(['version'], 2), 'layout.version', /newer version/],
+        ['an unknown price bar style', changed(['barStyle'], 'line'), 'layout.barStyle', /hollowCandles/],
         ['an unknown field', changed(['theme'], 'dark'), 'layout.theme', /is not a field/],
         ['no panes', layoutOf(), 'layout.panes', /main pane/],
         ['a repeated pane', layoutOf(paneOf('a'), paneOf('a')), 'layout.panes[1].id', /earlier pane/],

@@ -555,8 +555,9 @@ export interface PanedViewport<TFrame> extends Viewport<TFrame> {
     /**
      * Adds a pane below the others and returns its index.
      * @param weight Its height relative to the other panes' weights; the main pane starts at 1.
+     * @param id A unique, stable id to enable drawings here. Reusing it restores drawings after removal.
      */
-    addPane(weight: number): PaneIndex;
+    addPane(weight: number, id?: string): PaneIndex;
     /** Removes a pane with its series, levels and scene. The panes below move up one index. Pane 0 cannot be removed. */
     removePane(pane: PaneIndex): void;
     /**

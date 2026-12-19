@@ -36,6 +36,8 @@ export { DRAWING_CHROME, DRAWING_CONTROLS_STYLE } from './drawingChrome';
 export type { DrawingToolbarLayout } from './drawingDock';
 export { DrawingGlyph } from './drawingGlyphs';
 export type { DrawingGlyphName } from './drawingGlyphs';
+export { DrawingManager } from './drawingManager';
+export type { DrawingManagerProps } from './drawingManager';
 export { DrawingPrompt } from './drawingPrompt';
 export type { DrawingPromptProps } from './drawingPrompt';
 export { DrawingRail } from './drawingRail';

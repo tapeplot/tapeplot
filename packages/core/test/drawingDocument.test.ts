@@ -1,6 +1,13 @@
 import { describe, expect, test } from 'bun:test';
 import { DRAWING_ANCHOR_COUNTS, DRAWING_TOOLS, FIBONACCI_LEVELS } from '../src/drawingDocument';
-import { DrawingDocumentError, createDrawing, parseDrawingDocument, type DrawingTool } from '../src/index';
+import {
+    DrawingDocumentError,
+    createDrawing,
+    drawingToolAllowed,
+    indicatorPane,
+    parseDrawingDocument,
+    type DrawingTool
+} from '../src/index';
 import { parseDrawingCommand } from '../src/drawingCommands';
 import { at, documentOf, everyTool, MINUTE } from './drawingFixtures';
 
@@ -33,6 +40,36 @@ describe('the drawings document', () => {
         expect(parseDrawingDocument(json(parsed))).toEqual(parsed);
     });
 
+    test('indicator drawings round-trip with price drawings, including ids that resemble pane addresses', () => {
+        expect(indicatorPane('price')).toBe('pane:price');
+        expect(indicatorPane('pane:price')).toBe('pane:pane:price');
+        const target = indicatorPane('x'.repeat(128));
+        const originals = everyTool();
+        const drawings = [...originals];
+        for (const drawing of originals) {
+            const { tool, id, anchors } = drawing;
+            expect(drawingToolAllowed(tool, 'price')).toBe(true);
+            if (tool === 'position' || tool === 'anchoredVwap') {
+                expect(drawingToolAllowed(tool, target)).toBe(false);
+                expect(() => createDrawing(tool, id, anchors, MINUTE, target)).toThrow(/drawing.pane must be "price"/);
+                expect(failure(documentOf([{ ...drawing, pane: target }])).path).toBe('document.drawings[0].pane');
+            } else {
+                expect(drawingToolAllowed(tool, target)).toBe(true);
+                drawings.push(createDrawing(tool, 'indicator-' + id, anchors, MINUTE, target));
+            }
+        }
+        const document = documentOf(drawings);
+        expect(JSON.stringify(parseDrawingDocument(json(document)))).toBe(JSON.stringify(document));
+    });
+
+    test('pane ids are checked at creation and when loading untrusted JSON', () => {
+        for (const id of ['', '  ', '__proto__', 'a'.repeat(129)]) {
+            expect(() => indicatorPane(id)).toThrow(DrawingDocumentError);
+            const error = failure(changed((d) => (d.drawings[0]!.pane = 'pane:' + id)));
+            expect(error.path).toBe('document.drawings[0].pane');
+        }
+    });
+
     test('every tool is covered and the fixtures have each tool’s anchor count', () => {
         const tools = everyTool().map((drawing) => drawing.tool);
         expect(tools.toSorted()).toEqual([...DRAWING_TOOLS].toSorted());
@@ -56,7 +93,7 @@ describe('the drawings document', () => {
             'document.name',
             /is not a field/
         ],
-        ['another pane', changed((d) => (d.drawings[0]!.pane = 'volume')), 'document.drawings[0].pane', /only pane/],
+        ['an unqualified pane', changed((d) => (d.drawings[0]!.pane = 'volume')), 'document.drawings[0].pane', /pane:<id>/],
         [
             'too few anchors',
             changed((d) => (d.drawings[0]!.anchors = [{ time: 0, price: 1 }])),

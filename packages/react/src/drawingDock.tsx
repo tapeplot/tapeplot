@@ -1,5 +1,5 @@
-import { useCallback, useState, useSyncExternalStore, type CSSProperties, type ReactNode } from 'react';
-import type { ChartTheme } from '@tapeplot/web';
+import { useCallback, useLayoutEffect, useState, useSyncExternalStore, type CSSProperties, type ReactNode } from 'react';
+import type { ChartDrawings, ChartTheme } from '@tapeplot/web';
 import { ControlsStyle, DRAWING_CHROME } from './drawingChrome';
 import { sameContent } from './util';
 
@@ -9,7 +9,8 @@ import { sameContent } from './util';
  */
 
 /**
- * `floating` puts the selected drawing's toolbar by the drawing, `docked` along the bottom of the chart. `auto` docks
+ * `floating` puts the selected drawing's toolbar by the drawing, `docked` along the bottom of the chart (the top if
+ * the row would cover the selection and there is room above). `auto` docks
  * it where the primary pointer is a finger or the chart is narrower than `DRAWING_CHROME.dockedBelow`, and follows a
  * change of either.
  */
@@ -19,6 +20,9 @@ type Edge = 'top' | 'right' | 'bottom' | 'left';
 
 /** What the controls need to know of the box they are in. */
 interface ChartBox {
+    /** Vertical limits for the dock, in chart coordinates after allowing for the device's safe area. */
+    safeTop: number;
+    safeBottom: number;
     /** Narrower than `DRAWING_CHROME.dockedBelow`. A box with no width is not laid out, and is not narrow. */
     narrow: boolean;
     /** How far each edge of the box is from the same edge of the window, in whole CSS pixels and at most `FAR`. */
@@ -27,17 +31,29 @@ interface ChartBox {
 
 /** Farther from the window's edge than any safe area reaches, so a box there needs none and is not measured closer. */
 const FAR = 100;
-const UNMEASURED: ChartBox = { narrow: false, edges: { top: FAR, right: FAR, bottom: FAR, left: FAR } };
+const UNMEASURED: ChartBox = { safeTop: 0, safeBottom: 0, narrow: false, edges: { top: FAR, right: FAR, bottom: FAR, left: FAR } };
 
-function readBox(element: HTMLElement): ChartBox {
+// Let the browser resolve the same insets for hit clearance that it uses to lay out the controls.
+const safeArea = {
+    '--tapeplot-safe-top': 'env(safe-area-inset-top, 0px)',
+    '--tapeplot-safe-bottom': 'env(safe-area-inset-bottom, 0px)'
+} as CSSProperties;
+
+function readBox(element: HTMLElement, probe: HTMLElement): ChartBox {
     const box = element.getBoundingClientRect();
     const distance = (pixels: number): number => Math.min(FAR, Math.round(Math.abs(pixels)));
+    const top = distance(box.top);
+    const bottom = distance(window.innerHeight - box.bottom);
+    const css = window.getComputedStyle(probe);
+    const inset = (edge: 'top' | 'bottom'): number => parseFloat(css.getPropertyValue(`--tapeplot-safe-${edge}`)) || 0;
     return {
+        safeTop: Math.max(0, inset('top') - top),
+        safeBottom: element.clientHeight - Math.max(0, inset('bottom') - bottom),
         narrow: element.clientWidth > 0 && element.clientWidth < DRAWING_CHROME.dockedBelow,
         edges: {
-            top: distance(box.top),
+            top,
             right: distance(window.innerWidth - box.right),
-            bottom: distance(window.innerHeight - box.bottom),
+            bottom,
             left: distance(box.left)
         }
     };
@@ -54,17 +70,20 @@ export function useChartBox(): [ref: (element: HTMLElement | null) => (() => voi
         const parent = element.parentElement;
         if (!parent) throw new Error('The drawing controls have no parent element to be placed in');
         const read = (): void => {
-            const next = readBox(parent);
+            const next = readBox(parent, element);
             setBox((previous) => (sameContent(previous, next) ? previous : next));
         };
         read();
         const observer = typeof ResizeObserver === 'undefined' ? null : new ResizeObserver(read);
-        observer?.observe(parent);
+        // Crossing the docking breakpoint mounts new controls during a resize delivery. Measure immediately
+        // above, but start observing next frame so the same box isn't observed again inside that delivery.
+        const start = observer ? window.requestAnimationFrame(() => observer.observe(parent)) : null;
         // Scrolling moves the box in the window, whichever element scrolls, so it is heard on its way down.
         const scrolled = { capture: true, passive: true };
         window.addEventListener('resize', read);
         window.addEventListener('scroll', read, scrolled);
         return () => {
+            if (start !== null) window.cancelAnimationFrame(start);
             observer?.disconnect();
             window.removeEventListener('resize', read);
             window.removeEventListener('scroll', read, scrolled);
@@ -75,7 +94,7 @@ export function useChartBox(): [ref: (element: HTMLElement | null) => (() => voi
 
 /** The element `useChartBox` measures from: it takes no room, no pointer and no reader's attention. */
 export function BoxProbe({ measure }: { measure: (element: HTMLElement | null) => (() => void) | undefined }): ReactNode {
-    return <div ref={measure} aria-hidden style={{ position: 'absolute', width: 0, height: 0, pointerEvents: 'none' }} />;
+    return <div ref={measure} aria-hidden style={{ ...safeArea, position: 'absolute', width: 0, height: 0, pointerEvents: 'none' }} />;
 }
 
 const COARSE_POINTER = '(pointer: coarse)';
@@ -108,16 +127,37 @@ export function safeInset(edge: Edge, distance: number): string {
 /** The height of a docked row with its frame: what a rail at the chart's side leaves free for it. */
 export const DOCKED_ROW_HEIGHT = DRAWING_CHROME.dockedButton + 2 * (DRAWING_CHROME.padding + 1);
 
+/** Keep a low handle reachable. The rail and toolbar change ends together, only when the selection needs the space. */
+export function useDockAtTop(drawings: ChartDrawings | null, { safeTop, safeBottom }: ChartBox): boolean {
+    const [atTop, setAtTop] = useState(false);
+    useLayoutEffect(() => {
+        if (!drawings) return;
+        const clearance = DOCKED_ROW_HEIGHT + 2 * DRAWING_CHROME.toolbarGap;
+        // A document edit invalidates the selection's old bounds. Wait for the next drawn frame before
+        // changing ends, so editing a color or locking a line cannot send the controls back and forth.
+        const place = (): void => {
+            const box = drawings.selectionBounds();
+            setAtTop(
+                drawings.editing === null && box !== null && box.top >= safeTop + clearance && box.top + box.height > safeBottom - clearance
+            );
+        };
+        place();
+        return drawings.onFramed(place);
+    }, [drawings, safeTop, safeBottom]);
+    return drawings !== null && atTop;
+}
+
 /** The height of the chart's time axis, which a docked row lies over. */
 const TIME_AXIS_HEIGHT = 26;
 
 /**
- * The place along the chart's bottom edge that the docked toolbar and the prompt share. It covers the chart without
+ * The place along the chart's edge that the docked toolbar and the prompt share. It covers the chart without
  * taking its presses, so what is in it can grow up to the chart's top and no further. A row there covers the time axis,
  * and the margin beside and below it is cleared so that no cut-off piece of a time shows there.
  */
 export function Dock({
     name,
+    drawings,
     theme,
     nonce,
     className,
@@ -126,14 +166,17 @@ export function Dock({
 }: {
     /** The controls' name in `data-tapeplot-controls`; absent while there is nothing to see in the dock. */
     name: string | undefined;
+    /** A toolbar may move to the top to keep its selection clear. The prompt always stays at the bottom. */
+    drawings?: ChartDrawings;
     theme: ChartTheme;
     nonce: string | undefined;
     className: string | undefined;
     style: CSSProperties | undefined;
     children: ReactNode;
 }): ReactNode {
-    const [measure, { edges }] = useChartBox();
-    const inset = (edge: Edge): string => `calc(${DRAWING_CHROME.toolbarGap}px + ${safeInset(edge, edges[edge])})`;
+    const [measure, box] = useChartBox();
+    const atTop = useDockAtTop(drawings ?? null, box);
+    const inset = (edge: Edge): string => `calc(${DRAWING_CHROME.toolbarGap}px + ${safeInset(edge, box.edges[edge])})`;
     return (
         <div
             ref={measure}
@@ -141,13 +184,14 @@ export function Dock({
             data-tapeplot-dock=""
             className={className}
             style={{
+                ...safeArea,
                 position: 'absolute',
                 top: inset('top'),
                 right: inset('right'),
                 bottom: inset('bottom'),
                 left: inset('left'),
                 display: 'flex',
-                flexDirection: 'column',
+                flexDirection: atTop ? 'column-reverse' : 'column',
                 justifyContent: 'flex-end',
                 gap: DRAWING_CHROME.groupGap,
                 pointerEvents: 'none',
@@ -156,7 +200,7 @@ export function Dock({
             }}
         >
             <ControlsStyle nonce={nonce} />
-            {name !== undefined && (
+            {name !== undefined && !atTop && (
                 <div
                     aria-hidden
                     style={{

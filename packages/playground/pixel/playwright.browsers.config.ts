@@ -36,8 +36,7 @@ const COLOR_THRESHOLD = 0.2;
  * centered time chip, a level label's price after its title, a lower pane's reading after its name, or a scene
  * label's place or the edge of its box, by a pixel. A story's chart with a decision card on it differs by some 500
  * more: the masked card's box is a pixel or two taller or shorter, or docked a pixel higher, as Firefox sets the
- * card's HTML text. The words on the docked drawing controls are HTML text too, and are all that
- * differs in their pictures.
+ * card's HTML text. The words on the docked drawing controls and in the drawing manager are HTML text too.
  */
 const FIREFOX_ALLOWANCES: Record<string, number> = {
     'balance-crosshair': 4,
@@ -72,6 +71,8 @@ const FIREFOX_ALLOWANCES: Record<string, number> = {
     'drawings-grid-selected-light': 225,
     'drawings-log': 12,
     'drawings-log-light': 11,
+    'drawings-manager-hollow': 655,
+    'drawings-manager-ohlc-light': 663,
     'drawings-tools': 4,
     'drawings-tools-light': 6,
     'drawings-tools-narrow': 4,
@@ -232,6 +233,8 @@ const WEBKIT_ALLOWANCES: Record<string, number> = {
     'drawings-labels-light': 1193,
     'drawings-log': 1162,
     'drawings-log-light': 1360,
+    'drawings-manager-hollow': 1344,
+    'drawings-manager-ohlc-light': 1511,
     'drawings-scene': 1506,
     'drawings-scene-light': 1831,
     'drawings-tools': 1218,

@@ -106,13 +106,73 @@ These components are HTML, drawn in the chart's theme and font.
 The drawing tools' React controls are described in [Drawings](drawings.md#the-controls-in-react), and the trade-story
 player in [Playing a story](story-player.md#the-player).
 
+## Drawing manager
+
+Add `<DrawingManager>` to browse every drawing, including hidden ones. The list shows the frontmost drawing first
+on each pane. Select a row to select that drawing on the chart, or select it again to clear the selection. The arrows
+move it one place toward the front or back of its pane. A lock prevents dragging. Hiding a drawing keeps it in the
+document, and the panel's eye switch hides the whole chart's drawings without changing those individual choices.
+Use Up and Down to move between drawings and Left and Right to move between a drawing's controls.
+
+The panel shares the chart's undo and redo history. With `<EditorChart>`, this includes changes to the rest of the
+chart. Set `readOnly` for a list that follows the selection and offers no controls. This applies only to the panel.
+
+When your app controls the drawing document, the list follows the document you pass back. Accept a proposed
+change by passing back the same object you received from `onDocumentChange`. To decline it, pass a fresh
+document with the drawings you want to keep.
+
+Use `useChartDrawings()` inside a chart or take its drawings from `viewportRef` to place the panel beside it.
+The lower pane's stable `id` keeps its drawings associated with RSI when the panes move. Its drawings stay in the
+list even while that pane is absent.
+
+<!-- example: examples/guides/drawing-manager.tsx -->
+
+```tsx
+import type { Bar, DrawingDocument } from '@tapeplot/core';
+import { Chart, DrawingManager, DrawingTools, LineSeries, MainPane, Pane } from '@tapeplot/react';
+import { darkTheme, type CanvasViewportHandle } from '@tapeplot/web';
+import { useState, type ReactNode } from 'react';
+
+/** The panel sits beside the chart, or wraps below it on a narrow screen. */
+export function ChartWithManager({
+    bars,
+    rsi,
+    saved
+}: {
+    bars: readonly Bar[];
+    rsi: readonly number[];
+    saved?: DrawingDocument;
+}): ReactNode {
+    const [viewport, setViewport] = useState<CanvasViewportHandle | null>(null);
+    return (
+        <div style={{ display: 'flex', flexWrap: 'wrap', gap: 8 }}>
+            <Chart
+                viewportRef={setViewport}
+                theme={darkTheme}
+                bars={bars}
+                barIntervalSeconds={60}
+                timeZone="UTC"
+                style={{ flex: '2 1 480px', minWidth: 0, height: 400 }}
+            >
+                <MainPane />
+                <Pane id="rsi" weight={0.3} scale={{ range: { min: 0, max: 100 } }}>
+                    <LineSeries values={rsi} style={{ name: 'RSI 14', color: '#B18CF2', width: 1.5 }} />
+                </Pane>
+                <DrawingTools defaultDocument={saved} />
+            </Chart>
+            <DrawingManager drawings={viewport?.drawings ?? null} theme={darkTheme} style={{ flex: '1 1 320px', maxHeight: 400 }} />
+        </div>
+    );
+}
+```
+
 ## Content Security Policy
 
 What the packages put in a page, for an app whose Content-Security-Policy restricts styles:
 
-- **One `<style>` element**, and nothing else of the kind: the drawing controls' style sheet, which `<DrawingRail>`,
-  `<DrawingToolbar>` and `<DrawingPrompt>` (and so `<DrawingTools>`) render. React hoists it into the document's head,
-  or the shadow root the controls are in, once however many controls render it. Its text is `DRAWING_CONTROLS_STYLE`.
+- **One `<style>` element** shared by `<DrawingManager>`, `<DrawingRail>`, `<DrawingToolbar>`, `<DrawingPrompt>` and
+  `<DrawingTools>`. React hoists it once into the document's head or the controls' shadow root, however many controls
+  render it. Its text is `DRAWING_CONTROLS_STYLE`.
   A policy without `'unsafe-inline'` in `style-src` can allow it in one of two ways:
     - By a nonce, given to each control as `nonce` (`<DrawingTools nonce={nonce} />`, the same on every control of a
       page). A page rendered on the server gives React's server render the same nonce through its own `nonce` option.

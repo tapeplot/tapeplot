@@ -94,6 +94,21 @@ function DrawingGlyph({ name, size }: {
 // DrawingGlyphName: type
 type DrawingGlyphName = DrawingTool | 'pointer' | 'magnet' | 'keepDrawing' | 'hideAll' | 'removeAll' | 'lock' | 'unlock' | 'duplicate' | 'delete' | 'extendLeft' | 'extendRight' | 'measure' | 'levels' | 'text' | 'axisLabel' | 'midline' | 'logSpacing' | 'confirm' | 'cancel';
 
+// DrawingManager: function
+function DrawingManager({ drawings, theme, fontFamily, readOnly, label, nonce, className, style }: DrawingManagerProps): ReactNode;
+
+// DrawingManagerProps: interface
+interface DrawingManagerProps {
+    drawings: ChartDrawings | null;
+    theme: ChartTheme;
+    fontFamily?: string;
+    readOnly?: boolean;
+    label?: string;
+    nonce?: string;
+    className?: string;
+    style?: CSSProperties;
+}
+
 // DrawingPrompt: function
 function DrawingPrompt({ drawings, theme, fontFamily, nonce, className, style }: DrawingPromptProps): ReactNode;
 
@@ -279,7 +294,9 @@ interface PanePoint {
 }
 
 // PaneProps: type
-type PaneProps = MainPaneProps & ({
+type PaneProps = MainPaneProps & {
+    id?: string;
+} & ({
     weight: number;
 } | {
     height: number;

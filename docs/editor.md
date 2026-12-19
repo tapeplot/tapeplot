@@ -107,7 +107,7 @@ while each keeps its own drawings:
 
 | Part       | Holds                                                         | Changed by                         | Undo |
 | ---------- | ------------------------------------------------------------- | ---------------------------------- | ---- |
-| `layout`   | panes, their sizes and price scales, and the studies in each  | commands, and dragging a separator | yes  |
+| `layout`   | bar style, panes, their sizes, price scales and studies       | commands, and dragging a separator | yes  |
 | `drawings` | the [drawing document](drawings.md#the-document)              | commands, and drawing on the chart | yes  |
 | `view`     | the stretch of time shown, and price ranges dragged by a user | panning, zooming, and `setView`    | no   |
 
@@ -119,11 +119,19 @@ same checks on what it is given.
 `editor.load({ layout, view, drawings })` replaces the parts you pass, as for another instrument. Loading is not a step of
 undo, and undo forgets its earlier steps for those parts only.
 
+### Price bar style
+
+Use `editor.dispatch({ type: 'setBarStyle', style: 'ohlc' })` to change how the main pane draws prices.
+The editor owns this setting while bound, including in `<EditorChart>`. The [three styles](charts.md#price-bar-styles)
+are `candles`, `hollowCandles` and `ohlc`. The editor saves the choice in `layout.barStyle` and leaves the field out
+for ordinary candles, so earlier layouts open as before. A reader from before 0.5 rejects a layout with the new field.
+
 ### Panes
 
 `layout.panes[0]` is the main pane, with the bars; it cannot be moved or removed. Each pane has an `id` of your choosing, a
 `size` (`{ weight }`, its share of the height, or `{ height }` in CSS pixels), a price `scale`, and its `studies`, drawn in
-order with the first at the bottom.
+order with the first at the bottom. A lower pane's id also identifies its [drawings](drawings.md#indicator-panes).
+Moving a pane keeps them with it. Removing it keeps them in the document for when that id returns.
 
 ### Studies
 
@@ -189,7 +197,8 @@ included. Return what is wrong, or null.
 | `moveStudy` `{ id, pane }` or `{ id, newPane }`   | moves it, with the same choices as `addStudy`                           |
 | `removeStudy` `{ id }`                            | removes it                                                              |
 | `addPane`, `updatePane`, `movePane`, `removePane` | the same for panes                                                      |
-| `replaceLayout` `{ layout }`                      | replaces every pane, as a template does, and can be undone              |
+| `setBarStyle` `{ style }`                         | changes the [price bar style](#price-bar-style)                         |
+| `replaceLayout` `{ layout }`                      | replaces the bar style and every pane, as a template does               |
 | `drawings` `{ command }`                          | makes a [drawing command](drawings.md)                                  |
 | `batch` `{ commands }`                            | makes up to 256 changes as one step                                     |
 
@@ -211,7 +220,8 @@ chart, and what the user does on the chart goes to the editor. The editor then o
 Bars, scenes and levels of your own still go on through the viewport; `binding.paneIndex(id)` says where a pane is now.
 
 - Change the theme with `binding.setTheme(theme)`, so the layout's colors follow it.
-- Call `binding.release()` before you destroy the viewport. The editor keeps everything, and can be drawn again.
+- Call `binding.release()` before you destroy the viewport. This restores the viewport's original bar style.
+  The editor keeps everything and can be drawn again.
 - An editor draws one chart at a time.
 - The view you load or set stays through new bars, a new size and a wider price axis, until someone moves the chart.
 - On a chart of times, columns colored `barDirection` all take one color, that of a flat bar, since times have no direction.

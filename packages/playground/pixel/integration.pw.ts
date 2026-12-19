@@ -555,8 +555,6 @@ async function lateFont(
             destroyed.destroy();
             fonts.removeEventListener = removeListener;
 
-            let draws = 0;
-            viewport.on('draw', () => draws++);
             // A monospaced face, wider than the default serif face at every digit.
             const face = new FontFace(
                 family,
@@ -564,9 +562,18 @@ async function lateFont(
                     ? `url(${url})`
                     : 'local("Courier New"), local("Courier"), local("Liberation Mono"), local("DejaVu Sans Mono")'
             );
+            // Firefox can deliver the font set's completion late enough that two animation frames have
+            // already passed after face.load(). Wait for the actual chart redraw with the loaded face.
+            let draws = 0;
+            const redrawn = new Promise<void>((resolve) => {
+                viewport.on('draw', () => {
+                    draws++;
+                    if (face.status === 'loaded') resolve();
+                });
+            });
             fonts.add(face);
             await face.load();
-            await kit.frames();
+            await redrawn;
             return { before, after: viewport.neededPriceAxisWidth(), draws, removed, range: viewport.visibleRange() };
         },
         { source, url: LATE_FONT_PATH }

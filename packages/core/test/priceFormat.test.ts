@@ -119,6 +119,7 @@ describe('behavior switches', () => {
             separatorDrag: true,
             keyboard: true,
             crosshairPrice: true,
+            barStyle: 'candles',
             lastPrice: 'lineAndTag',
             lastPriceChange: 'previousClose',
             periodBands: true,
@@ -135,6 +136,7 @@ describe('behavior switches', () => {
 
     test('a value a switch cannot take is refused, naming the switch', () => {
         expect(() => changeBehavior(DEFAULT_BEHAVIOR, { wheel: 'no' as never })).toThrow('Behavior wheel must be true or false');
+        expect(() => changeBehavior(DEFAULT_BEHAVIOR, { barStyle: 'line' as never })).toThrow('Behavior barStyle');
         expect(() => changeBehavior(DEFAULT_BEHAVIOR, { lastPrice: 'line' as never })).toThrow('lastPrice must be lineAndTag, tag or none');
         expect(() => changeBehavior(DEFAULT_BEHAVIOR, { rightMargin: -1 })).toThrow('rightMargin must be a finite number of slots');
         expect(() => changeBehavior(DEFAULT_BEHAVIOR, { lastPriceChange: 'day' as never })).toThrow(

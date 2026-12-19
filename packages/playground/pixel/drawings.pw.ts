@@ -29,14 +29,14 @@ function twoFrames(page: Page): Promise<void> {
  * Where bar `index` at `price` is on the page, in chart `chart`, to the nearest whole pixel: engines differ in what
  * they do with a fraction of a pixel in a mouse event, so a test's pointer stays on whole pixels.
  */
-async function pointOf(page: Page, index: number, price: number, chart = 0): Promise<{ x: number; y: number }> {
+async function pointOf(page: Page, index: number, price: number, chart = 0, pane = 0): Promise<{ x: number; y: number }> {
     const point = await page.evaluate(
-        ({ chart, index, price }) => {
+        ({ chart, index, price, pane }) => {
             const point = window.drawingsPage?.point;
             if (!point) throw new Error('The drawings page has no point helper');
-            return point(chart, index, price);
+            return point(chart, index, price, pane);
         },
-        { chart, index, price }
+        { chart, index, price, pane }
     );
     return { x: Math.round(point.x), y: Math.round(point.y) };
 }
@@ -199,6 +199,8 @@ test.describe('drawings: pictures', () => {
                     const point = await at(chart, n);
                     await page.mouse.click(point.x, point.y);
                 }
+                // Let the first Fibonacci labels and the axes draw before measuring a new set on the next frame.
+                if (tool === 'fibRetracement') await twoFrames(page);
                 const next = await at(chart, placed[tool]);
                 await page.mouse.move(next.x, next.y);
             }
@@ -457,6 +459,196 @@ test.describe('drawings: docked controls', () => {
         // 20 pixels of the area's 34 are below a chart that ends 20 short of the window's bottom.
         expect(await below(0, 680)).toEqual({ row: 22, rail: 8 });
         expect(await below(0, 600)).toEqual({ row: 8, rail: 8 });
+
+        // This line clears a plain bottom row. The home indicator pushes the row high enough to block it.
+        await openFixture(page, 'drawings.html?case=play&size=390x700');
+        await page.getByRole('button', { name: 'Horizontal line', exact: true }).tap();
+        await page.touchscreen.tap(125, 617);
+        await twoFrames(page);
+        const row = await boxOf(page, DOCKED_ROW);
+        const rail = await boxOf(page, '[data-tapeplot-controls="rail"]');
+        expect(row.top).toBe(47 + 8);
+        expect(rail.top).toBe(row.bottom + 8);
+        expect(rail.bottom).toBeLessThanOrEqual(700 - 34 - 8);
+        expect(await page.evaluate(() => document.elementFromPoint(125, 617)?.tagName)).toBe('CANVAS');
+    });
+});
+
+test.describe('drawings: manager', () => {
+    test.use({ viewport: { width: 1200, height: 700 } });
+
+    for (const light of [false, true]) {
+        const name = light ? 'drawings-manager-ohlc-light' : 'drawings-manager-hollow';
+        test(name, async ({ page }) => {
+            await openFixture(page, `drawings.html?case=manager${light ? '&theme=light' : ''}`);
+            if (light) await page.getByRole('button', { name: 'OHLC bars' }).click();
+            else await page.getByRole('button', { name: 'Horizontal line · 30' }).click();
+            await page.mouse.move(1100, 500);
+            await twoFrames(page);
+            await expect(page.locator('#chart')).toHaveScreenshot(`${name}.png`);
+        });
+    }
+
+    test('resizing through the dock breakpoint keeps the selection without a resize loop', async ({ page }) => {
+        await page.setViewportSize({ width: 830, height: 650 });
+        await openFixture(page, 'drawings.html?case=manager');
+        await page.getByRole('button', { name: 'Horizontal line · 30' }).click();
+        const errors = await page.evaluateHandle(() => {
+            const messages: string[] = [];
+            window.addEventListener('error', (event) => messages.push(event.message));
+            return messages;
+        });
+        // The manager and gutter take 350 pixels, so the chart crosses from 480 to 479 pixels and back.
+        for (const width of [829, 830, 829]) {
+            await page.setViewportSize({ width, height: 650 });
+            await expect(page.locator(DOCKED_ROW)).toHaveCount(width === 829 ? 1 : 0);
+            await twoFrames(page);
+            expect(await page.evaluate(() => window.tapeplotViewport?.drawings.selection)).toBe('lower');
+        }
+        expect(await errors.jsonValue()).toEqual([]);
+    });
+
+    test('keyboard selection, order, visibility and deletion share the chart history', async ({ page }) => {
+        await openFixture(page, 'drawings.html?case=manager');
+        const manager = page.getByRole('region', { name: 'Drawings' });
+        const lower = manager.getByRole('toolbar', { name: 'Horizontal line · 30' });
+        const select = lower.getByRole('button', { name: 'Horizontal line · 30' });
+        const before = await documentOf(page);
+        const undo = manager.getByRole('button', { name: 'Undo' });
+        const redo = manager.getByRole('button', { name: 'Redo' });
+        await manager.getByRole('button', { name: /^Trend line/ }).press('ArrowDown');
+        await expect(select).toBeFocused();
+        await page.keyboard.press('Enter');
+        expect(await page.evaluate(() => window.tapeplotViewport?.drawings.selection)).toBe('lower');
+        await page.keyboard.press('ArrowRight');
+        await expect(lower.getByRole('button', { name: 'Lock' })).toBeFocused();
+        await page.keyboard.press('Enter');
+        expect((await documentOf(page)).drawings[2].locked).toBe(true);
+        await lower.getByRole('button', { name: 'Send backward' }).press('Enter');
+        await expect(select).toBeFocused();
+        expect((await documentOf(page)).drawings.map((d) => d.id)).toEqual(['trend', 'lower', 'upper']);
+        await lower.getByRole('button', { name: 'Hide' }).click();
+        await expect(select).toBeDisabled();
+        expect(await page.evaluate(() => window.tapeplotViewport?.drawings.selection)).toBeNull();
+        await lower.getByRole('button', { name: 'Delete' }).press('Enter');
+        await expect(manager.getByRole('button', { name: 'Horizontal line · 70' })).toBeFocused();
+        await expect(lower).toHaveCount(0);
+        await undo.click();
+        await expect(select).toBeDisabled();
+        await redo.click();
+        await expect(lower).toHaveCount(0);
+        for (let i = 0; i < 4; i++) await undo.click();
+        expect(await documentOf(page)).toEqual(before);
+        await expect(undo).toBeDisabled();
+    });
+
+    test('draw on the RSI scale, change bar styles and undo without moving the chart', async ({ page }) => {
+        await openFixture(page, 'drawings.html?case=manager');
+        const before = await documentOf(page);
+        const range = await visibleRange(page);
+        const from = await pointOf(page, 28, 40, 0, 1);
+        const to = await pointOf(page, 63, 60, 0, 1);
+        await page.getByRole('button', { name: 'Trend line', exact: true }).click();
+        await page.mouse.click(from.x, from.y);
+        await page.mouse.click(to.x, to.y);
+        const drawn = await documentOf(page);
+        expect(drawn.drawings).toHaveLength(4);
+        const line = drawn.drawings[3];
+        expect([line.pane, line.tool]).toEqual(['pane:RSI 14', 'trendLine']);
+        expect(line.anchors.map((point) => Math.round(point.price))).toEqual([40, 60]);
+        await expect(page.getByRole('list', { name: 'RSI 14' }).getByRole('listitem')).toHaveCount(3);
+
+        const style = () => page.evaluate(() => window.tapeplotViewport?.behavior().barStyle);
+        const undo = page.getByRole('button', { name: 'Undo', exact: true });
+        for (const [name, expected] of [
+            ['OHLC bars', 'ohlc'],
+            ['Candles', 'candles']
+        ]) {
+            await page.getByRole('button', { name, exact: true }).click();
+            await twoFrames(page);
+            expect(await style()).toBe(expected);
+            expect(await documentOf(page)).toEqual(drawn);
+            expect(await pointOf(page, 63, 60, 0, 1)).toEqual(to);
+            expect(await visibleRange(page)).toEqual(range);
+        }
+        await undo.click();
+        expect(await style()).toBe('ohlc');
+        await undo.click();
+        expect(await style()).toBe('hollowCandles');
+        await undo.click();
+        expect(await documentOf(page)).toEqual(before);
+    });
+});
+
+test.describe('drawings: manager on a phone', () => {
+    test.use({ hasTouch: true, viewport: { width: 320, height: 640 } });
+
+    test('the dock stays put while editing the style of a low line', async ({ page }) => {
+        await openFixture(page, 'drawings.html?case=manager');
+        await page.getByRole('button', { name: 'Horizontal line · 30' }).tap();
+        await page.getByRole('button', { name: 'Style', exact: true }).tap();
+        // The document changes before the next canvas frame. A check after both would miss a one-frame jump.
+        const positions = await page.locator(DOCKED_ROW).evaluateHandle((row) => {
+            const tops = new Set([row.getBoundingClientRect().top]);
+            const observer = new MutationObserver(() => tops.add(row.getBoundingClientRect().top));
+            observer.observe(row.parentElement!, { attributes: true, attributeFilter: ['style'] });
+            return { tops, observer };
+        });
+        const blue = page.getByRole('button', { name: /^Color: blue$/i });
+        await blue.tap();
+        await expect(blue).toHaveAttribute('aria-pressed', 'true');
+        await twoFrames(page);
+        expect(
+            await positions.evaluate(({ tops, observer }) => {
+                observer.disconnect();
+                return [...tops];
+            })
+        ).toHaveLength(1);
+    });
+
+    test('an absent pane keeps its drawings, but a duplicate needs the pane back', async ({ page }) => {
+        await openFixture(page, 'drawings.html?case=manager');
+        const before = await documentOf(page);
+        const toggle = page.getByRole('button', { name: 'RSI 14', exact: true });
+        await toggle.tap();
+        await page.getByRole('button', { name: 'Horizontal line · 30' }).tap();
+        const duplicate = page.getByRole('button', { name: 'Duplicate', exact: true });
+        await expect(duplicate).toBeDisabled();
+        expect(await documentOf(page)).toEqual(before);
+        await toggle.tap();
+        await expect(duplicate).toBeEnabled();
+        await duplicate.tap();
+        const after = await documentOf(page);
+        expect(after.drawings).toHaveLength(4);
+        expect(after.drawings[3].pane).toBe('pane:RSI 14');
+        expect(after.drawings[3].id).not.toBe('lower');
+        await page.getByRole('button', { name: 'Undo', exact: true }).tap();
+        expect(await documentOf(page)).toEqual(before);
+    });
+
+    test('a selected line at the bottom of RSI stays clear of the dock and can be dragged', async ({ page }) => {
+        await openFixture(page, 'drawings.html?case=manager');
+        const before = await documentOf(page);
+        await page.getByRole('button', { name: 'Horizontal line · 30' }).tap();
+        await twoFrames(page);
+        const start = await pointOf(page, 30, 30, 0, 1);
+        const row = await boxOf(page, DOCKED_ROW);
+        const rail = await boxOf(page, '[data-tapeplot-controls="rail"]');
+        expect(row.bottom).toBeLessThan(start.y);
+        expect(rail.top).toBeGreaterThanOrEqual(row.bottom + 8);
+        await page.getByRole('button', { name: 'Style', exact: true }).tap();
+        expect((await boxOf(page, '[role="group"][aria-label="Style"]')).top).toBeGreaterThan(row.bottom);
+        await page.getByRole('button', { name: 'Style', exact: true }).tap();
+        const touch = await touchScreen(page);
+        await touch.down(start);
+        await touch.move([await pointOf(page, 30, 60, 0, 1)]);
+        await touch.up();
+        const after = await documentOf(page);
+        expect(after.drawings.slice(0, 2)).toEqual(before.drawings.slice(0, 2));
+        expect(after.drawings[2].pane).toBe('pane:RSI 14');
+        expect(Math.abs(after.drawings[2].anchors[0].price - 60)).toBeLessThan(1);
+        await page.getByRole('button', { name: 'Undo', exact: true }).tap();
+        expect(await documentOf(page)).toEqual(before);
     });
 });
 
@@ -614,7 +806,7 @@ test.describe('drawings: drawing on a chart', () => {
         expect(await toolOf(page)).toBe('ruler');
     });
 
-    test('keys: undo, redo, delete, Escape, nudge, duplicate and shortcuts, and none scrolls the page', async ({ page }) => {
+    test('drawing keys edit without scrolling and leave page navigation keys to the browser', async ({ page }) => {
         await openFixture(page, 'drawings.html?case=play');
         const a = await barPoint(page, 150);
         await page.keyboard.press('Tab');
@@ -642,12 +834,33 @@ test.describe('drawings: drawing on a chart', () => {
         expect(await toolOf(page)).toBe('trendLine');
         await page.keyboard.press('Escape');
         expect(await toolOf(page)).toBeNull();
-        expect((await documentOf(page)).drawings).toHaveLength(1);
+        const remaining = (await documentOf(page)).drawings;
+        expect(remaining).toHaveLength(1);
+        // Redo changed the document. Only drawings in the latest painted document can be hit.
+        await twoFrames(page);
+        // Placement left nothing selected. Reselect the line so Backspace deletes it instead of navigating in WebKit.
+        const line = await pointOf(page, 150, remaining[0]!.anchors[0]!.price);
+        await page.mouse.click(line.x, line.y);
+        expect(await page.evaluate(() => window.tapeplotViewport?.drawings.selection)).toBe(placed.id);
         await page.keyboard.press('ArrowDown');
+        expect((await documentOf(page)).drawings[0]!.anchors[0]!.price).toBeCloseTo(placed.anchors[0]!.price, 5);
         await page.keyboard.press('Backspace');
+        expect((await documentOf(page)).drawings).toHaveLength(0);
+        await twoFrames(page);
+        expect(await page.evaluate(() => window.scrollY)).toBe(0);
+        // Space and PageDown belong to the browser. Check they reach it, then stop its smooth scroll just as
+        // charts.pw.ts does, so the result never depends on whether the first scroll frame has run.
+        const passed = await page.evaluateHandle(() => {
+            const keys: string[] = [];
+            window.addEventListener('keydown', (event) => {
+                if (!event.defaultPrevented) keys.push(event.key);
+                event.preventDefault();
+            });
+            return keys;
+        });
         await page.keyboard.press('Space');
         await page.keyboard.press('PageDown');
-        expect(await page.evaluate(() => window.scrollY)).toBe(0);
+        expect(await passed.jsonValue()).toEqual([' ', 'PageDown']);
     });
 
     test('the callout editor takes every key: no shortcut, delete or undo reaches the chart', async ({ page }) => {

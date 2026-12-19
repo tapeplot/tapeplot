@@ -5,7 +5,7 @@ import { useId, useLayoutEffect, useRef, useState, type CSSProperties, type Keyb
 import { ControlsStyle, controlsFrame, DRAWING_CHROME, IconButton, Separator, toolbarKeys } from './drawingChrome';
 import { BoxProbe, Dock, focusChart, useChartBox, useDocked, type DrawingToolbarLayout } from './drawingDock';
 import { DrawingGlyph, type DrawingGlyphName } from './drawingGlyphs';
-import { useDrawings, useSelectionBounds } from './drawingState';
+import { useDrawings, useSelectionBounds, useSelectionVisible } from './drawingState';
 
 /**
  * The props of `DrawingToolbar`: the chart's drawings (none while null), the theme it wears, its font, where it goes and
@@ -15,7 +15,7 @@ export interface DrawingToolbarProps {
     drawings: ChartDrawings | null;
     theme: ChartTheme;
     fontFamily?: string;
-    /** `floating` by the selected drawing, `docked` along the bottom of the chart, or `auto` (the default), which picks one (see `DrawingToolbarLayout`). */
+    /** `floating` by the selected drawing, `docked` along the chart's edge, or `auto` (the default), which picks one (see `DrawingToolbarLayout`). */
     layout?: DrawingToolbarLayout;
     /**
      * The nonce of a nonce-based Content-Security-Policy, written on the controls' one `<style>` element
@@ -232,8 +232,9 @@ function ActionButtons({
     update,
     drawings,
     labeled,
+    canDuplicate = true,
     onDelete
-}: PartProps & { drawings: ChartDrawings; labeled?: boolean; onDelete: () => void }): ReactNode {
+}: PartProps & { drawings: ChartDrawings; labeled?: boolean; canDuplicate?: boolean; onDelete: () => void }): ReactNode {
     return (
         <>
             <IconButton
@@ -247,6 +248,7 @@ function ActionButtons({
                 glyph="duplicate"
                 label="Duplicate"
                 shortcut="Mod+D"
+                disabled={!canDuplicate}
                 labeled={labeled}
                 onClick={() => drawings.duplicateSelection()}
             />
@@ -387,10 +389,12 @@ function PanelRow({ name, theme, children }: { name: string; theme: ChartTheme; 
 }
 
 /**
- * One row along the bottom of the chart: Style, the actions, and Done at its end. Style opens a panel above the row with
+ * One row along the chart's edge: Style, the actions, and Done at its end. Style opens a panel inside the chart with
  * everything about the drawing's look, which scrolls where the chart is too short for it.
  */
 function DockedToolbar({ drawing, update, drawings, theme, fontFamily, nonce, className, style, close, remove }: LayoutProps): ReactNode {
+    // A saved drawing can be selected before prices arrive or while its pane is absent.
+    const visible = useSelectionVisible(drawings);
     const panelId = useId();
     const row = useRef<HTMLDivElement>(null);
     const styleButton = useRef<HTMLButtonElement>(null);
@@ -415,7 +419,7 @@ function DockedToolbar({ drawing, update, drawings, theme, fontFamily, nonce, cl
     const switches = switchesOf(drawing);
     const { width, dash, color } = drawing.style;
     return (
-        <Dock name="toolbar" theme={theme} nonce={nonce} className={className} style={style}>
+        <Dock name="toolbar" drawings={drawings} theme={theme} nonce={nonce} className={className} style={style}>
             {open && (
                 <div
                     ref={panel}
@@ -505,13 +509,14 @@ function DockedToolbar({ drawing, update, drawings, theme, fontFamily, nonce, cl
                     Style
                 </button>
                 {drawing.tool === 'callout' && (
-                    <IconButton glyph="text" label="Edit text" labeled onClick={() => drawings.editText(drawing.id)} />
+                    <IconButton glyph="text" label="Edit text" labeled disabled={!visible} onClick={() => drawings.editText(drawing.id)} />
                 )}
                 <ActionButtons
                     drawing={drawing}
                     update={update}
                     drawings={drawings}
                     labeled
+                    canDuplicate={visible}
                     onDelete={() => remove(shownElement(row.current))}
                 />
                 <div style={{ flex: 1 }} />
@@ -533,7 +538,7 @@ function DockedToolbar({ drawing, update, drawings, theme, fontFamily, nonce, cl
  * The selected drawing's toolbar: its color, line width and dash, the switches its tool has (extend, labels, the
  * levels of a retracement), then lock, duplicate and delete (a callout's has Edit text), and last the way out, which
  * clears the selection. Floating, it is one bar that sits by the selection without covering it, inside the chart, and
- * follows it as the chart moves. Docked, it is one row along the bottom of the chart, with the drawing's look in a panel
+ * follows it as the chart moves. Docked, it is one row along the chart's edge, with the drawing's look in a panel
  * that its Style button opens. Put it inside a `<Chart>`, where it is placed in the chart's own coordinates (its parent
  * element is the box it keeps inside). It shows nothing with nothing selected, while a callout's text is edited, or, when
  * floating, while the selection is out of view. Every control is a button reachable with Tab, the arrow keys move along

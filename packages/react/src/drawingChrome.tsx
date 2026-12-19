@@ -4,7 +4,7 @@ import { DrawingGlyph, type DrawingGlyphName } from './drawingGlyphs';
 import { deepFreeze } from '@tapeplot/core/internal';
 
 /**
- * What the drawing rail, the drawing toolbar and the prompt share: their sizes, their buttons, and the few rules inline styles
+ * What the drawing rail, manager, toolbar and prompt share: their sizes, their buttons, and the few rules inline styles
  * cannot hold (hover and the keyboard's focus ring), written once in a style element scoped by a data attribute.
  * Their colors come from the chart's theme through custom properties, so either theme needs no other style sheet.
  */
@@ -47,7 +47,7 @@ function chromeVariables(theme: ChartTheme): CSSProperties {
 
 /**
  * The text of the one `<style>` element `@tapeplot/react` puts in the page: the drawing controls' style sheet, rendered
- * by `DrawingRail`, `DrawingToolbar` and `DrawingPrompt` (and so by `DrawingTools`). Nothing else the package or `@tapeplot/web` draws
+ * by `DrawingRail`, `DrawingManager`, `DrawingToolbar` and `DrawingPrompt` (and so by `DrawingTools`). Nothing else the package or `@tapeplot/web` draws
  * needs a style element. A host whose Content-Security-Policy allows styles by hash allows it with the SHA-256 of this
  * text, in base64 (`'sha256-…'` in `style-src`); one that uses a nonce passes it as the controls' `nonce` prop.
  */

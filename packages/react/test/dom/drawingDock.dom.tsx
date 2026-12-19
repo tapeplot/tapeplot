@@ -242,7 +242,23 @@ describe('the docked toolbar', () => {
         docked.viewport.drawings.selectionBounds = () => null;
         await outside(() => docked.viewport.drawings.framed());
         expect(layoutOf(docked)).toBe('docked');
+        expect(button(barOf(docked), 'Duplicate').disabled).toBe(true);
+        expect(button(barOf(docked), 'Delete').disabled).toBe(false);
         await docked.view.unmount();
+    });
+
+    test('an absent indicator pane leaves document actions available without offering a copy or an invisible text editor', async () => {
+        const note: Drawing = { ...drawingOf('callout'), pane: 'pane:rsi' };
+        const shown = await show({ defaultDocument: { version: 1, drawings: [note] }, layout: 'docked' });
+        await outside(() => shown.viewport.drawings.select(note.id));
+        const disabled = (name: string): boolean => button(barOf(shown), name).disabled;
+        expect(disabled('Duplicate')).toBe(true);
+        expect(disabled('Edit text')).toBe(true);
+        for (const name of ['Lock', 'Style', 'Delete', 'Done']) expect(disabled(name)).toBe(false);
+        await drawn(shown.viewport, { left: 90, top: 430, width: 70, height: 20 });
+        expect(disabled('Duplicate')).toBe(false);
+        expect(disabled('Edit text')).toBe(false);
+        await shown.view.unmount();
     });
 
     test('Style opens a panel of the color, width, line and options, which change the drawing', async () => {

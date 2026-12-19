@@ -48,6 +48,30 @@ const STANDARD_CALLS = [
 ];
 
 describe('mounting and unmounting', () => {
+    test('a lower pane uses its stable drawing id, including when a different indicator takes its place', async () => {
+        const factory = fakeFactory();
+        const chart = (id: string) => (
+            <Chart {...baseProps} bars={bars} createViewport={factory.create}>
+                <Pane id={id} weight={0.3}>
+                    <LineSeries style={blue} values={rsi} />
+                </Pane>
+                <Pane weight={0.1} />
+            </Chart>
+        );
+        const view = await mount(chart('rsi'));
+        const viewport = only(factory);
+        expect(viewport.pane(1).drawingPane).toBe('pane:rsi');
+        expect(viewport.pane(2).drawingPane).toBeNull();
+        const first = viewport.pane(1);
+        await view.render(chart('rsi'));
+        expect(viewport.pane(1)).toBe(first);
+        await view.render(chart('macd'));
+        expect(viewport.pane(1).drawingPane).toBe('pane:macd');
+        expect(viewport.seriesIn(1)).toEqual(['line:#0000ff']);
+        expect(viewport.pane(2).drawingPane).toBeNull();
+        await view.unmount();
+    });
+
     test('one viewport is made and filled in child order; unmounting destroys it with no listener left', async () => {
         const factory = fakeFactory();
         const view = await mount(<Standard factory={factory} />);

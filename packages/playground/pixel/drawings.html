@@ -2,6 +2,8 @@
 <html lang="en">
     <head>
         <meta charset="utf-8" />
+        <meta name="viewport" content="width=device-width, initial-scale=1" />
+        <link rel="icon" href="data:," />
         <title>Pixel fixture: Tapeplot drawings</title>
         <link rel="stylesheet" href="./page.css" />
         <style>
@@ -19,6 +21,50 @@
             #chart.narrow {
                 width: 360px;
                 height: 560px;
+            }
+            #chart.manager {
+                container-type: inline-size;
+                width: min(1200px, 100vw);
+                height: max(640px, 100vh);
+            }
+            .manager-page {
+                display: grid;
+                grid-template-columns: minmax(0, 1fr) 340px;
+                grid-template-rows: minmax(0, 1fr);
+                gap: 10px;
+                height: 100%;
+            }
+            @container (max-width: 800px) {
+                .manager-page {
+                    grid-template-columns: minmax(0, 1fr);
+                    grid-template-rows: minmax(0, 2fr) minmax(0, 1fr);
+                }
+            }
+            .manager-chart {
+                display: flex;
+                flex-direction: column;
+                min-height: 0;
+            }
+            .manager-chart > [role='group'] {
+                display: flex;
+                flex-wrap: wrap;
+                gap: 4px;
+                padding: 8px;
+            }
+            .manager-chart > [role='group'] button {
+                font:
+                    13px/15px Arial,
+                    sans-serif;
+                margin: 0;
+                border: 1px solid transparent;
+                background: transparent;
+                border-radius: 5px;
+                padding: 7px 10px;
+                color: inherit;
+                cursor: pointer;
+            }
+            .manager-chart > [role='group'] button[aria-pressed='true'] {
+                border-color: currentColor;
             }
             #page-end {
                 height: 1600px;

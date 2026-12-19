@@ -3,9 +3,9 @@ import type { UnixSeconds } from './types';
 import { deepFreeze } from './deepFreeze';
 
 /**
- * Drawings: lines, zones, levels and notes a person puts on the price pane, kept as one JSON document a host can save
- * and load. Everything in a drawing is in data space (a time in Unix seconds and a price), never in pixels, so a
- * drawing stays on its bars and prices through pan, zoom, resize, a change of scale and a change of bar interval.
+ * Lines, zones, levels and notes on price and indicator panes, kept as one JSON document a host can save and load.
+ * An anchor pairs a time in Unix seconds with a value on its pane's scale, so a drawing stays on its bars and values
+ * through pan, zoom, resize, a change of scale and a change of bar interval.
  * `parseDrawingDocument` checks a document and throws a `DrawingDocumentError` naming the first field that is wrong; a
  * document it returns is safe to draw, and its JSON parses back to an equal document.
  */
@@ -71,11 +71,12 @@ export const DRAWING_ANCHOR_COUNTS: Readonly<Record<DrawingTool, number>> = {
 
 /**
  * A point of a drawing in data space: the open time of the slot it is on, in whole Unix seconds (a time past the last
- * bar is a slot the chart's axis carries on to at the bar interval), and a price. See `anchorSlot` for how a time is
+ * bar is a slot the chart's axis carries on to at the bar interval), and a value on the pane's scale. See `anchorSlot` for how a time is
  * put on a slot of a chart, of the interval it was drawn on or another.
  */
 export interface DrawingAnchor {
     time: UnixSeconds;
+    /** A price on the main pane, or an indicator value on a lower pane. */
     price: number;
 }
 
@@ -196,8 +197,8 @@ export interface DrawingOptionsByTool {
     callout: CalloutOptions;
 }
 
-/** The pane a drawing is on. Only the price pane takes drawings; the field leaves room for other panes in a later version. */
-export type DrawingPane = 'price';
+/** The main price pane or a named lower pane. Use `indicatorPane(id)` for the latter. */
+export type DrawingPane = 'price' | `pane:${string}`;
 
 /** One tool's drawing. */
 export interface DrawingOf<T extends DrawingTool> {
@@ -254,6 +255,35 @@ const MAX_ID_LENGTH = 128;
 export const MAX_CALLOUT_TEXT = 2000;
 /** The most levels a retracement may have. */
 const MAX_FIBONACCI_LEVELS = 24;
+
+/**
+ * The drawing address for a lower pane, independent of its position. Throws a `DrawingDocumentError` for a
+ * blank id, one over 128 characters, or the reserved id `__proto__`.
+ */
+export function indicatorPane(id: string): DrawingPane {
+    return namedPane(id, 'pane.id');
+}
+
+function namedPane(id: unknown, path: string): DrawingPane {
+    if (typeof id !== 'string' || id.trim() === '' || id.length > MAX_ID_LENGTH || id === '__proto__') {
+        throw failure(
+            path,
+            `must name a pane with a non-blank id of at most ${MAX_ID_LENGTH} characters other than __proto__, got ${describeJson(id)}`
+        );
+    }
+    return `pane:${id}`;
+}
+
+function readPane(value: unknown, path: string): DrawingPane {
+    if (value === 'price') return value;
+    if (typeof value === 'string' && value.startsWith('pane:')) return namedPane(value.slice(5), path);
+    throw failure(path, `must be "price" or "pane:<id>", got ${describeJson(value)}`);
+}
+
+/** Positions and anchored VWAP use the price bars themselves. Other tools use the selected pane's own scale. */
+export function drawingToolAllowed(tool: DrawingTool, pane: DrawingPane): boolean {
+    return pane === 'price' || (tool !== 'position' && tool !== 'anchoredVwap');
+}
 
 const positiveWholeSeconds = (value: number): string | null => (value > 0 ? wholeSeconds(value) : `must be above 0, got ${value}`);
 
@@ -400,10 +430,8 @@ export function readDrawing(value: unknown, path: string): Drawing {
         throw failure(fields.at('tool'), `must be one of ${DRAWING_TOOLS.join(', ')}, got ${describeJson(tool)}`);
     }
     const known = tool as DrawingTool;
-    const pane = fields.raw('pane');
-    if (pane !== 'price') {
-        throw failure(fields.at('pane'), `must be "price", the only pane drawings can be on in this version, got ${describeJson(pane)}`);
-    }
+    const pane = readPane(fields.raw('pane'), fields.at('pane'));
+    if (!drawingToolAllowed(known, pane)) throw failure(fields.at('pane'), `must be "price" for ${known}`);
     const intervalSeconds = fields.number('intervalSeconds', positiveWholeSeconds);
     const anchors = readAnchors(fields.raw('anchors'), fields.at('anchors'), known);
     if (known === 'position') checkPosition(anchors, fields.at('anchors'));
@@ -488,13 +516,22 @@ export function defaultDrawingOptions<T extends DrawingTool>(tool: T): DrawingOp
     return options[tool];
 }
 
-/** A new drawing of a tool with its default style and options, checked as a document's drawings are. */
-export function createDrawing(tool: DrawingTool, id: string, anchors: readonly DrawingAnchor[], intervalSeconds: number): Drawing {
+/**
+ * A drawing with default style and options, on price unless given an `indicatorPane(id)`. Throws a
+ * `DrawingDocumentError` for invalid fields or a price-only tool on a lower pane.
+ */
+export function createDrawing(
+    tool: DrawingTool,
+    id: string,
+    anchors: readonly DrawingAnchor[],
+    intervalSeconds: number,
+    pane: DrawingPane = 'price'
+): Drawing {
     return readDrawing(
         {
             id,
             tool,
-            pane: 'price',
+            pane,
             intervalSeconds,
             anchors: anchors.map((anchor) => ({ time: anchor.time, price: anchor.price })),
             style: defaultDrawingStyle(tool),

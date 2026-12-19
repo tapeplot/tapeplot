@@ -46,6 +46,24 @@ describe('panes', () => {
         expect(() => panes.removePane(0)).toThrow('Pane 0 is the main pane and cannot be removed');
     });
 
+    test('stable drawing addresses survive a move and can be restored after a removal', () => {
+        const { panes, changes } = stack();
+        const addresses = () => panes.panes.map((pane) => pane.drawingPane);
+        panes.addPane(1);
+        panes.addPane(1, 'rsi');
+        panes.addPane(1, 'price');
+        expect(addresses()).toEqual(['price', null, 'pane:rsi', 'pane:price']);
+        panes.movePane(2, 1);
+        expect(addresses()).toEqual(['price', 'pane:rsi', null, 'pane:price']);
+        const before = changes();
+        expect(() => panes.addPane(1, 'rsi')).toThrow(/already exists/);
+        expect(() => panes.addPane(1, ' ')).toThrow(/pane.id/);
+        expect(changes()).toBe(before);
+        panes.removePane(1);
+        panes.addPane(1, 'rsi');
+        expect(addresses()).toEqual(['price', null, 'pane:price', 'pane:rsi']);
+    });
+
     test('an unknown pane is refused by every method that takes one', () => {
         const { panes } = stack();
         const message = 'Pane 3 does not exist; the chart has 1 pane, from 0 up';

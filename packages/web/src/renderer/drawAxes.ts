@@ -1,3 +1,4 @@
+import { drawingsInPane } from '../drawings/drawDrawings';
 import type { DrawContext } from '../scene/renderScene';
 import { CHROME, inkOn } from '../theme/tokens';
 import type { Frame, FramePane } from './frame';
@@ -113,8 +114,8 @@ export function placePriceTags(frame: Frame, converters: readonly (((price: numb
                 candidates.push({ kind: 'level', y, rank: TAG_RANK.level, text: level.label, color: level.color, title: null, item });
             }
         }
-        const drawings = frame.drawings;
-        if (drawings && drawings.pane === index) {
+        const drawings = drawingsInPane(frame.drawings, index);
+        if (drawings) {
             for (const chip of drawings.priceChips) {
                 const y = toY(chip.price);
                 if (inside(y, pane.height)) {
@@ -329,7 +330,9 @@ export function drawAxes(ctx: DrawContext, frame: Frame, converters: readonly ((
     ctx.font = `500 ${AXIS_FONT_SIZE}px ${frame.fontFamily}`;
     // A drawing's chip that would cover one kept is left out, the topmost drawing's kept first, as the axis has one row.
     const drawingChips: { left: number; width: number; text: string; color: string }[] = [];
-    const requested = frame.drawings?.timeChips ?? [];
+    const requested = frame.drawings?.additionalPanes
+        ? [frame.drawings, ...frame.drawings.additionalPanes].flatMap((pane) => pane.timeChips)
+        : (frame.drawings?.timeChips ?? []);
     for (let i = requested.length - 1; i >= 0; i--) {
         const chip = requested[i]!;
         const placed = timeChipAt(chip.x, chip.text);

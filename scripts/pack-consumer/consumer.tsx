@@ -1,6 +1,6 @@
-import { BarSeries, parseTradeStory, prepareStory, type Bar, type PreparedStory } from '@tapeplot/core';
+import { BarSeries, createDrawing, indicatorPane, parseTradeStory, prepareStory, type Bar, type PreparedStory } from '@tapeplot/core';
 import { SlotAxis, storyResultInView } from '@tapeplot/core/internal';
-import { BarFeed, Chart, LineSeries, MainPane, useViewport } from '@tapeplot/react';
+import { BarFeed, Chart, DrawingManager, LineSeries, MainPane, Pane, useViewport } from '@tapeplot/react';
 import {
     createCanvasViewport,
     darkTheme,
@@ -143,23 +143,41 @@ function ViewportProbe(): ReactNode {
     useEffect(() => {
         seen.viewport = viewport;
     }, [viewport]);
-    return null;
+    return <DrawingManager drawings={viewport?.drawings ?? null} theme={darkTheme} />;
 }
 const feed = new BarFeed(bars);
 const container = pageContainer();
 const root = createRoot(container);
 await act(async () => {
     root.render(
-        <Chart theme={darkTheme} barIntervalSeconds={60} timeZone="UTC" bars={feed} style={{ height: 400 }}>
+        <Chart theme={darkTheme} barIntervalSeconds={60} timeZone="UTC" bars={feed} behavior={{ barStyle: 'ohlc' }} style={{ height: 400 }}>
             <MainPane>
                 <LineSeries style={{ color: '#E8A33D', width: 1.5 }} values={bars.map((bar) => bar.close)} />
             </MainPane>
+            <Pane id="rsi" weight={0.3} scale={{ range: { min: 0, max: 100 } }}>
+                <LineSeries style={{ color: '#B18CF2', width: 1 }} values={bars.map((_, i) => 50 + 20 * Math.sin(i / 8))} />
+            </Pane>
             <ViewportProbe />
         </Chart>
     );
 });
 check(container.querySelector('canvas') !== null, 'the React chart put its canvas in the page');
 check(seen.viewport !== null, 'useViewport gave the React chart its viewport');
+const viewport = seen.viewport!;
+check(viewport.behavior().barStyle === 'ohlc', 'React applied the price bar style');
+await act(async () => {
+    const drawing = createDrawing('horizontalLine', 'test', [{ time: bars[30]!.time, price: 70 }], 60, indicatorPane('rsi'));
+    viewport.drawings.apply({ type: 'add', drawing });
+    await nextFrame();
+});
+const row = container.querySelector<HTMLButtonElement>('[data-tapeplot-controls="manager"] li button');
+check(!!row, 'the drawing manager listed the indicator drawing');
+await act(async () => {
+    row!.click();
+    await nextFrame();
+});
+const selected = viewport.drawings.selectionBounds();
+check(selected !== null && selected.top >= viewport.paneTop(1), 'the manager selected the line on the RSI scale');
 const before = drawn.length;
 await act(async () => {
     feed.update({ time: 1_700_000_000 + 120 * 60, open: 220, high: 222, low: 219, close: 221, volume: 1000 });

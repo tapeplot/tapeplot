@@ -1,5 +1,5 @@
 import { expect, test } from 'bun:test';
-import { prepareStory, replaySession, restoreReplaySession, type DrawingDocument } from '@tapeplot/core';
+import { createDrawing, indicatorPane, prepareStory, replaySession, restoreReplaySession, type DrawingDocument } from '@tapeplot/core';
 import { BarFeed } from '@tapeplot/react';
 import { storyFormatSize, type DrawContext } from '@tapeplot/web';
 import { flushSync } from 'react-dom';
@@ -7,6 +7,7 @@ import { createRoot } from 'react-dom/client';
 import { generateBars, movingAverage, seededRandom } from '../getting-started/data';
 import { exampleStory } from '../getting-started/story';
 import { describedChart, quieten } from '../guides/access';
+import { ChartWithManager } from '../guides/drawing-manager';
 import { ChartWithDrawings } from '../guides/drawing-tools';
 import { SavedChart } from '../guides/editor-chart';
 import { drawFrame, portraitClip } from '../guides/export-clip';
@@ -61,6 +62,42 @@ test('drawings.md: the drawing tools put their rail over a chart', async () => {
     flushSync(() => root.render(<ChartWithDrawings bars={bars} saved={saved} />));
     await until(() => element.querySelectorAll('button').length > 5, 'the rail');
     expect(element.querySelector('button[aria-label="Trend line"]')).not.toBeNull();
+    root.unmount();
+});
+
+test('react.md: selecting a saved drawing beside the chart and removing it from the chart updates the panel', async () => {
+    const element = container();
+    const rsi = bars.map((_, i) => 50 + 30 * Math.sin(i / 10));
+    const line = createDrawing('horizontalLine', 'line', [{ time: bars[100]!.time, price: 70 }], 60, indicatorPane('rsi'));
+    const root = createRoot(element);
+    flushSync(() => root.render(<ChartWithManager bars={bars} rsi={rsi} saved={{ version: 1, drawings: [line] }} />));
+    const manager = '[data-tapeplot-controls="manager"]';
+    const row = () => element.querySelector<HTMLButtonElement>(`${manager} li button`);
+    await until(() => !!row(), 'the drawing manager');
+    expect(element.querySelector(`${manager} ol`)?.getAttribute('aria-label')).toBe('rsi');
+    flushSync(() => row()!.click());
+    const erase = () => element.querySelector<HTMLButtonElement>('[data-tapeplot-controls="toolbar"] [aria-label="Delete"]');
+    await until(() => !!erase(), 'the selected line’s toolbar');
+    flushSync(() => erase()!.click());
+    await until(() => !row(), 'the drawing list to empty');
+    expect(element.querySelector(manager)?.textContent).toContain('No drawings');
+    root.unmount();
+});
+
+test('react.md: a drawing for an absent pane can be selected and managed without a canvas toolbar', async () => {
+    const element = container();
+    const line = createDrawing('horizontalLine', 'line', [{ time: bars[100]!.time, price: 0 }], 60, indicatorPane('macd'));
+    const root = createRoot(element);
+    flushSync(() => root.render(<ChartWithManager bars={bars} rsi={bars.map(() => 50)} saved={{ version: 1, drawings: [line] }} />));
+    const manager = '[data-tapeplot-controls="manager"]';
+    const row = () => element.querySelector<HTMLButtonElement>(`${manager} li button`);
+    await until(() => !!row(), 'the saved drawing');
+    flushSync(() => row()!.click());
+    await nextFrame();
+    expect(row()?.getAttribute('aria-pressed')).toBe('true');
+    expect(element.querySelector('[data-tapeplot-controls="toolbar"]')).toBeNull();
+    flushSync(() => element.querySelector<HTMLButtonElement>(`${manager} [aria-label="Delete"]`)!.click());
+    await until(() => !row(), 'the drawing list to empty');
     root.unmount();
 });
 

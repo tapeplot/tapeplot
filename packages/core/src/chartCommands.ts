@@ -1,6 +1,8 @@
+import { BAR_STYLES, type BarStyle } from './behavior';
 import {
     assertLayout,
     CHART_LAYOUT_LIMITS,
+    layoutOf,
     readLayout,
     readPane,
     readPaneScale,
@@ -39,6 +41,8 @@ export type StudyPlace =
 
 /** One change to a chart's layout. A pane's index is its place from the top, where the main pane is 0 and stays. */
 export type LayoutCommand =
+    /** Changes how the main pane draws prices without changing its bars or studies. */
+    | { readonly type: 'setBarStyle'; readonly style: BarStyle }
     | { readonly type: 'addPane'; readonly pane: ChartPane; readonly index?: number }
     | {
           readonly type: 'updatePane';
@@ -113,6 +117,7 @@ const LAYOUT_TYPES: readonly LayoutCommand['type'][] = [
     'updateSeries',
     'moveStudy',
     'removeStudy',
+    'setBarStyle',
     'replaceLayout'
 ];
 const ACTION_TYPES: readonly ChartAction['type'][] = ['undo', 'redo', 'setView', 'selectDrawing', 'armTool', 'showCrosshair'];
@@ -174,6 +179,8 @@ function readPaneChanges(fields: StateFields): Extract<LayoutCommand, { type: 'u
 
 function readLayoutCommand(fields: StateFields, type: LayoutCommand['type']): LayoutCommand {
     switch (type) {
+        case 'setBarStyle':
+            return { type, style: fields.oneOf('style', BAR_STYLES) };
         case 'addPane':
             return { type, pane: readPane(fields.raw('pane'), fields.at('pane')), ...fields.givenNumber('index', whole) };
         case 'updatePane':
@@ -340,7 +347,11 @@ function putIn(panes: readonly ChartPane[], study: Study, place: StudyPlace, pat
 }
 
 /** The panes after one command. Those it leaves alone are the same objects, so undo holds little and drawing compares little. */
-function changedPanes(panes: readonly ChartPane[], command: LayoutCommand, path: string): readonly ChartPane[] {
+function changedPanes(
+    panes: readonly ChartPane[],
+    command: Exclude<LayoutCommand, { type: 'setBarStyle' | 'replaceLayout' }>,
+    path: string
+): readonly ChartPane[] {
     switch (command.type) {
         case 'addPane': {
             const index = command.index ?? panes.length;
@@ -388,8 +399,6 @@ function changedPanes(panes: readonly ChartPane[], command: LayoutCommand, path:
         }
         case 'removeStudy':
             return takenOut(panes, findStudy(panes, command.id, `${path}.id`));
-        case 'replaceLayout':
-            return command.layout.panes;
     }
 }
 
@@ -398,7 +407,11 @@ function applyOne(contents: ChartContents, command: LayoutCommand | DrawingsComm
         const { document } = readingDrawings('command', `${path}.command`, () => applyDrawingCommand(contents.drawings, command.command));
         return { layout: contents.layout, drawings: document };
     }
-    const layout: ChartLayout = { version: 1, panes: changedPanes(contents.layout.panes, command, path) };
+    if (command.type === 'replaceLayout') return { layout: command.layout, drawings: contents.drawings };
+    const layout =
+        command.type === 'setBarStyle'
+            ? layoutOf(contents.layout.panes, command.style)
+            : layoutOf(changedPanes(contents.layout.panes, command, path), contents.layout.barStyle);
     assertLayout(layout, 'layout');
     return { layout: deepFreeze(layout), drawings: contents.drawings };
 }
@@ -406,7 +419,8 @@ function applyOne(contents: ChartContents, command: LayoutCommand | DrawingsComm
 /** Whether two layouts are the same, written out. Panes a command left alone are the same objects, so few are written. */
 const sameLayout = (a: ChartLayout, b: ChartLayout): boolean =>
     a === b ||
-    (a.panes.length === b.panes.length &&
+    (a.barStyle === b.barStyle &&
+        a.panes.length === b.panes.length &&
         a.panes.every((pane, index) => pane === b.panes[index] || JSON.stringify(pane) === JSON.stringify(b.panes[index])));
 
 /**

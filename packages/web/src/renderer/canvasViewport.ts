@@ -91,7 +91,7 @@ class CanvasViewport implements CanvasViewportHandle {
     private readonly gestures: Gestures;
     private readonly router: GestureRouter;
     readonly drawings = new ChartDrawings();
-    /** Puts the drawings on the price pane and gives them the gestures and keys first. */
+    /** Puts the drawings on their panes and gives them the gestures and keys first. */
     private readonly drawingLayer: DrawingLayer;
     private readonly barInterval: number;
     private readonly items: ItemTracker;
@@ -359,9 +359,9 @@ class CanvasViewport implements CanvasViewportHandle {
         return this.destroyed;
     }
 
-    addPane(weight: number): PaneIndex {
+    addPane(weight: number, id?: string): PaneIndex {
         this.assertAlive();
-        return this.panes.addPane(weight);
+        return this.panes.addPane(weight, id);
     }
 
     removePane(pane: PaneIndex): void {
@@ -636,15 +636,15 @@ class CanvasViewport implements CanvasViewportHandle {
             view: () => this.timeView.current,
             settle: () => this.settle(),
             paneWidth: () => this.geometry.paneWidth(),
-            mainPane: () => this.panes.pane(0),
-            mainBox: () => this.geometry.boxOf(this.panes.pane(0)),
+            panes: () => this.panes.panes,
+            boxes: () => this.geometry.boxes(),
             times: () => this.axis.time,
             candles: () => this.axis.candles,
             intervalSeconds: this.barInterval,
             timeText: (time) => this.slots.fullLabel(time),
             theme: () => this.theme,
             measure: () => measure,
-            lastPriceBand: () => this.lastPriceBand(),
+            lastPriceBand: (height) => this.lastPriceBand(height),
             changed: () => {
                 if (this.destroyed) return;
                 this.syncCursor();
@@ -654,10 +654,9 @@ class CanvasViewport implements CanvasViewportHandle {
     }
 
     /** The rows the last-price tag takes beside the price pane, in the pane's CSS pixels, as the axis places it; null for none. */
-    private lastPriceBand(): { top: number; bottom: number } | null {
+    private lastPriceBand(height: number): { top: number; bottom: number } | null {
         const lastPrice = this.lastPrice();
         const pane = this.panes.pane(0);
-        const height = this.geometry.boxOf(pane).height;
         if (!lastPrice || !pane.scale || !(height > 0)) return null;
         const y = scaleToYFunction(pane.scale, height)(lastPrice.price);
         if (!(y >= 0 && y <= height)) return null;
@@ -753,7 +752,8 @@ class CanvasViewport implements CanvasViewportHandle {
 
     /** The last close as pane 0 shows it, or null when the behavior hides it or the chart has no bars. */
     private lastPrice(): LastPrice | null {
-        return lastPriceOf(this.axis.candles, this.behaviorState.lastPrice, this.behaviorState.lastPriceChange);
+        const { lastPrice, lastPriceChange, barStyle } = this.behaviorState;
+        return lastPriceOf(this.axis.candles, lastPrice, lastPriceChange, barStyle);
     }
 
     private overlayAxis(view: TimeView): OverlayAxis {
@@ -811,6 +811,7 @@ class CanvasViewport implements CanvasViewportHandle {
             maxMarkers: this.maxMarkers,
             slots: this.slots,
             periodBands: this.behaviorState.periodBands,
+            barStyle: this.behaviorState.barStyle,
             crosshair: {
                 target: this.router.crosshair,
                 linkedTime: this.linkedTime,
@@ -818,7 +819,7 @@ class CanvasViewport implements CanvasViewportHandle {
                 crosshairPrice: this.behaviorState.crosshairPrice,
                 keyboardPrice: (index) => this.router.keyboardPrice(index)
             },
-            drawings: this.drawingLayer.compose()
+            drawings: this.drawingLayer.compose(boxes)
         });
         const stats = renderFrame(ctx, frame);
         for (const [index, pane] of contents.entries()) this.stats.set(pane, stats[index] ?? null);

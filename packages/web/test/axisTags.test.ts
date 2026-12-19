@@ -196,6 +196,26 @@ describe('the last-price tag', () => {
 });
 
 describe('chips on the price axis', () => {
+    test('each pane gets its own drawing values, while both panes share the time axis', () => {
+        const layer = (index: number) => ({
+            pane: index,
+            drawn: [],
+            priceChips: [{ price: 50, text: index ? 'RSI' : 'Price', color: '#A8BEF0' }],
+            timeChips: [{ x: index ? 180 : 50, text: index ? 'Later' : 'Earlier', color: '#A8BEF0' }]
+        });
+        const drawn = frame([pane(), pane({ top: 201 })], {
+            timeAxisTop: 401,
+            height: 431,
+            drawings: { ...layer(0), additionalPanes: [layer(1)] }
+        });
+        expect(tagsOf(drawn).map((tags) => tags.map((tag) => tag.text))).toEqual([['Price'], ['RSI']]);
+        const ctx = new RecordingContext();
+        renderFrame(ctx as unknown as DrawContext, drawn);
+        const labels = ctx.log.filter(([name]) => name === 'fillText').map(([, text]) => text);
+        expect(labels).toContain('Earlier');
+        expect(labels).toContain('Later');
+    });
+
     test("the crosshair's chip stays at the pointer, over the others, which are not moved for it, inverted", () => {
         const drawn = frame([pane({ levels: [level(50, '50.00')] })], {
             crosshair: { x: 20, timeText: '10:00', level: { pane: 0, y: yOf(50) + 3, priceText: '48.50' } }

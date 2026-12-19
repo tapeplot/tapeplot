@@ -91,6 +91,9 @@ class BarSeries {
     extent(from: number, to: number, out: PriceExtent): boolean;
 }
 
+// BarStyle: type
+type BarStyle = 'candles' | 'hollowCandles' | 'ohlc';
+
 // BarWords: interface
 interface BarWords {
     time: string;
@@ -259,6 +262,7 @@ type ChartInteraction = Extract<ChartAction, {
 interface ChartLayout {
     readonly version: 1;
     readonly panes: readonly ChartPane[];
+    readonly barStyle?: BarStyle;
 }
 
 // ChartPaint: interface
@@ -429,7 +433,7 @@ interface ConfluenceEvidence<Text extends StoryText = StoryText> extends Evidenc
 }
 
 // createDrawing: function
-function createDrawing(tool: DrawingTool, id: string, anchors: readonly DrawingAnchor[], intervalSeconds: number): Drawing;
+function createDrawing(tool: DrawingTool, id: string, anchors: readonly DrawingAnchor[], intervalSeconds: number, pane?: DrawingPane): Drawing;
 
 // CrosshairMark: interface
 interface CrosshairMark {
@@ -557,6 +561,7 @@ class DrawingEditor {
     setOwner(owner: DrawingOwner | null): void;
     get revision(): number;
     get document(): DrawingDocument;
+    get commandDocument(): DrawingDocument;
     setDocument(document: DrawingDocument): void;
     apply(command: DrawingCommand): void;
     get canUndo(): boolean;
@@ -649,7 +654,7 @@ interface DrawingOwner {
 }
 
 // DrawingPane: type
-type DrawingPane = 'price';
+type DrawingPane = 'price' | `pane:${string}`;
 
 // DrawingPriceChip: interface
 interface DrawingPriceChip {
@@ -681,6 +686,7 @@ interface DrawingsCommand {
 
 // DrawingSpace: interface
 interface DrawingSpace extends DrawingProjection {
+    pane?: DrawingPane;
     intervalSeconds: number;
     xToSlot(x: number): number;
     yToPrice(y: number): number;
@@ -713,6 +719,9 @@ interface DrawingTimeChip {
 
 // DrawingTool: type
 type DrawingTool = 'trendLine' | 'ray' | 'horizontalLine' | 'verticalLine' | 'zone' | 'parallelChannel' | 'fibRetracement' | 'position' | 'anchoredVwap' | 'ruler' | 'callout';
+
+// drawingToolAllowed: function
+function drawingToolAllowed(tool: DrawingTool, pane: DrawingPane): boolean;
 
 // DrawnDrawing: interface
 interface DrawnDrawing {
@@ -855,6 +864,7 @@ type Gesture = {
 }
  | {
     kind: 'placing';
+    pane?: DrawingPane;
     points: LocatedPoint[];
     preview: LocatedPoint | null;
     pressed: boolean;
@@ -880,6 +890,7 @@ type Gesture = {
 }
  | {
     kind: 'measuring';
+    pane?: DrawingPane;
     from: LocatedPoint;
     to: LocatedPoint;
     active: boolean;
@@ -952,6 +963,9 @@ interface IndicatorEvidence<Text extends StoryText = StoryText> extends Evidence
     pane?: string;
     unit?: StoryUnit;
 }
+
+// indicatorPane: function
+function indicatorPane(id: string): DrawingPane;
 
 // InteractionEvent: type
 type InteractionEvent = {
@@ -1043,7 +1057,11 @@ interface LastValueMarks {
 }
 
 // LayoutCommand: type
-type LayoutCommand = {
+type LayoutCommand =
+{
+    readonly type: 'setBarStyle';
+    readonly style: BarStyle;
+} | {
     readonly type: 'addPane';
     readonly pane: ChartPane;
     readonly index?: number;
@@ -1271,6 +1289,7 @@ interface PaneBand {
 
 // PaneContents: interface
 interface PaneContents {
+    readonly drawingPane?: DrawingPane | null;
     readonly weight: number;
     readonly height: number | null;
     readonly options: Readonly<PriceScaleOptions>;
@@ -1292,7 +1311,7 @@ interface PaneCoordinates {
 
 // PanedViewport: interface
 interface PanedViewport<TFrame> extends Viewport<TFrame> {
-    addPane(weight: number): PaneIndex;
+    addPane(weight: number, id?: string): PaneIndex;
     removePane(pane: PaneIndex): void;
     movePane(from: PaneIndex, to: PaneIndex): void;
     setPaneWeight(pane: PaneIndex, weight: number): void;
@@ -2802,6 +2821,7 @@ interface ViewportBehavior {
     separatorDrag: boolean;
     keyboard: boolean;
     crosshairPrice: boolean;
+    barStyle?: BarStyle;
     lastPrice: LastPriceDisplay;
     lastPriceChange: LastPriceChange;
     periodBands: boolean;

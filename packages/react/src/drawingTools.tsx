@@ -4,7 +4,7 @@ import { AXIS_FONT_FAMILY, type ChartDrawings, type ChartTheme } from '@tapeplot
 import { useEffectEvent, useLayoutEffect, useRef, useState, use, type CSSProperties, type ReactNode } from 'react';
 import { EditorContext, useChartLook } from './context';
 import { DRAWING_CHROME } from './drawingChrome';
-import { BoxProbe, DOCKED_ROW_HEIGHT, safeInset, useChartBox, useDocked, type DrawingToolbarLayout } from './drawingDock';
+import { BoxProbe, DOCKED_ROW_HEIGHT, safeInset, useChartBox, useDockAtTop, useDocked, type DrawingToolbarLayout } from './drawingDock';
 import { DrawingPrompt } from './drawingPrompt';
 import { DrawingRail } from './drawingRail';
 import { useChartDrawings, usePlacement, useTextEditRequest } from './drawingState';
@@ -143,7 +143,7 @@ export interface DrawingToolsProps {
     /** Whether the selected drawing's toolbar is shown; true by default. */
     toolbar?: boolean;
     /**
-     * Where the toolbar goes: `floating` by the selected drawing, `docked` along the bottom of the chart, or `auto` (the
+     * Where the toolbar goes: `floating` by the selected drawing, `docked` along the chart's edge, or `auto` (the
      * default), which docks it where the primary pointer is a finger or the chart is narrow (see `DrawingToolbarLayout`).
      */
     layout?: DrawingToolbarLayout;
@@ -182,9 +182,10 @@ export function DrawingTools({
     const inEditor = use(EditorContext) !== null;
     if (inEditor && (document !== undefined || defaultDocument !== undefined))
         throw new Error('<DrawingTools> takes no document inside an <EditorChart>: its editor holds the drawings');
-    const [measure, { narrow, edges }] = useChartBox();
-    const docked = useDocked(layout, narrow);
+    const [measure, box] = useChartBox();
+    const docked = useDocked(layout, box.narrow);
     const prompting = usePlacement(drawings) !== null && docked && prompt;
+    const dockAtTop = useDockAtTop(docked && toolbar && !prompting && rail !== 'none' ? drawings : null, box);
     // The drawings of the chart before it was made again, whose document and switches the new drawings start from.
     const previous = useRef<ChartDrawings | null>(null);
     const controlled = document !== undefined;
@@ -231,14 +232,13 @@ export function DrawingTools({
     const gap = DRAWING_CHROME.toolbarGap;
     const railStyle: CSSProperties = {
         position: 'absolute',
-        top: gap,
+        top: dockAtTop ? 2 * gap + DOCKED_ROW_HEIGHT + box.safeTop : gap,
         left: gap,
         maxWidth: `calc(100% - ${2 * gap}px)`,
-        // A column ends above the docked row and scrolls there. The room is kept free at all times, so the tools stay
-        // where they are as the row comes and goes.
+        // A column scrolls in the space left by the row, reserving the bottom edge by default.
         ...(docked && rail === 'left'
             ? {
-                  maxHeight: `calc(100% - ${3 * gap + DOCKED_ROW_HEIGHT}px - ${safeInset('bottom', edges.bottom)})`,
+                  maxHeight: `calc(100% - ${3 * gap + DOCKED_ROW_HEIGHT + (dockAtTop ? box.safeTop : 0)}px - ${safeInset('bottom', box.edges.bottom)})`,
                   boxSizing: 'border-box',
                   overflowY: 'auto',
                   overscrollBehavior: 'contain',

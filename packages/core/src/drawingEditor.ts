@@ -167,6 +167,8 @@ export class DrawingEditor {
         if (owner && this.controlled)
             throw new Error('These drawings are controlled by a host that passes their document, so they cannot have an owner');
         this.owner?.release();
+        // A draft, selection or callout edit belongs to the old owner, even if the new one reuses its ids.
+        if ((owner || this.owner) && this.interaction !== IDLE_STATE) this.setInteraction(IDLE_STATE);
         this.history.clear();
         this.pending = [];
         this.owner = owner && { keeper: owner, release: owner.onChange(() => this.followOwner(owner)) };
@@ -182,6 +184,15 @@ export class DrawingEditor {
     /** The document as it is drawn: a controlled host's latest, or the editor's own. */
     get document(): DrawingDocument {
         return this.current;
+    }
+
+    /**
+     * The document the next command will change. This is `document` unless a controlled host has proposals pending,
+     * in which case it is the newest proposal. Check ids and positions against it when acting on a list that still
+     * shows the host's last accepted document.
+     */
+    get commandDocument(): DrawingDocument {
+        return this.pending[this.pending.length - 1] ?? this.current;
     }
 
     /**
@@ -210,7 +221,7 @@ export class DrawingEditor {
             this.owner.keeper.apply(command);
             return;
         }
-        const { document, inverse } = applyDrawingCommand(this.latest(), command);
+        const { document, inverse } = applyDrawingCommand(this.commandDocument, command);
         this.history.record({ command, inverse });
         this.commit(document);
     }
@@ -231,7 +242,7 @@ export class DrawingEditor {
         }
         const step = this.history.undoStep;
         if (!step) throw new Error('There is nothing to undo');
-        const { document } = applyDrawingCommand(this.latest(), step.inverse);
+        const { document } = applyDrawingCommand(this.commandDocument, step.inverse);
         this.history.undone();
         this.commit(document);
     }
@@ -244,14 +255,14 @@ export class DrawingEditor {
         }
         const step = this.history.redoStep;
         if (!step) throw new Error('There is nothing to redo');
-        const { document } = applyDrawingCommand(this.latest(), step.command);
+        const { document } = applyDrawingCommand(this.commandDocument, step.command);
         this.history.redone();
         this.commit(document);
     }
 
     /** Removes every drawing as one step, which undo puts back. Does nothing to an empty document. */
     removeAll(): void {
-        if (this.latest().drawings.length > 0) this.apply({ type: 'replaceAll', drawings: [] });
+        if (this.commandDocument.drawings.length > 0) this.apply({ type: 'replaceAll', drawings: [] });
     }
 
     get selection(): string | null {
@@ -289,7 +300,16 @@ export class DrawingEditor {
         this.settings = { ...this.settings, keepDrawing: next.keepDrawing, magnet: next.magnet };
         this.hidden = next.hideAll;
         this.switchListeners.emit(this.switches);
-        if (this.hidden && this.interaction.selection !== null) this.setInteraction({ ...this.interaction, selection: null, hot: null });
+        if (this.hidden) {
+            const { gesture } = this.interaction;
+            this.setInteraction({
+                ...this.interaction,
+                selection: null,
+                hot: null,
+                editing: null,
+                gesture: gesture.kind === 'pressed' || gesture.kind === 'dragging' ? { kind: 'held' } : gesture
+            });
+        }
         this.invalidate();
     }
 
@@ -365,8 +385,8 @@ export class DrawingEditor {
     }
 
     /**
-     * The drawings to draw this frame, in drawing order: the document's (none while all are hidden), a dragged one as it
-     * is being dragged, then a placement in progress and a quick measure. The array is reused from frame to frame.
+     * The drawings in this pane, in drawing order, including a drag's draft, a placement in progress or a quick measure.
+     * With null, returns all panes without previews. The next call reuses the returned array.
      */
     shownDrawings(space: DrawingSpace | null): readonly Drawing[] {
         if (!this.shownBase) {
@@ -380,7 +400,9 @@ export class DrawingEditor {
         }
         const shown = this.shown;
         shown.length = 0;
-        for (const drawing of this.shownBase) shown.push(drawing);
+        for (const drawing of this.shownBase) {
+            if (!space || drawing.pane === (space.pane ?? 'price')) shown.push(drawing);
+        }
         if (space) {
             const preview = placementDrawing(this.interaction, space);
             if (preview) shown.push(preview);
@@ -418,7 +440,7 @@ export class DrawingEditor {
 
     /** A new drawing's id, from the editor's generator (`DrawingEditorOptions.newId`), that no drawing in the document has. */
     newId(): string {
-        const taken = new Set(this.latest().drawings.map((drawing) => drawing.id));
+        const taken = new Set(this.commandDocument.drawings.map((drawing) => drawing.id));
         for (let attempt = 0; attempt < MAX_ID_ATTEMPTS; attempt++) {
             const id = this.makeId();
             if (!taken.has(id)) return id;
@@ -431,11 +453,6 @@ export class DrawingEditor {
         return this.current.drawings.find((drawing) => drawing.id === id) ?? null;
     }
 
-    /** The document the next change applies to: the latest proposed one not yet passed back, or the current one. */
-    private latest(): DrawingDocument {
-        return this.pending[this.pending.length - 1] ?? this.current;
-    }
-
     private step(
         event: InteractionEvent,
         space: DrawingSpace | null,
@@ -443,7 +460,7 @@ export class DrawingEditor {
     ): DrawingEventResult {
         const outcome = stepDrawings(this.interaction, event, {
             // Commands are worked out from the latest document, so two changes before a controlled host answers both count.
-            document: this.latest(),
+            document: this.commandDocument,
             space,
             hit,
             settings: this.settings,
@@ -485,12 +502,15 @@ export class DrawingEditor {
         this.documentListeners.emit(document);
     }
 
-    /** Clears what refers to drawings the document no longer has, and redraws. */
+    /** Clears what refers to removed or hidden drawings, and redraws. */
     private documentChanged(): void {
         const state = this.interaction;
-        const has = (id: string | null): boolean => id !== null && this.find(id) !== null;
+        const has = (id: string | null): boolean => this.find(id)?.hidden === false;
         const { gesture } = state;
-        const lost = (gesture.kind === 'dragging' || gesture.kind === 'pressed') && !has(gesture.id);
+        const active = gesture.kind === 'dragging' || gesture.kind === 'pressed';
+        const target = active ? this.find(gesture.id) : null;
+        const lost =
+            active && (!target || target.hidden || target.locked || (gesture.kind === 'dragging' && gesture.original.pane !== target.pane));
         const next: InteractionState = {
             ...state,
             selection: has(state.selection) ? state.selection : null,

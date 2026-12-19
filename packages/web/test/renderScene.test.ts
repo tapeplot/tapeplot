@@ -68,6 +68,18 @@ describe('labels', () => {
         expect(ctx.measured).toBe(3 + WIDE_CHARACTERS);
     });
 
+    test('a new label uses its own font after the axes have drawn on the same canvas', () => {
+        forgetTextWidths();
+        const ctx = new RecordingContext();
+        const measure = sceneTextMeasure(ctx, 'Mono');
+        measure.width('0  327.24', 'small', 'regular');
+        const font = ctx.font;
+        ctx.font = '500 11px Mono';
+        measure.width('0  328.24', 'small', 'regular');
+        expect(ctx.font).toBe(font);
+        expect(ctx.measured).toBe(2);
+    });
+
     test('only the labels the collision pass keeps are measured', () => {
         forgetTextWidths();
         const scene = buildScene(labeled(3000, (i) => `Label ${i}`));

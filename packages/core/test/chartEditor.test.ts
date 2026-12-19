@@ -4,7 +4,9 @@ import {
     ChartStateError,
     createDrawing,
     EMPTY_CHART_LAYOUT,
+    indicatorPane,
     parseChartCommand,
+    parseChartState,
     type ChartCommand,
     type ChartLayout,
     type Drawing,
@@ -34,7 +36,8 @@ function randomCommand(layout: ChartLayout, random: () => number, fresh: () => s
     const pane = pick(panes);
     const lower = panes.slice(1);
     const studies = panes.flatMap((holder) => holder.studies);
-    const kind = Math.floor(random() * 12);
+    const kind = Math.floor(random() * 13);
+    if (kind === 12) return { type: 'setBarStyle', style: pick(['candles', 'hollowCandles', 'ohlc'] as const) };
     if (panes.length < 10 && kind === 0) return { type: 'addPane', pane: paneOf(fresh()), index: 1 + Math.floor(random() * panes.length) };
     if (lower.length > 0 && kind === 1) return { type: 'removePane', id: pick(lower).id };
     if (lower.length > 0 && kind === 2) return { type: 'movePane', id: pick(lower).id, index: 1 + Math.floor(random() * lower.length) };
@@ -67,6 +70,58 @@ function randomCommand(layout: ChartLayout, random: () => number, fresh: () => s
 }
 
 describe('undo', () => {
+    test('a saved chart keeps the style and signed indicator levels together through a batch, undo and reload', () => {
+        const editor = new ChartEditor({ layout: twoPanes() });
+        const initial = editor.state;
+        const level = createDrawing('horizontalLine', 'below-zero', [{ time: 60, price: -0.375 }], 60, indicatorPane('macd'));
+        editor.dispatch({
+            type: 'batch',
+            commands: [
+                { type: 'setBarStyle', style: 'hollowCandles' },
+                { type: 'addPane', pane: paneOf('macd', studyOf('macd')) },
+                { type: 'drawings', command: { type: 'add', drawing: level } }
+            ]
+        });
+        const saved = JSON.stringify(editor.state);
+        editor.undo();
+        expect(editor.state).toEqual(initial);
+        expect(editor.canUndo).toBe(false);
+        editor.redo();
+        expect(JSON.stringify(editor.state)).toBe(saved);
+        const reopened = new ChartEditor(parseChartState(JSON.parse(saved)));
+        expect(reopened.layout.barStyle).toBe('hollowCandles');
+        expect(reopened.drawings.drawings).toEqual([level]);
+        reopened.dispatch({ type: 'removePane', id: 'macd' });
+        const withoutPane = parseChartState(JSON.parse(JSON.stringify(reopened.state)));
+        expect(withoutPane.drawings?.drawings).toEqual([level]);
+        expect(withoutPane.layout.panes.map(({ id }) => id)).toEqual(['main', 'rsi']);
+    });
+
+    test('bar style survives saving, changing a pane and undo, with ordinary candles in the original layout format', () => {
+        const editor = new ChartEditor();
+        const original = editor.layout;
+        editor.dispatch({ type: 'setBarStyle', style: 'candles' });
+        expect(editor.layout).toBe(original);
+        expect(editor.canUndo).toBe(false);
+        editor.dispatch({ type: 'setBarStyle', style: 'ohlc' });
+        expect(editor.layout.panes).toBe(original.panes);
+        editor.dispatch({ type: 'addPane', pane: paneOf('volume') });
+        const saved = parseChartState(JSON.parse(JSON.stringify(editor.state)));
+        expect(saved.layout.barStyle).toBe('ohlc');
+        editor.dispatch({ type: 'replaceLayout', layout: { ...saved.layout, barStyle: 'hollowCandles' } });
+        expect(editor.layout.barStyle).toBe('hollowCandles');
+        editor.undo();
+        expect(editor.layout).toEqual(saved.layout);
+        editor.redo();
+        editor.dispatch({ type: 'setBarStyle', style: 'candles' });
+        expect(editor.layout).not.toHaveProperty('barStyle');
+        editor.undo();
+        expect(editor.layout.barStyle).toBe('hollowCandles');
+        editor.dispatch({ type: 'replaceLayout', layout: original });
+        expect(editor.layout).toEqual(EMPTY_CHART_LAYOUT);
+        expect(() => parseChartCommand({ type: 'setBarStyle', style: 'line' })).toThrow(/command\.style/);
+    });
+
     test('takes back and makes again every step of the layout and the drawings exactly, over 20,000 commands sent as JSON', () => {
         const random = mulberry32(7);
         let ids = 0;

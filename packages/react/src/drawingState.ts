@@ -132,6 +132,11 @@ export function useSelectionBounds(drawings: ChartDrawings | null): DrawingBox |
     return useFramedValue(drawings, (d) => d.selectionBounds());
 }
 
+/** A docked bar only needs to know when a selection appears or disappears, not where it moves on every frame. */
+export function useSelectionVisible(drawings: ChartDrawings): boolean {
+    return useFramedValue(drawings, (d) => d.selectionBounds() !== null) === true;
+}
+
 /** The callout being edited, with its text and box as the chart last drew it; null when none is being edited. */
 export function useTextEditRequest(drawings: ChartDrawings | null): DrawingTextEditRequest | null {
     return useFramedValue(drawings, (d) => d.textEditRequest());

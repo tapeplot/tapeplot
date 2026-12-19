@@ -3,7 +3,7 @@
 
 export { ChartDrawings } from './drawings/chartDrawings';
 export type { DrawingBox, DrawingTextEditRequest, DrawingView } from './drawings/chartDrawings';
-export type { FrameDrawings } from './drawings/drawDrawings';
+export type { FrameDrawings, PaneDrawings } from './drawings/drawDrawings';
 export { drawingColor } from './drawings/drawingLook';
 export { bindChart } from './editor/bindChart';
 export type { BindChartOptions, ChartBinding } from './editor/bindChart';

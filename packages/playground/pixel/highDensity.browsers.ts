@@ -15,6 +15,7 @@ const REPRESENTATIVE_PAGES = [
     'polish.html',
     'keyLevels.html',
     'linked.html',
+    'drawings.html?case=manager',
     'react.html',
     'worker.html'
 ] as const;

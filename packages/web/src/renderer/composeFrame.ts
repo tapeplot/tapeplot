@@ -1,4 +1,4 @@
-import type { CrosshairMark, TimeView } from '@tapeplot/core';
+import type { BarStyle, CrosshairMark, TimeView } from '@tapeplot/core';
 import type { PaneBox } from '@tapeplot/core/internal';
 import type { FrameDrawings } from '../drawings/drawDrawings';
 import type { ChartTheme } from '../theme/tokens';
@@ -15,6 +15,7 @@ interface FrameParts {
     view: TimeView;
     boxes: readonly PaneBox[];
     panes: FramePane[];
+    barStyle?: BarStyle;
     theme: ChartTheme;
     fontFamily: string;
     maxMarkers: number;
@@ -22,7 +23,7 @@ interface FrameParts {
     /** Whether every other major period of the time axis carries a band. */
     periodBands: boolean;
     crosshair: Omit<CrosshairInputs, 'slots' | 'timeText'>;
-    /** The drawings on the price pane; null for none. */
+    /** The drawings on all panes, or null for none. */
     drawings: FrameDrawings | null;
 }
 
@@ -49,6 +50,7 @@ export function composeFrame(parts: FrameParts): { frame: Frame; mark: Crosshair
         lastIndex: (slots.index?.length ?? 0) - 1,
         timeTicks: slots.select(view, paneWidth),
         panes,
+        barStyle: parts.barStyle,
         maxMarkers: parts.maxMarkers,
         sessions: slots.shading(view, paneWidth, pixelRatio),
         periods: slots.periods(view, paneWidth, pixelRatio, parts.periodBands),

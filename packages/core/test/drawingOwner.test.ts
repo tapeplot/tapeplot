@@ -20,6 +20,20 @@ const ownerOf = (editor: ChartEditor): DrawingOwner => ({
 });
 
 describe('drawings with an owner', () => {
+    test('transient selections and tools do not transfer between owners that reuse ids', () => {
+        const document = { version: 1 as const, drawings: [line('same-id')] };
+        const drawings = new DrawingEditor({ document });
+        drawings.select('same-id');
+        drawings.arm('trendLine');
+        drawings.setOwner(ownerOf(new ChartEditor({ drawings: document })));
+        expect(drawings.selection).toBeNull();
+        expect(drawings.tool).toBeNull();
+        drawings.select('same-id');
+        drawings.setOwner(null);
+        expect(drawings.selection).toBeNull();
+        expect(drawings.document.drawings).toEqual(document.drawings);
+    });
+
     test('take its document, and send it every change and undo', () => {
         const editor = new ChartEditor({ drawings: { version: 1, drawings: [line('kept')] } });
         const drawings = new DrawingEditor({ document: { version: 1, drawings: [line('dropped')] } });

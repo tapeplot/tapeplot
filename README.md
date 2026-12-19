@@ -15,12 +15,14 @@ and trade marks on a Canvas 2D context, and it has no runtime dependencies. It c
 
 ## Features
 
-- **Charts**: candles, line, area, histogram and range series, stacked panes, levels, and session shading.
+- **Charts** support [filled candles, hollow candles and OHLC bars](docs/charts.md#price-bar-styles), line, area,
+  histogram and range series, stacked panes, levels and session shading.
 - **Trade stories**: a trade and the market around it in one JSON document, replayed bar by bar without look-ahead.
 - **Sharing**: a copy of a story for a link, with size and money removed, and optionally the strategy, rules and prices.
 - **Blind play**: a story played up to the decision with the trade hidden, until the viewer makes a call.
 - **Export**: a story as a PNG still or an H.264 MP4 clip, on the page or in a worker.
-- **Drawing tools**: eleven tools, from trend lines to Fibonacci retracements, saved as JSON with undo and redo.
+- **Drawing tools** include eleven tools on price charts and nine on [indicator panes](docs/drawings.md#indicator-panes).
+  The React [drawing manager](docs/react.md#drawing-manager) lists drawings by pane and shares the chart's undo and redo history.
 - **React**: components for charts, panes and series, and live updates that skip React rendering.
 - **Screen readers**: every chart has a name, a description of what is in view, and keyboard read-out of bars.
 
@@ -94,11 +96,12 @@ For contributors: [CONTRIBUTING.md](CONTRIBUTING.md), [Working on Tapeplot](docs
 
 ## Browser support
 
-Tapeplot needs a browser with ES2022 and Canvas 2D. It is tested in Chrome (pixel-exact) and in Playwright's Firefox
-and WebKit builds (within a tolerance, and WebKit at 2× density). It has been tried by hand on an iPhone, but not in
-Safari on a Mac, on Android devices, or with a screen reader. MP4 export needs WebCodecs with an H.264 encoder;
-`storyClipSupport` tells you whether the browser has one. [Testing in other browsers](docs/browsers.md) has the
-details.
+Tapeplot needs a browser with ES2022 and Canvas 2D. We compare screenshots pixel for pixel in Chrome and with
+per-image tolerances in Playwright's Firefox and WebKit builds. We also check WebKit at 2× density.
+We tested 0.5.0 in the Android emulator and 0.4.1 with VoiceOver in Safari on a Mac. We also tested touch on an iPhone.
+See [Testing in other browsers](docs/browsers.md) for details.
+
+MP4 export needs WebCodecs with an H.264 encoder. `storyClipSupport` tells you whether the browser has one.
 
 ## Versioning
 

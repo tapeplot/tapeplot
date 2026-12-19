@@ -31,10 +31,30 @@ is the bar's open in Unix seconds. `updateBar(bar)` appends a bar, or replaces t
 While the newest bar is in view, the view follows new bars. A chart of lines without candles takes its time axis from
 `setTimes(times)` and `appendTime(time)` instead. Changes are drawn on the next animation frame.
 
+### Price bar styles
+
+Use `behavior: { barStyle: 'ohlc' }` when creating a viewport or `<Chart behavior={{ barStyle: 'ohlc' }} … />` in React.
+Switch in place with `viewport.setBehavior({ barStyle: 'hollowCandles' })`. The bars, view and studies stay in place.
+For a [saved chart](editor.md#price-bar-style), set the style through the editor.
+
+- `candles` is the default. The body spans the open and close, with a wick from high to low.
+- `ohlc` draws a vertical bar from high to low. The left tick marks the open and the right tick marks the close.
+  These two styles use the theme's `up` color when the close is at or above the open and `down` otherwise.
+- `hollowCandles` leaves the body hollow when the close is above the open and fills it otherwise. The color compares
+  the close to the **previous close**, even when that bar is off screen. A flat or higher close uses `up`. The first
+  bar uses its own open as the reference. A bar that opens below the previous close and rises only partway back
+  therefore has a hollow body in the `down` color.
+
+The last-price tag follows the bar's color rule. Histograms colored by bar direction still compare close with open.
+As you zoom out, ticks and hollow centers disappear when they no longer fit. Below one device pixel per bar, each
+pixel column shows the full high-to-low range of its bars. Its color
+compares the last close in the column with the first open, or with the close before that column for hollow candles.
+
 ## Panes
 
-Pane 0 holds the bars and always exists. `addPane(weight)` adds a pane below the others and returns its index. Its
-height is its weight relative to the others'; pane 0 starts at 1. `removePane`, `movePane`, `setPaneWeight` and
+Pane 0 holds the bars and always exists. `addPane(weight, id?)` adds a pane below the others and returns its index.
+Give it a stable id for [drawing on that pane](drawings.md#indicator-panes). Its height is its weight relative to
+the others. Pane 0 starts at 1. `removePane`, `movePane`, `setPaneWeight` and
 `setPaneHeight` (a fixed height in CSS pixels, or null to go back to the weight) change the stack. The user can move
 height between two panes by dragging the separator between them. Panes are separated by an 8px gap of the background
 color.
@@ -90,6 +110,7 @@ The `behavior` option holds switches that `setBehavior` changes later. Their def
   all on by default.
 - `touchPageScroll`: on. A finger's swipe up or down over the chart scrolls the page (see [Touch](#touch)).
 - `crosshairPrice`: on.
+- `barStyle` selects [filled candles, OHLC bars or hollow candles](#price-bar-styles).
 - `lastPrice`: `lineAndTag`, `tag` or `none`.
 - `lastPriceChange`: `previousClose`, `none` or `{ text }`.
 - `periodBands`: on.
@@ -137,5 +158,6 @@ the link; undo it before destroying any of the charts. In React, `<LinkedCharts>
 ## Rendering in a worker
 
 `renderFrame(ctx, frame)` draws one frame on any 2D context, including an `OffscreenCanvas` in a worker. It depends on
-the `Frame` alone. `captureFrame()` returns a viewport's canvas as drawn. `@tapeplot/core` describes charts without
+the `Frame` alone. Set `frame.barStyle` to choose the [price bar style](#price-bar-styles).
+`captureFrame()` returns a viewport's canvas as drawn. `@tapeplot/core` describes charts without
 drawing them, and runs in a browser, a worker, a server or a test.

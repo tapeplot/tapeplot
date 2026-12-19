@@ -1,6 +1,6 @@
 {
     "name": "@tapeplot/react",
-    "version": "0.4.1",
+    "version": "0.5.0",
     "description": "React components and hooks for Tapeplot charts, drawing tools and the trade-story player.",
     "keywords": [
         "tapeplot",
@@ -51,8 +51,8 @@
         "prepack": "bun ../../scripts/requireBuild.ts"
     },
     "dependencies": {
-        "@tapeplot/core": "0.4.1",
-        "@tapeplot/web": "0.4.1"
+        "@tapeplot/core": "0.5.0",
+        "@tapeplot/web": "0.5.0"
     },
     "peerDependencies": {
         "react": "^19.2.0",

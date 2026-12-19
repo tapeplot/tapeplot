@@ -221,7 +221,10 @@ export interface MainPaneProps extends PaneSettings {
 }
 
 /** A pane below the main pane takes a weight, a fixed height, or both (the weight then applies once the height is set to null). */
-export type PaneProps = MainPaneProps & ({ weight: number } | { height: number; weight?: number });
+export type PaneProps = MainPaneProps & {
+    /** A stable id, unique among lower panes, to draw here and restore drawings when the pane returns. */
+    id?: string;
+} & ({ weight: number } | { height: number; weight?: number });
 
 const BOX: CSSProperties = { position: 'absolute', left: 0 };
 const HIDDEN: CSSProperties = { display: 'none' };
@@ -239,18 +242,24 @@ export function MainPane(props: MainPaneProps): ReactNode {
  * order they mount in, and a pane that unmounts takes everything in it.
  */
 export function Pane(props: PaneProps): ReactNode {
-    return usePane(false, props);
+    // A new id denotes a different pane, even in the same place in a chart.
+    return <LowerPane key={props.id} {...props} />;
+}
+
+function LowerPane(props: PaneProps): ReactNode {
+    return usePane(false, props, props.id);
 }
 
 function usePane(
     main: boolean,
-    { weight, height, scale, onScaleChange, onWeightChange, onHeightChange, children }: MainPaneProps
+    { weight, height, scale, onScaleChange, onWeightChange, onHeightChange, children }: MainPaneProps,
+    drawingId?: string
 ): ReactNode {
     const name = main ? '<MainPane>' : '<Pane>';
     useNoEditor(name, 'its editor holds the panes; use <EditorPane> to draw over one');
     const chart = useChartController(name);
     const box = useRef<HTMLDivElement>(null);
-    const [pane] = useState(() => new PaneController(main, box));
+    const [pane] = useState(() => new PaneController(main, box, null, drawingId));
     useLayoutEffect(() => {
         pane.update({ weight, height, scale, onScaleChange, onWeightChange, onHeightChange });
     });

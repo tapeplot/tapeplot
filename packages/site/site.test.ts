@@ -212,7 +212,8 @@ describe('the text', () => {
         const readme = markdownText(repositoryText('README.md'));
         for (const sentence of [
             'Tapeplot needs a browser with ES2022 and Canvas 2D.',
-            'It has been tried by hand on an iPhone, but not in Safari on a Mac, on Android devices, or with a screen reader.'
+            'We tested 0.5.0 in the Android emulator and 0.4.1 with VoiceOver in Safari on a Mac.',
+            'We also tested touch on an iPhone.'
         ]) {
             expect(status).toContain(sentence);
             expect(readme).toContain(sentence);

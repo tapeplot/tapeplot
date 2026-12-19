@@ -1,4 +1,9 @@
 import { deepFreeze } from './deepFreeze';
+
+/** How to draw prices. Hollow candles show the change from the previous close in color and from the open in the body. */
+export type BarStyle = 'candles' | 'hollowCandles' | 'ohlc';
+export const BAR_STYLES: readonly BarStyle[] = ['candles', 'hollowCandles', 'ohlc'];
+
 /** What pane 0 shows of the last price: a line across the pane and a tag on the axis, the tag alone, or neither. */
 export type LastPriceDisplay = 'lineAndTag' | 'tag' | 'none';
 
@@ -44,6 +49,8 @@ export interface ViewportBehavior {
     keyboard: boolean;
     /** The crosshair's horizontal line and its price tag. Off, only the vertical line and its time tag show. */
     crosshairPrice: boolean;
+    /** How the main pane draws its bars. Defaults to `candles`. A bound chart editor sets this from its layout. */
+    barStyle?: BarStyle;
     /** What pane 0 shows of the last close. Has no effect on a chart set from times, which has no closes. */
     lastPrice: LastPriceDisplay;
     /** The line under the price in the last-price tag; see `LastPriceChange`. */
@@ -74,6 +81,7 @@ export const DEFAULT_BEHAVIOR: Readonly<ViewportBehavior> = /* @__PURE__ */ deep
     separatorDrag: true,
     keyboard: true,
     crosshairPrice: true,
+    barStyle: 'candles',
     lastPrice: 'lineAndTag',
     lastPriceChange: 'previousClose',
     periodBands: true,
@@ -105,6 +113,12 @@ export function changeBehavior(current: Readonly<ViewportBehavior>, changes: Par
         if (value === undefined) continue;
         if (typeof value !== 'boolean') throw new Error(`Behavior ${key} must be true or false, got ${String(value)}`);
         next[key] = value;
+    }
+    if (changes.barStyle !== undefined) {
+        if (!BAR_STYLES.includes(changes.barStyle)) {
+            throw new Error(`Behavior barStyle must be candles, hollowCandles or ohlc, got ${JSON.stringify(changes.barStyle)}`);
+        }
+        next.barStyle = changes.barStyle;
     }
     if (changes.lastPrice !== undefined) {
         if (!LAST_PRICE.includes(changes.lastPrice)) {

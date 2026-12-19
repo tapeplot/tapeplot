@@ -198,9 +198,9 @@ export class FrameViewport {
         return this.#panes.addHistogram(pane, style);
     }
 
-    addPane(weight: number): PaneIndex {
+    addPane(weight: number, id?: string): PaneIndex {
         this.#assertAlive();
-        return this.#panes.addPane(weight);
+        return this.#panes.addPane(weight, id);
     }
 
     removePane(pane: PaneIndex): void {
@@ -311,6 +311,7 @@ export class FrameViewport {
             maxMarkers: this.#maxMarkers,
             slots: this.#slots,
             periodBands: this.#behavior.periodBands,
+            barStyle: this.#behavior.barStyle,
             crosshair: {
                 target: null,
                 linkedTime: null,
@@ -366,7 +367,8 @@ export class FrameViewport {
     }
 
     #lastPrice(): LastPrice | null {
-        return lastPriceOf(this.#axis.candles, this.#behavior.lastPrice, this.#behavior.lastPriceChange);
+        const { lastPrice, lastPriceChange, barStyle } = this.#behavior;
+        return lastPriceOf(this.#axis.candles, lastPrice, lastPriceChange, barStyle);
     }
 
     #overlayAxis(view: TimeView): OverlayAxis {
