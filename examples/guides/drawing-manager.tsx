@@ -28,7 +28,7 @@ export function ChartWithManager({
                 <Pane id="rsi" weight={0.3} scale={{ range: { min: 0, max: 100 } }}>
                     <LineSeries values={rsi} style={{ name: 'RSI 14', color: '#B18CF2', width: 1.5 }} />
                 </Pane>
-                <DrawingTools defaultDocument={saved} />
+                <DrawingTools {...(saved ? { defaultDocument: saved } : {})} />
             </Chart>
             <DrawingManager drawings={viewport?.drawings ?? null} theme={darkTheme} style={{ flex: '1 1 320px', maxHeight: 400 }} />
         </div>

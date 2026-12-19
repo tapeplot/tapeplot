@@ -51,6 +51,8 @@ const work = mkdtempSync(path.join(workParent(), 'tapeplot-pack-check-'));
 /** Writes the outside project, installs the tarballs and React into it, and returns its folder. */
 function installConsumer(consumer: string, packages: readonly LibraryPackage[], tarballs: readonly string[]): string {
     cpSync(TEMPLATE, consumer, { recursive: true });
+    // Check the guide's optional saved document against the installed types with exactOptionalPropertyTypes.
+    cpSync(path.join(REPOSITORY_ROOT, 'examples/guides/drawing-manager.tsx'), path.join(consumer, 'drawing-manager.tsx'));
     const tarballOf = Object.fromEntries(packages.map((library, i) => [library.manifest.name, `file:${tarballs[i]}`]));
     // React and the DOM come at the versions this repository develops against, which `bun install` here has cached.
     writeFileSync(
