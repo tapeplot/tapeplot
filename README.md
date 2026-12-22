@@ -31,8 +31,9 @@ is in this repository but not on npm yet.
 
 ## What it is not
 
-Tapeplot draws what you give it. It does not compute indicators (you pass the values; the anchored VWAP drawing is
-the one exception), fetch data, model exchange holidays, or place orders.
+Tapeplot draws what you give it. It does not compute indicators, fetch data, model exchange holidays, or place
+orders. You pass an indicator's values. Two drawings are the exception, the anchored VWAP and the regression channel,
+which it works out from the chart's bars.
 
 ## Install
 
