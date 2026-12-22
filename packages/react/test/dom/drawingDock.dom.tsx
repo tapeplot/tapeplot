@@ -617,12 +617,13 @@ describe('the rail', () => {
 
     test('along the top its tools are one scrolling row beside docked controls, and wrap with the floating layout', async () => {
         for (const [layout, overflow, wrap] of [
-            ['docked', 'auto', ''],
+            ['docked', 'auto', 'nowrap'],
             ['floating', '', 'wrap']
         ] as const) {
             const shown = await show({ layout, rail: 'top' });
-            const { tools, switches } = partsOf(railOf(shown));
-            expect([tools.style.overflowX, tools.style.flexWrap, switches.style.overflowX], layout).toEqual([overflow, wrap, '']);
+            const rail = railOf(shown);
+            const { tools, switches } = partsOf(rail);
+            expect([tools.style.overflowX, rail.style.flexWrap, switches.style.overflowX], layout).toEqual([overflow, wrap, '']);
             await shown.view.unmount();
         }
     });

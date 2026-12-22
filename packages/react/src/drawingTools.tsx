@@ -274,7 +274,7 @@ export function DrawingTools({
                     nonce={nonce}
                     style={railStyle}
                     // A row of finger-sized buttons would wrap onto several lines of a narrow chart, so it scrolls in one.
-                    oneRow={docked}
+                    oneRow={rail === 'top' && docked}
                     sideBySide={box.safeBottom > 0 && box.safeBottom - taken < stackedRailHeight(coarse)}
                 />
             )}

@@ -99,15 +99,19 @@ export function RailControls({
     const off = state === null;
     const count = state?.document.drawings.length ?? 0;
     const confirmRemoval = confirming && count > 0;
-    // The tools and the switches run along the rail, each group in the rail's direction, unless they are side by side.
     const beside = vertical && sideBySide;
     const stacked = vertical && !beside;
+    // A row that wraps has every button in view, so its tools and switches are no boxes of their own and wrap as one.
+    const wraps = !vertical && !oneRow;
     const group: CSSProperties = {
         display: 'flex',
-        flexDirection: vertical ? 'column' : 'row',
+        flexDirection: stacked ? 'column' : 'row',
         alignItems: 'center',
-        gap: DRAWING_CHROME.gap
+        gap: DRAWING_CHROME.gap,
+        flex: 'none'
     };
+    // Beside the tools, the switches scroll as well in a rail too short even for them.
+    const besideTools: CSSProperties = { ...scrollingControls(theme, true), alignItems: 'flex-start', flex: 'none' };
 
     const arm = (tool: DrawingTool | null): void => {
         if (!drawings) throw new Error('The drawing rail has no drawings to arm a tool for');
@@ -130,6 +134,7 @@ export function RailControls({
             style={{
                 ...controlsFrame(theme, fontFamily, stacked),
                 boxSizing: 'border-box',
+                flexWrap: wraps ? 'wrap' : 'nowrap',
                 ...(beside && { alignItems: 'stretch' }),
                 ...style
             }}
@@ -137,10 +142,7 @@ export function RailControls({
         >
             <ControlsStyle nonce={nonce} />
             {/* Only the tools scroll. The switches keep their size, so they are in view however many tools there are. */}
-            <div
-                ref={vertical ? undefined : wheelScrollsAlong}
-                style={vertical || oneRow ? scrollingControls(theme, vertical) : { ...group, flexWrap: 'wrap' }}
-            >
+            <div ref={oneRow ? wheelScrollsAlong : undefined} style={wraps ? { display: 'contents' } : scrollingControls(theme, vertical)}>
                 <IconButton
                     glyph="pointer"
                     label="Pointer"
@@ -162,10 +164,7 @@ export function RailControls({
                 ))}
             </div>
             <Separator vertical={stacked} full={beside} />
-            {/* Beside the tools, the switches scroll as well in a rail too short even for them. */}
-            <div
-                style={beside ? { ...scrollingControls(theme, true), alignItems: 'flex-start', flex: 'none' } : { ...group, flex: 'none' }}
-            >
+            <div style={wraps ? { display: 'contents' } : beside ? besideTools : group}>
                 <IconButton
                     glyph="magnet"
                     label="Magnet"
@@ -192,7 +191,7 @@ export function RailControls({
                         role="group"
                         aria-label={`Remove all ${count} drawings?`}
                         // Side by side, a column with one button more could be too tall for the rail.
-                        style={{ ...group, flexDirection: stacked ? 'column' : 'row' }}
+                        style={group}
                         onKeyDown={(event) => {
                             if (event.key !== 'Escape') return;
                             event.preventDefault();
