@@ -140,6 +140,7 @@ class ChartDrawings extends DrawingEditor {
     attachView(view: DrawingView): void;
     duplicateSelection(): void;
     removeSelection(): void;
+    finishPolyline(): void;
     selectionBounds(): DrawingBox | null;
     textEditRequest(): DrawingTextEditRequest | null;
     onTextEditRequest(listener: (request: DrawingTextEditRequest | null) => void): Unsubscribe;
@@ -273,7 +274,7 @@ interface DrawingTextEditRequest {
 interface DrawingView {
     bounds(id: string): DrawingBox | null;
     calloutBox(id: string): DrawingBox | null;
-    space(): DrawingSpace | null;
+    space(pane?: DrawingPane): DrawingSpace | null;
 }
 
 // ExportFontFace: interface

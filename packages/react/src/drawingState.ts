@@ -1,4 +1,5 @@
 import type { Drawing, DrawingDocument, DrawingSwitches, DrawingTool, Unsubscribe } from '@tapeplot/core';
+import { placedPoints } from '@tapeplot/core/internal';
 import type { ChartDrawings, DrawingBox, DrawingTextEditRequest } from '@tapeplot/web';
 import { useCallback, useRef, useSyncExternalStore } from 'react';
 import { useViewport } from './hooks';
@@ -83,12 +84,7 @@ export function usePlacement(drawings: ChartDrawings | null): { tool: DrawingToo
     const tool = useSyncExternalStore(subscribe, () => (drawings && drawings.editing === null ? drawings.tool : null), serverSnapshot);
     const placed = useSyncExternalStore(
         subscribe,
-        () => {
-            const gesture = drawings?.state.gesture;
-            if (gesture?.kind !== 'placing') return 0;
-            // While the press that placed a point is still down, its drag may place the next, so the step is not over.
-            return Math.max(0, gesture.points.length - (gesture.pressed ? 1 : 0));
-        },
+        () => (drawings ? placedPoints(drawings.state.gesture) : 0),
         () => 0
     );
     return tool === null ? null : { tool, placed };

@@ -11,7 +11,20 @@ export { SECONDS_PER_DAY } from './calendar';
 export { DEFAULT_CHART_ACCESS, changeChartAccess, describeView } from './chartDescription';
 export { deepFreeze } from './deepFreeze';
 export { anchorSlot, slotOpenTime } from './drawingAnchors';
+export { DRAWING_HUES, drawingHex, isDarkTheme } from './drawingColors';
 export {
+    DRAWING_COLOR_LABELS,
+    DRAWING_DASH_NAMES,
+    drawingChoices,
+    drawingSwitches,
+    hasLevels,
+    levelToggled,
+    placedPoints,
+    promptText
+} from './drawingControls';
+export type { DrawingChoice, DrawingSwitch, LeveledDrawing } from './drawingControls';
+export {
+    DRAWING_ANCHOR_COUNTS,
     DRAWING_COLOR_NAMES,
     DRAWING_DASHES,
     DRAWING_TOOLS,
@@ -29,6 +42,7 @@ export { HANDLE_RADIUS, LINE_TOLERANCE, hitTestDrawings } from './drawingHitTest
 export { isNumberedDrawingId } from './drawingIds';
 export { MAGNET_DISTANCE, MEASURE_ID, NO_MODIFIERS, PREVIEW_ID, locatePoint } from './drawingInteraction';
 export { formatDuration } from './duration';
+export { hexChannels, relativeLuminance } from './hexColor';
 export { JsonFields, describeJson } from './jsonFields';
 export type { FieldFailure } from './jsonFields';
 export { MarkerColumnMerger } from './markerColumns';

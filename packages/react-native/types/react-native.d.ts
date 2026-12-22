@@ -36,6 +36,7 @@ export interface ViewStyle {
     paddingHorizontal?: Size;
     paddingVertical?: Size;
     paddingBottom?: Size;
+    paddingTop?: Size;
     backgroundColor?: string;
     borderColor?: string;
     borderWidth?: number;
@@ -136,6 +137,8 @@ export interface PressableProps extends AccessibilityProps {
 export declare function Pressable(props: PressableProps): ReactNode;
 
 export interface ScrollViewProps extends ViewProps {
+    horizontal?: boolean;
+    showsHorizontalScrollIndicator?: boolean;
     contentContainerStyle?: StyleProp<ViewStyle>;
     keyboardShouldPersistTaps?: 'always' | 'never' | 'handled';
 }

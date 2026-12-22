@@ -1,5 +1,6 @@
 import { describe, expect, test } from 'bun:test';
-import { DEFAULT_CHART_VIEW } from '@tapeplot/core';
+import { DEFAULT_CHART_VIEW, drawingToolAllowed, indicatorPane } from '@tapeplot/core';
+import { everyTool } from '../../core/test/drawingFixtures';
 import { packBars } from '../src/barBlock';
 import {
     readPageMessage,
@@ -73,6 +74,8 @@ const REQUESTS: { readonly [K in RequestType]: PageRequests[K]['params'][] } = {
     setStudyValue: [{ id: 'a', index: 3, values: { value: 1, other: null } }],
     drawings: [
         { action: 'removeSelection' },
+        { action: 'editText' },
+        { action: 'finishPolyline' },
         { action: 'commitText', text: '' },
         { action: 'setSwitches', switches: { magnet: true } },
         { action: 'setSwitches', switches: {} }
@@ -144,10 +147,19 @@ const chart: ChartReport = {
     canUndo: true,
     canRedo: false,
     tool: 'trendLine',
+    placed: 1,
     selection: null,
     switches: { keepDrawing: false, magnet: true, hideAll: false },
     pendingStudies: ['average']
 };
+
+/** The report of a chart with one drawing, and what else is given. */
+const withDrawing = (drawing: unknown, changes: Partial<ChartReport> = {}): unknown => ({
+    kind: 'event',
+    type: 'chart',
+    data: { ...chart, ...changes, state: { ...chart.state, drawings: { version: 1, drawings: [drawing] } } }
+});
+const polyline = everyTool().find(({ tool }) => tool === 'polyline')!;
 
 const replay: ReplayReport = {
     time: 1200,
@@ -185,6 +197,18 @@ describe('messages of the page', () => {
         { kind: 'event', type: 'touch', data: true }
     ];
 
+    test.each(everyTool().map((drawing) => [drawing.tool, drawing] as const))(
+        'a chart with a %s is read as it was written',
+        (tool, drawing) => {
+            for (const pane of ['price', indicatorPane('rsi')] as const) {
+                const there = { ...drawing, pane };
+                const read = (): PageMessage => readPageMessage(JSON.stringify(withDrawing(there, { tool, placed: 1 })));
+                if (drawingToolAllowed(tool, pane)) expect(read()).toEqual(withDrawing(there, { tool, placed: 1 }) as PageMessage);
+                else expect(read).toThrow('pane');
+            }
+        }
+    );
+
     test('each is read as it was written', () => {
         for (const message of messages) expect(readPageMessage(writePageMessage(message))).toEqual(message);
     });
@@ -210,6 +234,10 @@ describe('messages of the page', () => {
             'replay.blind.side'
         ],
         ['a tool there is not', { kind: 'event', type: 'chart', data: { ...chart, tool: 'laser' } }, 'chart.tool'],
+        ['half a point placed', { kind: 'event', type: 'chart', data: { ...chart, placed: 0.5 } }, 'chart.placed'],
+        ['a drawing of no tool', withDrawing({ ...polyline, tool: 'laser' }), 'tool'],
+        ['a polyline of one point', withDrawing({ ...polyline, anchors: polyline.anchors.slice(0, 1) }), 'anchors'],
+        ['a drawing on a pane that is no address', withDrawing({ ...polyline, pane: 'rsi' }), 'pane'],
         [
             'a layout there cannot be',
             { kind: 'event', type: 'chart', data: { ...chart, state: { version: 1, layout: { version: 1, panes: [] } } } },

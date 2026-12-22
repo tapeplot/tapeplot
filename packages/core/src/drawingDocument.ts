@@ -83,7 +83,7 @@ export const DRAWING_TOOL_NAMES: Readonly<Record<DrawingTool, string>> = /* @__P
 });
 
 /** How many anchors each tool's drawing has. A polyline has at least its count, and at most `MAX_POLYLINE_ANCHORS`. */
-export const DRAWING_ANCHOR_COUNTS: Readonly<Record<DrawingTool, number>> = {
+export const DRAWING_ANCHOR_COUNTS: Readonly<Record<DrawingTool, number>> = /* @__PURE__ */ deepFreeze({
     trendLine: 2,
     ray: 2,
     extendedLine: 2,
@@ -104,7 +104,7 @@ export const DRAWING_ANCHOR_COUNTS: Readonly<Record<DrawingTool, number>> = {
     ruler: 2,
     callout: 2,
     textNote: 1
-};
+});
 
 /** The most points a polyline may have. Placing the last of them finishes it. */
 export const MAX_POLYLINE_ANCHORS = 500;

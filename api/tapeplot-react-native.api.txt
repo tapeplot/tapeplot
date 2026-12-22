@@ -66,6 +66,7 @@ interface ChartReport {
     readonly canUndo: boolean;
     readonly canRedo: boolean;
     readonly tool: DrawingTool | null;
+    readonly placed: number;
     readonly selection: string | null;
     readonly switches: DrawingSwitches;
     readonly pendingStudies: readonly string[];
@@ -83,6 +84,17 @@ function DrawingSheet({ session, theme: choice, tools, visible, onClose }: Drawi
 
 // DrawingSheetProps: interface
 interface DrawingSheetProps extends DrawingToolbarProps {
+    visible: boolean;
+    onClose: () => void;
+}
+
+// DrawingStyleSheet: function
+function DrawingStyleSheet({ session, theme: choice, visible, onClose }: DrawingStyleSheetProps): ReactNode;
+
+// DrawingStyleSheetProps: interface
+interface DrawingStyleSheetProps {
+    session: TapeplotSession;
+    theme?: ThemeChoice;
     visible: boolean;
     onClose: () => void;
 }
@@ -302,6 +314,8 @@ class TapeplotSession {
     removeSelection(): Promise<void>;
     duplicateSelection(): Promise<void>;
     setDrawingSwitches(switches: Partial<DrawingSwitches>): Promise<void>;
+    editText(): Promise<void>;
+    finishPolyline(): Promise<void>;
     endTextEdit(text: string | null): Promise<void>;
     chartState(): ChartState | null;
     play(): Promise<void>;

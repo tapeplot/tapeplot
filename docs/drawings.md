@@ -161,8 +161,9 @@ does nothing. `onSelectionChange`, `onToolChange`, `onSwitchesChange` and
   its right edge and target, with the stop at half that distance the other way. After a placement the pointer comes back
   unless `keepDrawing` is on. Escape drops the points placed, then disarms, then clears the selection. With a finger,
   see Touch below.
-- **Finishing a polyline**: double-click its last point, click or tap the last point again, or press Enter. Enter keeps
-  the points placed and leaves out the one under the pointer. It needs two points, and the 500th ends it.
+- **Finishing a polyline**: double-click its last point, click or tap the last point again, or press Enter. For a
+  button of your own, `viewport.drawings.finishPolyline()` does what Enter does: it keeps the points placed and leaves
+  out the one under the pointer. It needs two points, and the 500th ends it.
 - **Magnet** (`magnet` switch) always snaps time to a slot. On the main pane it also snaps price to the nearest open,
   high, low or close of that bar within 12 CSS pixels. Ctrl or Cmd held turns it the other way for the gesture. Shift
   keeps a trend line, ray, extended line, arrow, ruler or channel side level, and a polyline's point level with the one

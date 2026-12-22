@@ -173,7 +173,11 @@ export class DrawingLayer implements DrawingView {
     }
 
     /** Keys and toolbar actions use the selected drawing's pane, independently of where the pointer is. */
-    space(index = this.paneIndex(this.drawings.selectedDrawing?.pane ?? 'price')): DrawingSpace | null {
+    space(pane: DrawingPane = this.drawings.selectedDrawing?.pane ?? 'price'): DrawingSpace | null {
+        return this.paneSpace(this.paneIndex(pane));
+    }
+
+    private paneSpace(index: number): DrawingSpace | null {
         const { host } = this;
         if (!host.settle()) return null;
         const view = host.view();
@@ -417,7 +421,7 @@ export class DrawingLayer implements DrawingView {
         const { gesture } = drawings.state;
         const placing = gesture.kind === 'placing' && gesture.finger !== null;
         if (!placing && !(gesture.kind === 'dragging' && gesture.handle !== null)) return null;
-        const space = this.space(finger.at.index);
+        const space = this.paneSpace(finger.at.index);
         if (!space) return null;
         const { at, modifiers } = finger;
         const magnet = drawings.switches.magnet !== (modifiers.ctrl || modifiers.meta);
@@ -581,7 +585,9 @@ export class DrawingLayer implements DrawingView {
     }
 
     private send(event: InteractionEvent, index?: number): boolean {
-        const { handled } = this.drawings.handle(event, this.space(index), (x, y, pointer) => this.hit(x, y, pointer, index));
+        const { handled } = this.drawings.handle(event, index === undefined ? this.space() : this.paneSpace(index), (x, y, pointer) =>
+            this.hit(x, y, pointer, index)
+        );
         this.host.changed();
         return handled;
     }

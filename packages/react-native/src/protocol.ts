@@ -58,9 +58,12 @@ export interface PageChartSettings {
     readonly behavior: Readonly<Record<string, unknown>>;
 }
 
+/** What a drawing control does that needs nothing but its name. */
+const PLAIN_DRAWING_ACTIONS = ['removeSelection', 'duplicateSelection', 'editText', 'cancelText', 'finishPolyline'] as const;
+
 /** What a drawing control does that is not a chart command. */
 export type DrawingRequest =
-    | { readonly action: 'removeSelection' | 'duplicateSelection' | 'cancelText' }
+    | { readonly action: (typeof PLAIN_DRAWING_ACTIONS)[number] }
     | { readonly action: 'commitText'; readonly text: string }
     | { readonly action: 'setSwitches'; readonly switches: Partial<DrawingSwitches> };
 
@@ -148,6 +151,8 @@ export interface ChartReport {
     readonly canRedo: boolean;
     /** The tool the next touch draws with, or null. */
     readonly tool: DrawingTool | null;
+    /** How many of that tool's points are placed. */
+    readonly placed: number;
     /** The id of the selected drawing, or null. */
     readonly selection: string | null;
     readonly switches: DrawingSwitches;
@@ -236,7 +241,7 @@ export interface PageEvents {
     story: StoryReport;
     replay: ReplayReport;
     companions: CompanionsReport;
-    /** A callout's text to edit; null when the editing ended. */
+    /** A callout's or a text note's text to edit; null when the editing ended. */
     textEdit: { readonly text: string } | null;
     /** Whether a touch now down is the chart's, so nothing around it may scroll. */
     touch: boolean;
@@ -412,13 +417,7 @@ const REQUEST_READERS: { readonly [K in RequestType]: (fields: JsonFields) => Pa
         )
     }),
     drawings: (fields) => {
-        const action = fields.oneOf('action', [
-            'removeSelection',
-            'duplicateSelection',
-            'cancelText',
-            'commitText',
-            'setSwitches'
-        ] as const);
+        const action = fields.oneOf('action', [...PLAIN_DRAWING_ACTIONS, 'commitText', 'setSwitches'] as const);
         if (action === 'commitText') return { action, text: readText(fields, 'text') };
         if (action === 'setSwitches') {
             const switches = readObject(fields.raw('switches'), fields.at('switches'), (given) =>
@@ -502,6 +501,7 @@ const EVENT_READERS: { readonly [K in EventType]: (message: JsonFields, key: str
             canUndo: fields.boolean('canUndo'),
             canRedo: fields.boolean('canRedo'),
             tool: readNullable(fields, 'tool', (name) => readTool(fields, name)),
+            placed: fields.number('placed', whole),
             selection: readNullable(fields, 'selection', (name) => fields.string(name)),
             switches: readObject(fields.raw('switches'), fields.at('switches'), (switches) => ({
                 keepDrawing: switches.boolean('keepDrawing'),

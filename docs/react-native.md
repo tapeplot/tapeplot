@@ -63,8 +63,21 @@ export function fillStudies(studies: readonly Study[], session: TapeplotSession)
 - **Reading**: `useTapeplotSnapshot(session)` keeps a component up to date with the layout, the undo history, the armed
   tool and the selection.
 
-`DrawingToolbar` has the drawing tools' sheet, undo and redo, and copy and delete for the selected drawing. It also asks
-for a callout's text. `DrawingSheet` is the sheet alone, for a button of your own.
+### Drawing
+
+`DrawingToolbar` is one row above or below the chart. It opens a sheet of the twenty [drawing tools](drawings.md), and has
+undo and redo. While a tool is armed, the row says what to touch next and puts the tool down.
+
+- **Polyline**: tap each point, then press Finish, or tap the last point again.
+- **The selected drawing**: Style opens a sheet with its color, line width and dash, the options its tool has, and its
+  lock, the same as on the web toolbar. Copy and Delete are beside it.
+- **Text**: a callout or a text note asks for its text as it is placed. Edit text opens it again.
+- **Panes**: a tool draws on the pane it is first touched on. Position, anchored VWAP and the regression channel need
+  price bars, so they place nothing on an indicator pane.
+
+`tools` limits the sheet to the tools you name. `DrawingSheet` and `DrawingStyleSheet` are the two sheets alone, for
+buttons of your own. `session.finishPolyline()`, `session.editText()`, `session.duplicateSelection()` and
+`session.removeSelection()` do what the buttons do, and `snapshot().chart.placed` counts the points placed so far.
 
 ## A replay
 
@@ -241,7 +254,7 @@ chapter to chapter.
 
 ## What it costs
 
-The module holds the page, so it is large: 510 KiB, or 476 KiB minified (156 KiB gzipped).
+The module holds the page, so it is large: 528 KiB, or 490 KiB minified (161 KiB gzipped).
 
 Bars cross the bridge as two lists of numbers, with times as differences, which takes 38% of the text of JSON objects
 (3.1 MiB against 8.2 MiB for 100,000 bars). Long messages go in parts of 256 Ki characters. The compact form saves

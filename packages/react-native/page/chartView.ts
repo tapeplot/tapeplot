@@ -7,6 +7,7 @@ import {
     type Study,
     type Unsubscribe
 } from '@tapeplot/core';
+import { placedPoints } from '@tapeplot/core/internal';
 import { bindChart, createCanvasViewport, type CanvasViewportHandle, type ChartBinding } from '@tapeplot/web';
 import { unpackBars, type BarBlock } from '../src/barBlock';
 import {
@@ -34,6 +35,7 @@ export class ChartView implements PageView {
     private readonly viewReport: Settled<ChartViewState>;
     private readonly stops: Unsubscribe[];
     private reportDue = false;
+    private placed = 0;
     private destroyed = false;
 
     constructor(container: HTMLElement, reports: PageReports, look: PageLook, { settings, state }: PageRequests['openChart']['params']) {
@@ -81,6 +83,7 @@ export class ChartView implements PageView {
             drawings.onSelectionChange(changed),
             drawings.onToolChange(changed),
             drawings.onSwitchesChange(changed),
+            drawings.onViewChange(() => this.placedChanged()),
             drawings.onTextEditRequest((request) => reports.event('textEdit', request ? { text: request.text } : null))
         ];
         this.reportSoon();
@@ -131,6 +134,13 @@ export class ChartView implements PageView {
             case 'duplicateSelection':
                 drawings.duplicateSelection();
                 break;
+            case 'editText':
+                if (drawings.selection === null) throw new Error('No drawing is selected to edit the text of');
+                drawings.editText(drawings.selection);
+                break;
+            case 'finishPolyline':
+                drawings.finishPolyline();
+                break;
             case 'commitText':
                 drawings.commitText(request.text);
                 break;
@@ -168,6 +178,14 @@ export class ChartView implements PageView {
         this.viewport.destroy();
     }
 
+    /** A point placed changes no document, and every move of the pointer changes the view, so only another count is reported. */
+    private placedChanged(): void {
+        const placed = placedPoints(this.viewport.drawings.state.gesture);
+        if (placed === this.placed) return;
+        this.placed = placed;
+        this.reportSoon();
+    }
+
     /** Reports the chart once what is happening now has finished: one command may change several of the things reported. */
     private reportSoon(): void {
         if (this.reportDue) return;
@@ -182,6 +200,7 @@ export class ChartView implements PageView {
                 canUndo: this.editor.canUndo,
                 canRedo: this.editor.canRedo,
                 tool: drawings.tool,
+                placed: this.placed,
                 selection: drawings.selection,
                 switches: drawings.switches,
                 pendingStudies: this.editor.pendingStudies.map((study) => study.id)

@@ -22,7 +22,8 @@ import {
     type StudySeries,
     type StudySeriesBase
 } from '@tapeplot/core';
-import { drawingColor, isDarkTheme } from '../drawings/drawingLook';
+import { isDarkTheme } from '@tapeplot/core/internal';
+import { drawingColor } from '../drawings/drawingLook';
 import { withAlpha, type ChartTheme } from '../theme/tokens';
 
 /** Colors a host draws names in, as six-digit hex, in place of the shades a theme would give them. */

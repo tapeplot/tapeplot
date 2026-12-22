@@ -1,18 +1,25 @@
 import {
+    DRAWING_COLOR_LABELS,
     DRAWING_COLOR_NAMES,
     DRAWING_DASHES,
+    DRAWING_DASH_NAMES,
     DRAWING_TOOL_NAMES,
     DRAWING_WIDTHS,
-    TEXT_NOTE_SIZES,
+    drawingChoices,
+    drawingSwitches,
+    hasLevels,
     isTextDrawing,
-    ratioText
+    levelToggled,
+    ratioText,
+    type DrawingChoice,
+    type LeveledDrawing
 } from '@tapeplot/core/internal';
-import type { Drawing, DrawingChanges, DrawingColorName, DrawingDash } from '@tapeplot/core';
+import type { Drawing, DrawingChanges, DrawingDash } from '@tapeplot/core';
 import { AXIS_FONT_FAMILY, drawingColor, type ChartDrawings, type ChartTheme, type DrawingBox } from '@tapeplot/web';
 import { useId, useLayoutEffect, useRef, useState, type CSSProperties, type KeyboardEvent, type ReactNode } from 'react';
 import { ControlsStyle, controlsFrame, DRAWING_CHROME, IconButton, Separator, toolbarKeys } from './drawingChrome';
 import { BoxProbe, Dock, focusChart, useChartBox, isDocked, useCoarsePointer, type DrawingToolbarLayout } from './drawingDock';
-import { DrawingGlyph, type DrawingGlyphName } from './drawingGlyphs';
+import { DrawingGlyph } from './drawingGlyphs';
 import { useDrawings, useSelectionBounds, useSelectionVisible } from './drawingState';
 
 /**
@@ -64,131 +71,6 @@ export function placeDrawingToolbar(
     return { left, top: overlap(atTop) <= overlap(atBottom) ? atTop : atBottom };
 }
 
-interface Switch {
-    glyph: DrawingGlyphName;
-    label: string;
-    /** The words shown beside the glyph where they are shown, when `label` is too long for that. */
-    short?: string;
-    on: boolean;
-    changes: DrawingChanges;
-}
-
-/** The on-and-off options of the selected drawing's tool, for its toolbar. */
-function switchesOf(drawing: Drawing): Switch[] {
-    const flip = (glyph: DrawingGlyphName, label: string, key: string, on: boolean): Switch => ({
-        glyph,
-        label,
-        on,
-        changes: { options: { [key]: !on } }
-    });
-    switch (drawing.tool) {
-        case 'trendLine':
-            return [
-                flip('extendLeft', 'Extend left', 'extendLeft', drawing.options.extendLeft),
-                flip('extendRight', 'Extend right', 'extendRight', drawing.options.extendRight),
-                flip('measure', 'Show the change', 'measure', drawing.options.measure)
-            ];
-        case 'ray':
-        case 'extendedLine':
-        case 'arrow':
-            return [flip('measure', 'Show the change', 'measure', drawing.options.measure)];
-        case 'horizontalLine':
-        case 'horizontalRay':
-            return [flip('axisLabel', 'Price on the axis', 'axisLabel', drawing.options.axisLabel)];
-        case 'verticalLine':
-            return [flip('axisLabel', 'Time on the axis', 'axisLabel', drawing.options.axisLabel)];
-        case 'zone':
-            return [flip('extendRight', 'Extend right', 'extendRight', drawing.options.extendRight)];
-        case 'parallelChannel':
-            return [
-                flip('extendLeft', 'Extend left', 'extendLeft', drawing.options.extendLeft),
-                flip('extendRight', 'Extend right', 'extendRight', drawing.options.extendRight),
-                flip('midline', 'Midline', 'midline', drawing.options.midline)
-            ];
-        case 'regressionChannel':
-            return [
-                flip('extendLeft', 'Extend left', 'extendLeft', drawing.options.extendLeft),
-                flip('extendRight', 'Extend right', 'extendRight', drawing.options.extendRight)
-            ];
-        case 'pitchfork':
-            return [flip('midline', 'Inner lines', 'innerLines', drawing.options.innerLines)];
-        case 'fibRetracement':
-        case 'fibExtension': {
-            const log = drawing.options.spacing === 'logPrice';
-            return [
-                flip('extendRight', 'Extend right', 'extendRight', drawing.options.extendRight),
-                flip('text', 'Level labels', 'labels', drawing.options.labels),
-                {
-                    glyph: 'logSpacing',
-                    label: 'Levels in equal steps of log price',
-                    short: 'Log price steps',
-                    on: log,
-                    changes: { options: { spacing: log ? 'price' : 'logPrice' } }
-                }
-            ];
-        }
-        case 'position':
-            return [flip('measure', 'Show the outcome', 'outcome', drawing.options.outcome)];
-        case 'anchoredVwap':
-            return [flip('text', 'Value label', 'label', drawing.options.label)];
-        case 'polyline':
-        case 'ellipse':
-        case 'ruler':
-        case 'callout':
-        case 'textNote':
-            return [];
-    }
-}
-
-/** One of a few values an option can take, written on its button. */
-interface Choice {
-    text: string;
-    label: string;
-    on: boolean;
-    changes: DrawingChanges;
-}
-
-const SIZE_LETTERS: Readonly<Record<(typeof TEXT_NOTE_SIZES)[number], string>> = { small: 'S', medium: 'M', large: 'L' };
-
-/** The option of the selected drawing's tool that takes one of a few values, for its toolbar; null for a tool with none. */
-function choicesOf(drawing: Drawing): { name: string; choices: Choice[] } | null {
-    if (drawing.tool === 'textNote')
-        return {
-            name: 'Size',
-            choices: TEXT_NOTE_SIZES.map((size) => ({
-                text: SIZE_LETTERS[size],
-                label: `Size: ${size}`,
-                on: drawing.options.size === size,
-                changes: { options: { size } }
-            }))
-        };
-    if (drawing.tool === 'regressionChannel')
-        return {
-            name: 'Deviations',
-            choices: [1, 2, 3].map((deviations) => ({
-                text: `${deviations}σ`,
-                label: `${deviations} standard deviation${deviations === 1 ? '' : 's'}`,
-                on: drawing.options.deviations === deviations,
-                changes: { options: { deviations } }
-            }))
-        };
-    return null;
-}
-
-/** The drawings with a list of levels: a Fibonacci retracement and an extension. */
-type LeveledDrawing = Extract<Drawing, { tool: 'fibRetracement' | 'fibExtension' }>;
-
-const hasLevels = (drawing: Drawing): drawing is LeveledDrawing => drawing.tool === 'fibRetracement' || drawing.tool === 'fibExtension';
-
-const DASH_NAMES: Readonly<Record<DrawingDash, string>> = { solid: 'Solid', dashed: 'Dashed', dotted: 'Dotted' };
-const COLOR_NAMES: Readonly<Record<DrawingColorName, string>> = {
-    neutral: 'Pencil',
-    ink: 'Ink',
-    blue: 'Blue',
-    violet: 'Violet',
-    pink: 'Pink'
-};
-
 /** A small picture of a line's width or dash, in the button's color. */
 function LineSample({ width, dash }: { width: number; dash: DrawingDash }): ReactNode {
     const pattern = dash === 'dashed' ? `${3 * width + 2} ${2 * width + 1}` : dash === 'dotted' ? `0.01 ${2 * width + 1}` : undefined;
@@ -219,8 +101,8 @@ function ColorButtons({ drawing, update, theme }: PartProps & { theme: ChartThem
             key={name}
             type="button"
             data-icon=""
-            aria-label={`Color: ${COLOR_NAMES[name]}`}
-            title={COLOR_NAMES[name]}
+            aria-label={`Color: ${DRAWING_COLOR_LABELS[name]}`}
+            title={DRAWING_COLOR_LABELS[name]}
             aria-pressed={drawing.style.color === name}
             onClick={() => update({ style: { color: name } })}
         >
@@ -260,8 +142,8 @@ function DashButtons({ drawing, update }: PartProps): ReactNode {
             key={value}
             type="button"
             data-icon=""
-            aria-label={DASH_NAMES[value]}
-            title={DASH_NAMES[value]}
+            aria-label={DRAWING_DASH_NAMES[value]}
+            title={DRAWING_DASH_NAMES[value]}
             aria-pressed={drawing.style.dash === value}
             onClick={() => update({ style: { dash: value } })}
         >
@@ -270,7 +152,7 @@ function DashButtons({ drawing, update }: PartProps): ReactNode {
     ));
 }
 
-function ChoiceButtons({ choices, update }: { choices: readonly Choice[]; update: Update }): ReactNode {
+function ChoiceButtons({ choices, update }: { choices: readonly DrawingChoice[]; update: Update }): ReactNode {
     return choices.map((choice) => (
         <button
             key={choice.label}
@@ -287,16 +169,13 @@ function ChoiceButtons({ choices, update }: { choices: readonly Choice[]; update
 
 function LevelButtons({ drawing, update }: PartProps<LeveledDrawing>): ReactNode {
     const { levels } = drawing.options;
-    const toggled = (index: number): DrawingChanges => ({
-        options: { levels: levels.map((each, at) => (at === index ? { ...each, visible: !each.visible } : each)) }
-    });
     return levels.map((level, index) => (
         <button
             key={`${level.ratio}-${index}`}
             type="button"
             aria-pressed={level.visible}
             aria-label={`Level ${ratioText(level.ratio)}`}
-            onClick={() => update(toggled(index))}
+            onClick={() => update(levelToggled(drawing, index))}
         >
             {ratioText(level.ratio)}
         </button>
@@ -400,8 +279,8 @@ function FloatingToolbar({ drawing, update, drawings, theme, fontFamily, nonce, 
         maxWidth: `calc(100% - ${2 * DRAWING_CHROME.toolbarGap}px)`,
         ...style
     };
-    const switches = switchesOf(drawing);
-    const choice = choicesOf(drawing);
+    const switches = drawingSwitches(drawing);
+    const choice = drawingChoices(drawing);
     return (
         <div
             ref={element}
@@ -505,8 +384,8 @@ function DockedToolbar({ drawing, update, drawings, theme, fontFamily, nonce, cl
         boxSizing: 'border-box',
         fontSize: DRAWING_CHROME.dockedFontSize
     };
-    const switches = switchesOf(drawing);
-    const choice = choicesOf(drawing);
+    const switches = drawingSwitches(drawing);
+    const choice = drawingChoices(drawing);
     const { width, dash, color } = drawing.style;
     return (
         <Dock name="toolbar" drawings={drawings} theme={theme} nonce={nonce} className={className} style={style}>

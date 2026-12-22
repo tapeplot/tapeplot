@@ -1,4 +1,11 @@
-import { DrawingEditor, type DrawingEditorOptions, type DrawingHit, type DrawingSpace, type Unsubscribe } from '@tapeplot/core';
+import {
+    DrawingEditor,
+    type DrawingEditorOptions,
+    type DrawingHit,
+    type DrawingPane,
+    type DrawingSpace,
+    type Unsubscribe
+} from '@tapeplot/core';
 import { NO_MODIFIERS, isTextDrawing } from '@tapeplot/core/internal';
 
 /** A box in CSS pixels from the chart's top-left corner. */
@@ -26,8 +33,8 @@ export interface DrawingView {
     bounds(id: string): DrawingBox | null;
     /** The box of a callout's or a text note's text as drawn, in chart CSS pixels, or null when it is not drawn. */
     calloutBox(id: string): DrawingBox | null;
-    /** The selected drawing's coordinates, or the price pane's without a selection. Null without a scale or slots. */
-    space(): DrawingSpace | null;
+    /** The coordinates of a pane: the selected drawing's when none is named, or the price pane's without a selection. Null without a scale or slots. */
+    space(pane?: DrawingPane): DrawingSpace | null;
 }
 
 const noHit = (): DrawingHit | null => null;
@@ -69,6 +76,17 @@ export class ChartDrawings extends DrawingEditor {
         const id = this.selection;
         if (id === null) throw new Error('No drawing is selected to remove');
         this.handle({ type: 'key', key: 'Delete', modifiers: NO_MODIFIERS }, this.view?.space() ?? null, noHit);
+    }
+
+    /**
+     * Finishes the polyline being placed with the points it has, for a button beside the chart: what Enter does. Throws with no polyline
+     * under way or one of a single point. While a press on the chart is still placing a point, that press goes on.
+     */
+    finishPolyline(): void {
+        const { gesture } = this.state;
+        if (this.tool !== 'polyline' || gesture.kind !== 'placing' || gesture.points.length < 2)
+            throw new Error('No polyline with two points or more is being placed');
+        this.handle({ type: 'key', key: 'Enter', modifiers: NO_MODIFIERS }, this.view?.space(gesture.pane ?? 'price') ?? null, noHit);
     }
 
     /** The box around the selected drawing as the latest frame drew it, in chart CSS pixels; null when none is drawn. */

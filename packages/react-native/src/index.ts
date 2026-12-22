@@ -5,8 +5,8 @@
  */
 
 export { ChartPageError, ChartPageLostError } from './bridge';
-export { DrawingSheet, DrawingToolbar } from './drawingControls';
-export type { DrawingSheetProps, DrawingToolbarProps } from './drawingControls';
+export { DrawingSheet, DrawingStyleSheet, DrawingToolbar } from './drawingControls';
+export type { DrawingSheetProps, DrawingStyleSheetProps, DrawingToolbarProps } from './drawingControls';
 export { useChartTheme } from './look';
 export type { ThemeChoice } from './look';
 export type {

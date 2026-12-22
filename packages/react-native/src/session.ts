@@ -99,7 +99,7 @@ export interface TapeplotSnapshot {
     readonly companions: CompanionsReport | null;
     /** What the chart shows, in words, for a screen reader; empty before there is any. */
     readonly description: string;
-    /** The text of the callout being edited; null when none is. */
+    /** The text of the callout or text note being edited; null when none is. */
     readonly textEdit: { readonly text: string } | null;
     /** Whether a touch now down is the chart's own, so a list around it must not scroll. */
     readonly touching: boolean;
@@ -401,7 +401,17 @@ export class TapeplotSession {
         await this.bridge.request('drawings', { action: 'setSwitches', switches });
     }
 
-    /** Ends the editing of a callout's text (`TapeplotSnapshot.textEdit`) with the text given, or with null as it was. */
+    /** Starts editing the text of the selected callout or text note, which `TapeplotSnapshot.textEdit` then has. */
+    async editText(): Promise<void> {
+        await this.bridge.request('drawings', { action: 'editText' });
+    }
+
+    /** Finishes the polyline being placed with its points so far, two or more (`ChartReport.placed`). A tap on its last point does the same. */
+    async finishPolyline(): Promise<void> {
+        await this.bridge.request('drawings', { action: 'finishPolyline' });
+    }
+
+    /** Ends the editing of a callout's or a text note's text (`TapeplotSnapshot.textEdit`) with the text given, or with null as it was. */
     async endTextEdit(text: string | null): Promise<void> {
         await this.bridge.request('drawings', text === null ? { action: 'cancelText' } : { action: 'commitText', text });
     }

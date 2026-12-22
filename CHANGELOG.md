@@ -4,7 +4,7 @@ Every change to what the packages export or do is listed here, in the format of
 [Keep a Changelog](https://keepachangelog.com/en/1.1.0/). Until 1.0, a minor version may change or remove exports,
 and each such change is listed here (see [docs/api.md](docs/api.md)).
 
-## Unreleased
+## 0.6.0 - Unreleased
 
 ### Added
 
@@ -15,6 +15,8 @@ and each such change is listed here (see [docs/api.md](docs/api.md)).
 - A polyline takes up to 500 points. A double click, Enter, or a click or tap on its last point finishes it.
 - A regression channel fits its line and bands to the bars the chart holds, so in a replay it never uses a bar after the
   cursor.
+- `finishPolyline()` on a chart's drawings (`ChartDrawings`) finishes the polyline being placed, for a button of your own.
+- `DrawingView.space` takes the pane whose coordinates to give, and gives the selected drawing's without one, as before.
 - The toolbar has buttons for a regression channel's deviations and a text note's size.
 - `<DrawingManager>` takes `paneName`, the heading of each pane's drawings, for panes whose ids are not names.
 - `chartCommandSchema()` in `@tapeplot/core` gives the JSON Schema (draft 2020-12) of every chart command and action, with

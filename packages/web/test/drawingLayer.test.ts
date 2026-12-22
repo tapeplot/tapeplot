@@ -1,9 +1,9 @@
 import { describe, expect, test } from 'bun:test';
 import { createDrawing, indicatorPane, type Bar, type DrawingColorName } from '@tapeplot/core';
-import { PaneStack, SlotAxis } from '@tapeplot/core/internal';
+import { DRAWING_HUES, PaneStack, SlotAxis } from '@tapeplot/core/internal';
 import { ChartDrawings } from '../src/drawings/chartDrawings';
 import { DrawingLayer, type DrawingLayerHost } from '../src/drawings/drawingLayer';
-import { DRAWING_HUES, drawingColor } from '../src/drawings/drawingLook';
+import { drawingColor } from '../src/drawings/drawingLook';
 import type { ChartPoint, DragIntent, GestureHandlers, KeyModifiers, PointerDetails, PressTerms } from '../src/renderer/gestures';
 import { contrastRatio, darkTheme, lightTheme } from '../src/theme/tokens';
 
@@ -534,6 +534,21 @@ describe('a polyline and a text note on a chart', () => {
         expect(line!.anchors.map((anchor) => anchor.price)).toEqual([70, 50]);
         // Finished, Enter is the chart's again.
         expect(h.handlers.rawKey!({ key: 'Enter', modifiers: NO_KEYS })).toBe(false);
+    });
+
+    test('a button finishes a polyline as Enter does, and says when there is none to finish', () => {
+        const h = harness();
+        h.addPane('rsi');
+        expect(() => h.drawings.finishPolyline()).toThrow('No polyline');
+        h.drawings.arm('polyline');
+        h.click({ x: 100, y: 331 });
+        expect(() => h.drawings.finishPolyline()).toThrow('two points');
+        h.click({ x: 200, y: 351 });
+        h.drawings.finishPolyline();
+        const [line] = h.drawings.document.drawings;
+        expect(line).toMatchObject({ tool: 'polyline', pane: 'pane:rsi' });
+        expect(line!.anchors).toHaveLength(2);
+        expect(h.drawings.tool).toBeNull();
     });
 
     test('a double click finishes a polyline and never reaches the chart as a click', () => {

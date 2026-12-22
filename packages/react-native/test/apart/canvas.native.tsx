@@ -171,6 +171,7 @@ test('TapeplotChart opens once, passes on new bars and switches, asks once for e
         canUndo: false,
         canRedo: false,
         tool: null,
+        placed: 0,
         selection: null,
         switches: { keepDrawing: false, magnet: false, hideAll: false },
         pendingStudies: ['average']

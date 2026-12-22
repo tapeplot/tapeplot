@@ -1,11 +1,10 @@
 import { afterEach, describe, expect, test } from 'bun:test';
 import { createDrawing, type Drawing, type DrawingDocument, type DrawingTool } from '@tapeplot/core';
-import { DRAWING_TOOL_NAMES, DRAWING_TOOLS } from '@tapeplot/core/internal';
+import { DRAWING_TOOL_NAMES, DRAWING_TOOLS, promptText } from '@tapeplot/core/internal';
 import { darkTheme, lightTheme, MIN_TEXT_CONTRAST } from '@tapeplot/web';
 import { contrastRatio } from '@tapeplot/web/internal';
 import { Chart, DRAWING_CHROME, DrawingTools, MainPane, type DrawingToolsProps } from '../../src/index';
 import { safeInset } from '../../src/drawingDock';
-import { promptText } from '../../src/drawingPrompt';
 import type { FakeViewport } from './fakeViewport';
 import { baseProps, button, click, drawn, fakeFactory, minuteBars, mount, only, outside, type Mounted } from './harness';
 

@@ -1,5 +1,5 @@
 import type { TradeFlagStyle, TradeRibbonStyle } from '@tapeplot/core';
-import { deepFreeze } from '@tapeplot/core/internal';
+import { deepFreeze, hexChannels, relativeLuminance } from '@tapeplot/core/internal';
 
 /**
  * The colors a chart needs. Every color is six-digit hex (`#RRGGBB`): the chart mixes opacities into them, as for
@@ -154,15 +154,6 @@ const INK_LIGHT = '#FFFFFF';
 /** The least contrast of any text the chart draws against what is behind it (WCAG AA for normal text). */
 export const MIN_TEXT_CONTRAST = 4.5;
 
-/** The relative luminance of a six-digit hex color, as WCAG defines it. */
-export function relativeLuminance(hex: string): number {
-    const [red, green, blue] = hexChannels(hex).map((channel) => {
-        const value = channel / 255;
-        return value <= 0.04045 ? value / 12.92 : ((value + 0.055) / 1.055) ** 2.4;
-    }) as [number, number, number];
-    return 0.2126 * red + 0.7152 * green + 0.0722 * blue;
-}
-
 /** The WCAG contrast ratio of two six-digit hex colors, from 1 to 21. */
 export function contrastRatio(first: string, second: string): number {
     const a = relativeLuminance(first);
@@ -189,12 +180,6 @@ export function inkOn(fill: string, theme: Pick<ChartTheme, 'bg' | 'text'>): str
         inks.set(key, ink);
     }
     return ink;
-}
-
-function hexChannels(hex: string): [number, number, number] {
-    const match = /^#([0-9a-f]{2})([0-9a-f]{2})([0-9a-f]{2})$/i.exec(hex);
-    if (!match) throw new Error(`Expected a six-digit hex color, got "${hex}"`);
-    return [parseInt(match[1]!, 16), parseInt(match[2]!, 16), parseInt(match[3]!, 16)];
 }
 
 /** Replaces the four direction colors for people with red-green color blindness. */

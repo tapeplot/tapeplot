@@ -93,11 +93,23 @@ function describeJson(value: unknown): string;
 // describeView: function
 function describeView(chart: DescribedChart, words?: ChartWords): string | null;
 
+// DRAWING_ANCHOR_COUNTS: const
+const DRAWING_ANCHOR_COUNTS: Readonly<Record<DrawingTool, number>>;
+
+// DRAWING_COLOR_LABELS: const
+const DRAWING_COLOR_LABELS: Readonly<Record<DrawingColorName, string>>;
+
 // DRAWING_COLOR_NAMES: const
 const DRAWING_COLOR_NAMES: readonly DrawingColorName[];
 
+// DRAWING_DASH_NAMES: const
+const DRAWING_DASH_NAMES: Readonly<Record<DrawingDash, string>>;
+
 // DRAWING_DASHES: const
 const DRAWING_DASHES: readonly DrawingDash[];
+
+// DRAWING_HUES: const
+const DRAWING_HUES: Readonly<Record<'dark' | 'light', Readonly<Record<'blue' | 'violet' | 'pink', string>>>>;
 
 // DRAWING_TOOL_NAMES: const
 const DRAWING_TOOL_NAMES: Readonly<Record<DrawingTool, string>>;
@@ -108,8 +120,29 @@ const DRAWING_TOOLS: readonly DrawingTool[];
 // DRAWING_WIDTHS: const
 const DRAWING_WIDTHS: readonly number[];
 
+// DrawingChoice: interface
+interface DrawingChoice {
+    text: string;
+    label: string;
+    on: boolean;
+    changes: DrawingChanges;
+}
+
+// drawingChoices: function
+function drawingChoices(drawing: Drawing): {
+    name: string;
+    choices: DrawingChoice[];
+} | null;
+
 // drawingGeometry: function
 function drawingGeometry(drawing: Drawing, input: GeometryInput, showing: DrawingShowing): DrawnDrawing | null;
+
+// drawingHex: function
+function drawingHex(color: DrawingColor, theme: {
+    readonly bg: string;
+    readonly muted: string;
+    readonly text: string;
+}): string;
 
 // DrawingLook: interface
 interface DrawingLook {
@@ -143,6 +176,18 @@ interface DrawingSources {
         bottom: number;
     } | null;
 }
+
+// DrawingSwitch: interface
+interface DrawingSwitch {
+    glyph: 'extendLeft' | 'extendRight' | 'measure' | 'axisLabel' | 'midline' | 'text' | 'logSpacing';
+    label: string;
+    short?: string;
+    on: boolean;
+    changes: DrawingChanges;
+}
+
+// drawingSwitches: function
+function drawingSwitches(drawing: Drawing): DrawingSwitch[];
 
 // DrawingText: interface
 interface DrawingText {
@@ -210,6 +255,12 @@ function gestureZoomScale(scale: PriceScale, height: number, anchorY: number, fa
 // HANDLE_RADIUS: const
 const HANDLE_RADIUS: Readonly<Record<PointerKind, number>>;
 
+// hasLevels: const
+const hasLevels: (drawing: Drawing) => drawing is LeveledDrawing;
+
+// hexChannels: function
+function hexChannels(hex: string): [number, number, number];
+
 // hitScenePass: function
 function hitScenePass(scene: Scene, geometry: SceneGeometry, x: number, y: number, pass: ScenePass, options: SceneHitOptions): SceneHit;
 
@@ -224,6 +275,11 @@ const indexToX: (view: TimeView, index: number) => number;
 
 // isArrow: const
 const isArrow: (shape: MarkerShape) => boolean;
+
+// isDarkTheme: const
+const isDarkTheme: (theme: {
+    readonly bg: string;
+}) => boolean;
 
 // isNumberedDrawingId: const
 const isNumberedDrawingId: (id: string) => boolean;
@@ -286,6 +342,11 @@ function lastReading(series: PaneSeries, bars: BarSeries | null): SeriesReading 
 // layOutDrawingLabels: function
 function layOutDrawingLabels(drawn: readonly DrawnDrawing[]): void;
 
+// LeveledDrawing: type
+type LeveledDrawing = Extract<Drawing, {
+    tool: 'fibRetracement' | 'fibExtension';
+}>;
+
 // LevelSpan: interface
 interface LevelSpan {
     left: number | null;
@@ -294,6 +355,9 @@ interface LevelSpan {
 
 // levelSpan: function
 function levelSpan(level: LevelLine, slots: TimeIndex | null, view: TimeView, width: number): LevelSpan | null;
+
+// levelToggled: const
+const levelToggled: (drawing: LeveledDrawing, index: number) => DrawingChanges;
 
 // LINE_TOLERANCE: const
 const LINE_TOLERANCE: Readonly<Record<PointerKind, number>>;
@@ -415,6 +479,9 @@ function paneValueAt(pane: PaneContents, candles: BarSeries | null, index: numbe
 // panView: const
 const panView: (view: TimeView, dx: number) => TimeView;
 
+// placedPoints: const
+const placedPoints: (gesture: Gesture) => number;
+
 // PREVIEW_ID: const
 const PREVIEW_ID = "__placing";
 
@@ -426,6 +493,9 @@ interface PriceChangeText {
 
 // priceChangeText: function
 function priceChangeText(from: number, to: number, options: PriceTextOptions): PriceChangeText;
+
+// promptText: function
+function promptText(tool: DrawingTool, placed: number): string;
 
 // rangeView: function
 function rangeView(range: BarRange, width: number, limits: SlotWidthLimits): TimeView;
@@ -439,6 +509,9 @@ class RegressionFit {
     get lastBar(): number;
     price(slot: number, deviations?: number): number;
 }
+
+// relativeLuminance: function
+function relativeLuminance(hex: string): number;
 
 // resizeView: const
 const resizeView: (view: TimeView, oldWidth: number, newWidth: number) => TimeView;

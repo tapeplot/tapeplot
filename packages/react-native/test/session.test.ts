@@ -13,6 +13,7 @@ const report: ChartReport = {
     canUndo: true,
     canRedo: false,
     tool: null,
+    placed: 0,
     selection: null,
     switches: { keepDrawing: false, magnet: false, hideAll: false },
     pendingStudies: ['average']
