@@ -1,4 +1,5 @@
-import type { BarRange, Drawing, DrawingDocument, DrawingTool } from '@tapeplot/core';
+import type { BarRange, Drawing, DrawingColor, DrawingDocument, DrawingTool } from '@tapeplot/core';
+import type { Locator } from '@playwright/test';
 import { expect, test, type Page } from './pixelTest';
 import { touchScreen } from './touches';
 
@@ -257,6 +258,42 @@ test.describe('drawings: pictures', () => {
             await expect(page.locator('#chart')).toHaveScreenshot(`drawings-newer-placing${suffix}.png`);
         });
 
+        test(`a captured picture holds each of the newer tools as the chart shows it${suffix}`, async ({ page }) => {
+            await openFixture(page, `drawings.html?case=grid&tools=newer${themeQuery}`);
+            // Strong enough on the theme's background for a note's letters too, which are otherwise in the color of text.
+            const color: DrawingColor = theme === 'light' ? '#B000B0' : '#FF00FF';
+            const pictures = await page.evaluate(
+                (color) =>
+                    (window.tapeplotViewports ?? []).map((viewport, index) => {
+                        const [drawing] = viewport.drawings.document.drawings;
+                        const canvas = document.querySelectorAll<HTMLCanvasElement>('#chart > div canvas')[index];
+                        if (!drawing || !canvas) throw new Error(`Chart ${index} has no drawing or no canvas`);
+                        /** How much of the captured picture is in a color that only the drawing has. */
+                        const pink = (): number => {
+                            const frame = viewport.captureFrame();
+                            const { data } = frame.getContext('2d')!.getImageData(0, 0, frame.width, frame.height);
+                            let count = 0;
+                            for (let i = 0; i < data.length; i += 4) if (Math.min(data[i]!, data[i + 2]!) > data[i + 1]! + 80) count++;
+                            return count;
+                        };
+                        const asShown = viewport.captureFrame().toDataURL() === canvas.toDataURL();
+                        const style = { ...drawing.style, color } as const;
+                        viewport.drawings.setDocument({ version: 1, drawings: [{ ...drawing, style }] });
+                        const drawn = pink();
+                        viewport.drawings.setDocument({ version: 1, drawings: [] });
+                        return { tool: drawing.tool, asShown, drawn, without: pink() };
+                    }),
+                color
+            );
+            // One chart for each tool, then three with other options.
+            expect(new Set(pictures.map(({ tool }) => tool)).size).toBe(9);
+            expect(pictures).toHaveLength(12);
+            for (const { tool, asShown, drawn, without } of pictures) {
+                expect({ asShown, without }, tool).toEqual({ asShown: true, without: 0 });
+                expect(drawn, tool).toBeGreaterThan(50);
+            }
+        });
+
         test(`drawings-newer-log${suffix}`, async ({ page }) => {
             await openFixture(page, `drawings.html?case=log&tools=newer${themeQuery}`);
             await expect(page.locator('#chart')).toHaveScreenshot(`drawings-newer-log${suffix}.png`);
@@ -324,6 +361,46 @@ function buttonBoxes(page: Page, selector: string): Promise<{ name: string; left
 
 const DOCKED_ROW = '[data-tapeplot-controls="toolbar"] [role="toolbar"]';
 const PROMPT = '[data-tapeplot-controls="prompt"]';
+const RAIL = '[data-tapeplot-controls="rail"]';
+
+/** Charts of the play page whose rail is longer than its room: each one's name, its size in the query, and where the rail is. */
+const RAIL_PLACES = [
+    ['a phone', 'size=375x560', 'left'],
+    ['a short chart', 'size=375x260', 'left'],
+    ['a wide short chart', 'size=900x240&layout=floating', 'left'],
+    ['along the top', 'size=375x560', 'top'],
+    ['along the top of a short chart', 'size=375x260', 'top']
+] as const;
+
+async function openPlay(page: Page, size: string, rail: 'left' | 'top'): Promise<void> {
+    await openFixture(page, `drawings.html?case=play&${size}`);
+    await page.evaluate((side) => window.drawingsPage?.setRail?.(side), rail);
+    await twoFrames(page);
+}
+
+/** The part of the rail that holds the pointer and the tools, and the part that holds the switches. */
+async function railParts(page: Page): Promise<{ tools: Locator; switches: Locator }> {
+    const part = (name: string): Locator => page.locator(`${RAIL} > div:has(button[aria-label="${name}"])`);
+    const parts = { tools: part('Pointer'), switches: part('Magnet') };
+    expect([await parts.tools.count(), await parts.switches.count()]).toEqual([1, 1]);
+    return parts;
+}
+
+/** Each of the four switches is whole and clear of everything else, wherever the tools are scrolled. */
+async function expectSwitchesInView(page: Page, when: string): Promise<void> {
+    const { switches } = await railParts(page);
+    const inView = await switches.evaluate((part) =>
+        Array.from(part.querySelectorAll('button')).map((element) => {
+            const { left, right, top, bottom } = element.getBoundingClientRect();
+            const corners = [
+                [left + 5, top + 5],
+                [right - 5, bottom - 5]
+            ] as const;
+            return corners.every(([x, y]) => document.elementFromPoint(x, y)?.closest('button') === element);
+        })
+    );
+    expect(inView, when).toEqual([true, true, true, true]);
+}
 
 async function boxOf(page: Page, selector: string): Promise<{ left: number; right: number; top: number; bottom: number }> {
     const box = await page.locator(selector).boundingBox();
@@ -423,58 +500,90 @@ test.describe('drawings: docked controls', () => {
     test('the rail at the side ends above the row, whose place is kept free for it', async ({ page }) => {
         for (const what of ['select=trend', 'arm=trendLine']) {
             await openFixture(page, `drawings.html?case=tools&size=390x560&${what}`);
-            const rail = await boxOf(page, '[data-tapeplot-controls="rail"]');
+            const rail = await boxOf(page, RAIL);
             const row = await boxOf(page, what.startsWith('arm') ? `${PROMPT} > :last-child` : DOCKED_ROW);
             expect(rail.bottom, what).toBeLessThanOrEqual(row.top - 8);
         }
-        // Its last tool is reached by scrolling it.
-        const last = page.getByRole('button', { name: 'Remove all drawings', exact: true });
-        await last.tap();
+        // Asked to remove every drawing, it shows the question without being scrolled.
+        await page.getByRole('button', { name: 'Remove all drawings', exact: true }).tap();
+        const remove = await boxOf(page, '[data-tapeplot-controls="rail"] [role="group"]');
+        expect(remove.bottom).toBeLessThanOrEqual((await boxOf(page, RAIL)).bottom);
         await expect(page.getByRole('button', { name: 'Remove all 3 drawings', exact: true })).toBeVisible();
     });
 
-    test('every tool on the rail can be reached and armed at phone width, in a short chart, and along the top', async ({ page }) => {
-        for (const [where, path] of [
-            ['a phone', 'case=play&size=375x560'],
-            ['a short chart', 'case=play&size=375x260'],
-            ['a wide short chart', 'case=play&size=900x240&layout=floating'],
-            ['along the top', 'case=play&size=375x560&rail=top']
-        ] as const) {
-            await openFixture(page, `drawings.html?${path.replace('&rail=top', '')}`);
-            if (path.includes('rail=top')) await page.evaluate(() => window.drawingsPage?.setRail?.('top'));
-            await twoFrames(page);
+    for (const [where, size, rail] of RAIL_PLACES)
+        test(`only the tools of the rail scroll, by finger and by wheel, and each can be armed: ${where}`, async ({
+            page,
+            browserName
+        }) => {
+            await openPlay(page, size, rail);
             const chart = await boxOf(page, '#chart');
-            const rail = await boxOf(page, '[data-tapeplot-controls="rail"]');
-            expect(rail.top, where).toBeGreaterThanOrEqual(chart.top);
-            expect(rail.bottom, where).toBeLessThanOrEqual(chart.bottom);
-            expect(rail.right, where).toBeLessThanOrEqual(chart.right);
+            const frame = await boxOf(page, RAIL);
+            expect(frame.top).toBeGreaterThanOrEqual(chart.top);
+            expect(frame.bottom).toBeLessThanOrEqual(chart.bottom);
+            expect(frame.right).toBeLessThanOrEqual(chart.right);
             // Along the top it is one row, not several over the chart.
-            if (where === 'along the top') expect(rail.bottom - rail.top, where).toBeLessThanOrEqual(56);
-            const buttons = page.locator('[data-tapeplot-controls="rail"] button');
+            if (rail === 'top') expect(frame.bottom - frame.top).toBeLessThanOrEqual(56);
+            const buttons = page.locator(`${RAIL} button`);
             // The pointer, twenty tools, the magnet, keep drawing, hide all and remove all.
-            expect(await buttons.count(), where).toBe(25);
+            expect(await buttons.count()).toBe(25);
+
+            const { tools } = await railParts(page);
+            const scrolled = (): Promise<number> => tools.evaluate((part) => part.scrollTop + part.scrollLeft);
+            const end = await tools.evaluate((part) => part.scrollHeight - part.clientHeight + part.scrollWidth - part.clientWidth);
+            expect(end).toBeGreaterThan(100);
+            await expectSwitchesInView(page, 'at the start');
+
+            const box = await tools.boundingBox();
+            if (!box) throw new Error('The tools are not on the page');
+            const middle = { x: box.x + box.width / 2, y: box.y + box.height / 2 };
+            await page.mouse.move(middle.x, middle.y);
+            await page.mouse.wheel(0, 60);
+            await expect.poll(scrolled, 'the wheel scrolls the tools').toBe(60);
+            await expectSwitchesInView(page, 'after the wheel');
+            // Only Chrome's DevTools protocol can move a finger as the browser itself sees one.
+            if (browserName === 'chromium') {
+                const devtools = await page.context().newCDPSession(page);
+                const distance = rail === 'top' ? { xDistance: -80 } : { yDistance: -80 };
+                await devtools.send('Input.synthesizeScrollGesture', {
+                    ...middle,
+                    ...distance,
+                    gestureSourceType: 'touch',
+                    preventFling: true
+                });
+                await expect.poll(scrolled, 'a finger scrolls the tools').toBeGreaterThan(100);
+                await expectSwitchesInView(page, 'after the finger');
+            }
+
             for (let n = 1; n <= 20; n++) {
                 const tool = buttons.nth(n);
                 await tool.tap();
-                await expect(tool, where).toHaveAttribute('aria-pressed', 'true');
-                const box = await tool.boundingBox();
-                if (!box) throw new Error(`Tool ${n} is not on the page`);
-                expect(Math.min(box.width, box.height), where).toBe(40);
+                await expect(tool).toHaveAttribute('aria-pressed', 'true');
+                const size = await tool.boundingBox();
+                if (!size) throw new Error(`Tool ${n} is not on the page`);
+                expect(Math.min(size.width, size.height)).toBe(40);
             }
-            expect(await toolOf(page), where).toBe('textNote');
-        }
-    });
+            expect(await toolOf(page)).toBe('textNote');
+            await expectSwitchesInView(page, 'at the end');
+            for (const name of ['Keep drawing', 'Hide all drawings']) {
+                const toggle = page.getByRole('button', { name, exact: true });
+                await toggle.tap();
+                await expect(toggle).toHaveAttribute('aria-pressed', 'true');
+            }
+        });
 
     for (const [name, path] of [
         ['drawings-rail-375', 'case=tools&size=375x560'],
         ['drawings-rail-375-light', 'case=tools&size=375x560&theme=light'],
         ['drawings-rail-short', 'case=tools&size=375x260'],
-        ['drawings-rail-375-top', 'case=tools&size=375x560&rail=top']
+        ['drawings-rail-short-light', 'case=tools&size=375x260&theme=light'],
+        ['drawings-rail-375-top', 'case=tools&size=375x560&rail=top'],
+        ['drawings-rail-375-top-light', 'case=tools&size=375x560&rail=top&theme=light']
     ] as const) {
         test(name, async ({ page }) => {
             await openFixture(page, `drawings.html?${path}`);
             // Part of the way along, so there is more past both ends.
-            await page.locator('[data-tapeplot-controls="rail"]').evaluate((rail) => rail.scrollTo(300, 300));
+            await (await railParts(page)).tools.evaluate((tools) => tools.scrollTo(300, 300));
             await twoFrames(page);
             await expect(page.locator('#chart')).toHaveScreenshot(`${name}.png`);
         });
@@ -570,7 +679,7 @@ test.describe('drawings: docked controls', () => {
             );
             await twoFrames(page);
             const row = await boxOf(page, DOCKED_ROW);
-            const rail = await boxOf(page, '[data-tapeplot-controls="rail"]');
+            const rail = await boxOf(page, RAIL);
             return { row: top + height - row.bottom, rail: row.top - rail.bottom };
         };
         await openFixture(page, 'drawings.html?case=tools&size=390x700');
@@ -585,7 +694,7 @@ test.describe('drawings: docked controls', () => {
         await page.touchscreen.tap(125, 617);
         await twoFrames(page);
         const row = await boxOf(page, DOCKED_ROW);
-        const rail = await boxOf(page, '[data-tapeplot-controls="rail"]');
+        const rail = await boxOf(page, RAIL);
         expect(row.top).toBe(47 + 8);
         expect(rail.top).toBe(row.bottom + 8);
         expect(rail.bottom).toBeLessThanOrEqual(700 - 34 - 8);
@@ -750,17 +859,19 @@ test.describe('drawings: manager on a phone', () => {
         const before = await documentOf(page);
         await page.getByRole('button', { name: 'Horizontal line · 30' }).tap();
         await twoFrames(page);
-        const start = await pointOf(page, 30, 30, 0, 1);
+        // On a bar to the right of the rail.
+        const start = await pointOf(page, 70, 30, 0, 1);
         const row = await boxOf(page, DOCKED_ROW);
-        const rail = await boxOf(page, '[data-tapeplot-controls="rail"]');
+        const rail = await boxOf(page, RAIL);
         expect(row.bottom).toBeLessThan(start.y);
         expect(rail.top).toBeGreaterThanOrEqual(row.bottom + 8);
+        expect(rail.right).toBeLessThan(start.x);
         await page.getByRole('button', { name: 'Style', exact: true }).tap();
         expect((await boxOf(page, '[role="group"][aria-label="Style"]')).top).toBeGreaterThan(row.bottom);
         await page.getByRole('button', { name: 'Style', exact: true }).tap();
         const touch = await touchScreen(page);
         await touch.down(start);
-        await touch.move([await pointOf(page, 30, 60, 0, 1)]);
+        await touch.move([await pointOf(page, 70, 60, 0, 1)]);
         await touch.up();
         const after = await documentOf(page);
         expect(after.drawings.slice(0, 2)).toEqual(before.drawings.slice(0, 2));
@@ -772,6 +883,50 @@ test.describe('drawings: manager on a phone', () => {
 });
 
 test.describe('drawings: drawing on a chart', () => {
+    test('with a mouse, the wheel scrolls the tools of the rail and the switches stay in view', async ({ page }) => {
+        for (const [where, size, rail] of [['an ordinary chart', 'size=900x420', 'left'] as const, ...RAIL_PLACES]) {
+            await openPlay(page, size, rail);
+            const { tools } = await railParts(page);
+            await expectSwitchesInView(page, where);
+            const last = page.getByRole('button', { name: 'Text note', exact: true });
+            await expect(last, where).not.toBeInViewport({ ratio: 0.9 });
+            await tools.hover({ position: { x: 14, y: 14 } });
+            await page.mouse.wheel(0, 1000);
+            await expect(last, where).toBeInViewport({ ratio: 0.9 });
+            await expectSwitchesInView(page, where);
+            await last.click();
+            expect(await toolOf(page), where).toBe('textNote');
+        }
+    });
+
+    test('while a tool is armed, a click where the last toolbar floated places a point', async ({ page }) => {
+        await openFixture(page, 'drawings.html?case=play');
+        const toolbar = page.locator('[data-tapeplot-controls="toolbar"]');
+        const click = async (at: { x: number; y: number }): Promise<void> => {
+            await page.mouse.move(at.x, at.y, { steps: 2 });
+            await page.mouse.down();
+            await page.mouse.up();
+        };
+        await page.getByRole('button', { name: 'Trend line', exact: true }).click();
+        await click(await barPoint(page, 120, -0.5));
+        await click(await barPoint(page, 250, 0.6));
+        await expect(toolbar).toBeVisible();
+        const box = await boxOf(page, '[data-tapeplot-controls="toolbar"]');
+        const middle = (box.top + box.bottom) / 2;
+
+        await page.getByRole('button', { name: 'Zone', exact: true }).click();
+        await click({ x: box.left + 20, y: middle });
+        await click({ x: box.right - 20, y: middle + 60 });
+        expect((await documentOf(page)).drawings.map((drawing) => drawing.tool)).toEqual(['trendLine', 'zone']);
+        await expect(page.getByRole('toolbar', { name: 'Zone options' })).toBeVisible();
+
+        // The toolbar is out of the way while a tool is armed, and is back once the tool is put down.
+        await page.getByRole('button', { name: 'Ray', exact: true }).click();
+        await expect(toolbar).toHaveCount(0);
+        await page.getByRole('button', { name: 'Pointer', exact: true }).click();
+        await expect(page.getByRole('toolbar', { name: 'Zone options' })).toBeVisible();
+    });
+
     test('each tool is drawn by clicks, and the pointer comes back after each', async ({ page }) => {
         await openFixture(page, 'drawings.html?case=play');
         const counts: Record<DrawingTool, number> = {
@@ -826,8 +981,6 @@ test.describe('drawings: drawing on a chart', () => {
         ] as const;
         let made = 0;
         for (const tool of Object.keys(counts) as DrawingTool[]) {
-            // The last drawing's toolbar would stand over some of these spots.
-            await page.evaluate(() => window.tapeplotViewport?.drawings.select(null));
             await page.getByRole('button', { name: names[tool], exact: true }).click();
             expect(await toolOf(page)).toBe(tool);
             for (let n = 0; n < counts[tool]; n++) {

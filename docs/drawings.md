@@ -262,11 +262,17 @@ Policy](react.md#content-security-policy)).
 ### The rail
 
 The rail holds the pointer, the twenty tools, then the magnet, keep drawing, hide all and remove all. At the left it
-ends above the time axis (above the docked row, when there is one). Where the chart is too short for every button it
-scrolls, by wheel, by finger or as the keyboard's focus moves along it, and a shade at an edge shows that there is more
-past it. Along the top (`rail="top"`) it wraps, except beside docked controls, where it is one row that scrolls
-sideways. The smaller buttons need about 810 pixels of chart height to show all at once. A `<DrawingRail>` you place
-yourself has the size its buttons need, and takes `style`.
+ends above the time axis (above the docked row, when there is one). Where the chart is too short for every button the
+tools scroll, by wheel, by finger or as the keyboard's focus moves along them, and a shade at an edge shows that there
+is more past it. The last four buttons do not scroll and are always in view. They stand under the tools, or beside them
+in a chart too short to show three tools above them. The smaller buttons need about 810 pixels of chart height to show all
+at once.
+
+Along the top (`rail="top"`) the tools wrap, except beside docked controls, where they are one row that scrolls sideways.
+There too the last four stay in view, at the right.
+
+A `<DrawingRail>` you place yourself has the size its buttons need, and takes `style`. Give a vertical one a `maxHeight`
+and its tools scroll in it.
 
 ### The selected drawing's toolbar
 
@@ -286,6 +292,9 @@ The toolbar has two layouts, set with `layout` on `<DrawingTools>` or `<DrawingT
 `auto`, the default, docks the toolbar where the primary pointer is a finger (`pointer: coarse`) or the chart is
 narrower than 480 pixels (`DRAWING_CHROME.dockedBelow`), and follows a change of either. A rail at the left keeps clear
 of the row.
+
+Neither shows while a tool is armed, so a click or tap on the chart always places a point. The drawing stays selected,
+and its toolbar comes back when the tool is put down.
 
 Done and Close clear the selection, and so does Escape in the toolbar (with the Style panel open, Escape closes the
 panel first). After Done, Close or Delete, the chart has the keyboard's focus.

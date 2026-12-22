@@ -11,7 +11,7 @@ import type { Drawing, DrawingChanges, DrawingColorName, DrawingDash } from '@ta
 import { AXIS_FONT_FAMILY, drawingColor, type ChartDrawings, type ChartTheme, type DrawingBox } from '@tapeplot/web';
 import { useId, useLayoutEffect, useRef, useState, type CSSProperties, type KeyboardEvent, type ReactNode } from 'react';
 import { ControlsStyle, controlsFrame, DRAWING_CHROME, IconButton, Separator, toolbarKeys } from './drawingChrome';
-import { BoxProbe, Dock, focusChart, useChartBox, useDocked, type DrawingToolbarLayout } from './drawingDock';
+import { BoxProbe, Dock, focusChart, useChartBox, isDocked, useCoarsePointer, type DrawingToolbarLayout } from './drawingDock';
 import { DrawingGlyph, type DrawingGlyphName } from './drawingGlyphs';
 import { useDrawings, useSelectionBounds, useSelectionVisible } from './drawingState';
 
@@ -643,8 +643,8 @@ function DockedToolbar({ drawing, update, drawings, theme, fontFamily, nonce, cl
  * clears the selection. Floating, it is one bar that sits by the selection without covering it, inside the chart, and
  * follows it as the chart moves. Docked, it is one row along the chart's edge, with the drawing's look in a panel
  * that its Style button opens. Put it inside a `<Chart>`, where it is placed in the chart's own coordinates (its parent
- * element is the box it keeps inside). It shows nothing with nothing selected, while a drawing's text is edited, or, when
- * floating, while the selection is out of view. Every control is a button reachable with Tab, the arrow keys move along
+ * element is the box it keeps inside). It shows nothing with nothing selected, while a tool is armed (so that every press
+ * on the chart places a point), while a drawing's text is edited, or, when floating, while the selection is out of view. Every control is a button reachable with Tab, the arrow keys move along
  * the toolbar, and Escape in it closes it. The focus goes back to the chart when it closes or the drawing is deleted.
  */
 export function DrawingToolbar({
@@ -658,9 +658,9 @@ export function DrawingToolbar({
 }: DrawingToolbarProps): ReactNode {
     const state = useDrawings(drawings);
     const [measure, { narrow }] = useChartBox();
-    const docked = useDocked(layout, narrow);
+    const docked = isDocked(layout, narrow, useCoarsePointer());
     const drawing = state?.selectedDrawing ?? null;
-    const shown = drawing !== null && state?.editing === null && !drawing.hidden;
+    const shown = drawing !== null && state?.tool === null && state.editing === null && !drawing.hidden;
     const Layout = docked ? DockedToolbar : FloatingToolbar;
     return (
         <>

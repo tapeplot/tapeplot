@@ -12,6 +12,7 @@ Object.assign(globalThis, {
     Element: page.Element,
     HTMLElement: page.HTMLElement,
     MutationObserver: page.MutationObserver,
+    WheelEvent: page.WheelEvent,
     getComputedStyle: page.getComputedStyle.bind(page),
     IS_REACT_ACT_ENVIRONMENT: true
 });

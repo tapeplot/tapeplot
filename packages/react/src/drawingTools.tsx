@@ -3,19 +3,20 @@ import { EMPTY_DRAWING_DOCUMENT, type DrawingDocument, type DrawingSwitches, typ
 import { AXIS_FONT_FAMILY, type ChartDrawings, type ChartTheme } from '@tapeplot/web';
 import { useEffectEvent, useLayoutEffect, useRef, useState, use, type CSSProperties, type ReactNode } from 'react';
 import { EditorContext, useChartLook } from './context';
-import { DRAWING_CHROME, scrollingControls } from './drawingChrome';
+import { DRAWING_CHROME } from './drawingChrome';
 import {
     BoxProbe,
     DOCKED_ROW_HEIGHT,
     TIME_AXIS_HEIGHT,
     safeInset,
     useChartBox,
+    isDocked,
+    useCoarsePointer,
     useDockAtTop,
-    useDocked,
     type DrawingToolbarLayout
 } from './drawingDock';
 import { DrawingPrompt } from './drawingPrompt';
-import { DrawingRail } from './drawingRail';
+import { RailControls, stackedRailHeight } from './drawingRail';
 import { useChartDrawings, usePlacement, useTextEditRequest } from './drawingState';
 import { DrawingToolbar } from './drawingToolbar';
 
@@ -203,9 +204,11 @@ export function DrawingTools({
     if (inEditor && (document !== undefined || defaultDocument !== undefined))
         throw new Error('<DrawingTools> takes no document inside an <EditorChart>: its editor holds the drawings');
     const [measure, box] = useChartBox();
-    const docked = useDocked(layout, box.narrow);
-    const prompting = usePlacement(drawings) !== null && docked && prompt;
-    const dockAtTop = useDockAtTop(docked && toolbar && !prompting && rail !== 'none' ? drawings : null, box);
+    const coarse = useCoarsePointer();
+    const docked = isDocked(layout, box.narrow, coarse);
+    // The toolbar gives way to the prompt, and to the points of the next drawing, while a tool is armed.
+    const armed = usePlacement(drawings) !== null;
+    const dockAtTop = useDockAtTop(docked && toolbar && !armed && rail !== 'none' ? drawings : null, box);
     // The drawings of the chart before it was made again, whose document and switches the new drawings start from.
     const previous = useRef<ChartDrawings | null>(null);
     const controlled = document !== undefined;
@@ -256,31 +259,27 @@ export function DrawingTools({
         left: gap,
         maxWidth: `calc(100% - ${2 * gap}px)`
     };
-    if (rail === 'left') {
-        // A column scrolls in the space above the time axis, or above the docked row (below it, when the row is at the top).
-        const taken = docked ? 3 * gap + DOCKED_ROW_HEIGHT + (dockAtTop ? box.safeTop : 0) : 2 * gap + TIME_AXIS_HEIGHT;
-        Object.assign(railStyle, scrollingControls(theme, true), {
-            maxHeight: `calc(100% - ${taken}px${docked ? ` - ${safeInset('bottom', box.edges.bottom)}` : ''})`
-        });
-    } else if (docked) {
-        // A row of finger-sized buttons would wrap onto several lines of a narrow chart, so it scrolls in one.
-        Object.assign(railStyle, scrollingControls(theme, false), { flexWrap: 'nowrap' });
-    }
+    // A column keeps to the space above the time axis, or above the docked row (below it, when the row is at the top).
+    const taken = docked ? 3 * gap + DOCKED_ROW_HEIGHT + (dockAtTop ? box.safeTop : 0) : 2 * gap + TIME_AXIS_HEIGHT;
+    if (rail === 'left') railStyle.maxHeight = `calc(100% - ${taken}px${docked ? ` - ${safeInset('bottom', box.edges.bottom)}` : ''})`;
     return (
         <>
             <BoxProbe measure={measure} />
             {rail !== 'none' && (
-                <DrawingRail
+                <RailControls
                     drawings={drawings}
                     theme={theme}
                     fontFamily={fontFamily}
                     orientation={rail === 'left' ? 'vertical' : 'horizontal'}
                     nonce={nonce}
                     style={railStyle}
+                    // A row of finger-sized buttons would wrap onto several lines of a narrow chart, so it scrolls in one.
+                    oneRow={docked}
+                    sideBySide={box.safeBottom > 0 && box.safeBottom - taken < stackedRailHeight(coarse)}
                 />
             )}
             {/* The prompt and the docked toolbar share one place. An armed tool comes first: it is what the next press does. */}
-            {toolbar && !prompting && (
+            {toolbar && !armed && (
                 <DrawingToolbar
                     drawings={drawings}
                     theme={theme}

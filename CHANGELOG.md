@@ -22,12 +22,18 @@ that holds one of the new tools, with an error that names it. Upgrade every read
 
 ### Changed
 
-- The rail at the left ends above the time axis and scrolls when the chart is too short for all its buttons, with the
-  floating toolbar too. A shade shows that there is more past an edge. Beside docked controls, a rail along the top is
-  one row that scrolls sideways instead of wrapping.
+- The rail at the left ends above the time axis, with the floating toolbar too, and its tools scroll when the chart is
+  too short for all the buttons. A shade shows that there is more past an edge. Magnet, keep drawing, hide all and remove
+  all do not scroll: they stay in view under the tools, or beside them in a short chart. Beside docked controls, a rail
+  along the top is one row whose tools scroll sideways instead of wrapping.
 - `drawingToolAllowed` returns false for a regression channel on an indicator pane, as for position and anchored VWAP.
 - `DrawingTextEditRequest`, `<CalloutEditor>` and the toolbar's Edit text serve text notes as well as callouts.
 - Code that switches over every `DrawingTool`, or keeps a `Record<DrawingTool, ...>`, needs the nine new tools.
+
+### Fixed
+
+- The selected drawing's toolbar is hidden while a tool is armed. The floating one covered part of the chart, and a click
+  there did not place the point.
 
 ## 0.5.0 - 2026-12-19
 

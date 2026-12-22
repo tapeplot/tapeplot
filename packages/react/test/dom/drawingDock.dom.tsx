@@ -75,11 +75,14 @@ function pointerMedia(): { set: (coarse: boolean) => Promise<void> } {
 }
 
 const { prototype } = window.HTMLElement;
-const ownWidth = Object.getOwnPropertyDescriptor(prototype, 'clientWidth');
+const OWN_SIZES = (['clientWidth', 'clientHeight'] as const).map(
+    (side) => [side, Object.getOwnPropertyDescriptor(prototype, side)] as const
+);
 
-/** Gives every element this width, as a laid-out chart has, and tells the page its window changed size. */
-function chartWidth(width: number): Promise<void> {
+/** Gives every element this size, as a laid-out chart has, and tells the page its window changed size. */
+function chartSize(width: number, height = 0): Promise<void> {
     Object.defineProperty(prototype, 'clientWidth', { configurable: true, get: () => width });
+    Object.defineProperty(prototype, 'clientHeight', { configurable: true, get: () => height });
     return outside(() => {
         window.dispatchEvent(new window.Event('resize'));
     });
@@ -87,8 +90,10 @@ function chartWidth(width: number): Promise<void> {
 
 afterEach(() => {
     Reflect.deleteProperty(globalThis, 'matchMedia');
-    if (ownWidth) Object.defineProperty(prototype, 'clientWidth', ownWidth);
-    else Reflect.deleteProperty(prototype, 'clientWidth');
+    for (const [side, own] of OWN_SIZES) {
+        if (own) Object.defineProperty(prototype, side, own);
+        else Reflect.deleteProperty(prototype, side);
+    }
 });
 
 interface Shown {
@@ -146,7 +151,7 @@ const press = (element: Element, key: string): Promise<void> =>
 describe("the toolbar's layout", () => {
     test('auto floats on a wide chart under a mouse, and docks as the primary pointer becomes a finger', async () => {
         const pointer = pointerMedia();
-        await chartWidth(800);
+        await chartSize(800);
         const shown = await showSelected('trendLine', {});
         expect(layoutOf(shown)).toBe('floating');
         await pointer.set(true);
@@ -157,25 +162,25 @@ describe("the toolbar's layout", () => {
     });
 
     test('auto docks on a chart narrower than dockedBelow, and follows its width', async () => {
-        await chartWidth(DRAWING_CHROME.dockedBelow);
+        await chartSize(DRAWING_CHROME.dockedBelow);
         const shown = await showSelected('trendLine', {});
         expect(layoutOf(shown)).toBe('floating');
-        await chartWidth(DRAWING_CHROME.dockedBelow - 1);
+        await chartSize(DRAWING_CHROME.dockedBelow - 1);
         expect(layoutOf(shown)).toBe('docked');
-        await chartWidth(DRAWING_CHROME.dockedBelow);
+        await chartSize(DRAWING_CHROME.dockedBelow);
         expect(layoutOf(shown)).toBe('floating');
         await shown.view.unmount();
     });
 
     test('a layout given is kept whatever the pointer and the width', async () => {
         const pointer = pointerMedia();
-        await chartWidth(320);
+        await chartSize(320);
         const floating = await showSelected('trendLine', { layout: 'floating' });
         await pointer.set(true);
         expect(layoutOf(floating)).toBe('floating');
         await floating.view.unmount();
         await pointer.set(false);
-        await chartWidth(1200);
+        await chartSize(1200);
         const docked = await showSelected('trendLine', { layout: 'docked' });
         expect(layoutOf(docked)).toBe('docked');
         await docked.view.unmount();
@@ -530,6 +535,18 @@ describe('the prompt', () => {
         await shown.view.unmount();
     });
 
+    test('without it, either layout of the toolbar still leaves the chart to the armed tool', async () => {
+        for (const props of [{ layout: 'floating' }, { layout: 'docked', prompt: false }] as const) {
+            const shown = await showSelected('trendLine', props);
+            expect(layoutOf(shown)).toBe(props.layout);
+            await outside(() => shown.viewport.drawings.arm('ray'));
+            expect([layoutOf(shown), shown.viewport.drawings.selection]).toEqual([null, 'trendLine']);
+            await outside(() => shown.viewport.drawings.arm(null));
+            expect(layoutOf(shown)).toBe(props.layout);
+            await shown.view.unmount();
+        }
+    });
+
     test('is not shown with the floating layout, when turned off, or while a callout is written', async () => {
         for (const props of [{ layout: 'floating' }, { layout: 'docked', prompt: false }] as const) {
             const shown = await show(props);
@@ -546,44 +563,95 @@ describe('the prompt', () => {
     });
 });
 
-describe('the rail beside docked controls', () => {
+describe('the rail', () => {
     const railOf = ({ view }: Shown): HTMLElement => {
         const rail = view.container.querySelector<HTMLElement>('[data-tapeplot-controls="rail"]');
         if (!rail) throw new Error('No rail');
         return rail;
     };
+    /** The part of the rail that holds the pointer and the tools, and the part that holds the switches. */
+    const partsOf = (rail: HTMLElement): { tools: HTMLElement; switches: HTMLElement } => {
+        const parts = [button(rail, 'Pointer').parentElement, button(rail, 'Magnet').parentElement];
+        const [tools, switches] = parts;
+        if (!tools || !switches || tools === switches) throw new Error('The rail does not have its switches apart from its tools');
+        return { tools, switches };
+    };
 
-    test('at the side it ends above their row, or above the time axis with the floating layout, and scrolls', async () => {
+    test('at the side it ends above the docked row, or above the time axis with the floating layout, and only its tools scroll', async () => {
         const heights: string[] = [];
         for (const layout of ['docked', 'floating'] as const) {
             const shown = await show({ layout });
-            const { style } = railOf(shown);
-            expect([style.overflowY, style.justifyContent], layout).toEqual(['auto', 'flex-start']);
-            heights.push(style.maxHeight);
+            const rail = railOf(shown);
+            const { tools, switches } = partsOf(rail);
+            expect([tools.style.overflowY, switches.style.overflowY, rail.style.overflowY], layout).toEqual(['auto', '', '']);
+            expect([tools.childElementCount, switches.childElementCount], layout).toEqual([1 + DRAWING_TOOLS.length, 4]);
+            heights.push(rail.style.maxHeight);
             await shown.view.unmount();
         }
         expect(heights[0]).toContain('100% - 76px');
         expect(heights[1]).toContain('100% - 42px');
     });
 
-    test('along the top it is one scrolling row beside docked controls, and wraps with the floating layout', async () => {
-        for (const [layout, overflow] of [
-            ['docked', 'auto'],
-            ['floating', '']
+    test('its switches stand beside the tools in a chart too short to have three tools above them', async () => {
+        // A rail of seven buttons, the separator and the frame, and the room the chart takes above and below the rail.
+        for (const [layout, coarse, least] of [
+            ['floating', false, 225 + 42],
+            ['docked', false, 225 + 76],
+            ['docked', true, 309 + 76]
         ] as const) {
-            const shown = await show({ layout, rail: 'top' });
-            const { style } = railOf(shown);
-            expect([style.overflowX, style.flexWrap === 'nowrap'], layout).toEqual([overflow, layout === 'docked']);
+            const media = pointerMedia();
+            await media.set(coarse);
+            const shown = await show({ layout });
+            for (const [height, direction] of [
+                [least, 'column'],
+                [least - 1, 'row'],
+                [least, 'column']
+            ] as const) {
+                await chartSize(700, height);
+                expect(railOf(shown).style.flexDirection, `${layout} ${height}`).toBe(direction);
+                expect(partsOf(railOf(shown)).tools.style.overflowY).toBe('auto');
+            }
             await shown.view.unmount();
         }
     });
 
-    test('asking to remove every drawing scrolls to the question', async () => {
+    test('along the top its tools are one scrolling row beside docked controls, and wrap with the floating layout', async () => {
+        for (const [layout, overflow, wrap] of [
+            ['docked', 'auto', ''],
+            ['floating', '', 'wrap']
+        ] as const) {
+            const shown = await show({ layout, rail: 'top' });
+            const { tools, switches } = partsOf(railOf(shown));
+            expect([tools.style.overflowX, tools.style.flexWrap, switches.style.overflowX], layout).toEqual([overflow, wrap, '']);
+            await shown.view.unmount();
+        }
+    });
+
+    test('a mouse wheel scrolls the row along the top, and is left to the page where the row fits', async () => {
+        const shown = await show({ layout: 'docked', rail: 'top' });
+        const { tools } = partsOf(railOf(shown));
+        const turn = (init: WheelEventInit): boolean => {
+            // The page's own event reads no modifier key.
+            const event = Object.assign(new window.WheelEvent('wheel', { bubbles: true, cancelable: true }), init);
+            tools.dispatchEvent(event as unknown as Event);
+            return event.defaultPrevented;
+        };
+        expect([turn({ deltaY: 50 }), tools.scrollLeft]).toEqual([false, 0]);
+        Object.defineProperty(tools, 'scrollWidth', { configurable: true, value: tools.clientWidth + 500 });
+        expect([turn({ deltaY: 50 }), tools.scrollLeft]).toEqual([true, 50]);
+        // Firefox may count lines.
+        expect([turn({ deltaY: 2, deltaMode: 1 }), tools.scrollLeft]).toEqual([true, 50 + 2 * DRAWING_CHROME.button]);
+        // Moved sideways, a trackpad scrolls the row by itself; with Ctrl the wheel zooms the page.
+        expect([turn({ deltaX: 30, deltaY: 5 }), turn({ deltaY: 50, ctrlKey: true })]).toEqual([false, false]);
+        await shown.view.unmount();
+    });
+
+    test('asks to remove every drawing among the switches', async () => {
         const shown = await show({ layout: 'docked', defaultDocument: documentOf('ray') });
-        const rail = railOf(shown);
-        Object.defineProperty(rail, 'scrollHeight', { configurable: true, value: 1063 });
-        await click(button(rail, 'Remove all drawings'));
-        expect(rail.scrollTop).toBe(1063);
+        const { switches } = partsOf(railOf(shown));
+        await click(button(switches, 'Remove all drawings'));
+        await click(button(switches, 'Remove all 1 drawings'));
+        expect(shown.viewport.drawings.document.drawings).toEqual([]);
         await shown.view.unmount();
     });
 });
