@@ -108,6 +108,22 @@ describe('a finger on a chart the page scrolls past', () => {
         expect(h.drags[0]).toMatchObject({ dx: 15, dy: 6 });
     });
 
+    test('a drag ends where the finger let go, even when the browser held back its last move', () => {
+        const h = setUp(SHARED);
+        h.down(at(100, 100));
+        h.move(at(115, 106));
+        h.send('pointerup', at(150, 120));
+        expect(h.log).toEqual(['press', 'leave', 'drag start', 'drag move', 'drag end']);
+        expect(h.drags.at(-2)).toMatchObject({ phase: 'move', point: { x: 150, y: 120 }, dx: 35, dy: 14 });
+        expect(h.drags.at(-1)).toMatchObject({ phase: 'end', point: { x: 150, y: 120 } });
+        // A canceled finger's place says nothing: some browsers give 0, 0.
+        const canceled = setUp(SHARED);
+        canceled.down(at(100, 100));
+        canceled.move(at(115, 106));
+        canceled.send('pointercancel', at(0, 0));
+        expect(canceled.drags.at(-1)).toMatchObject({ phase: 'end', point: { x: 115, y: 106 }, canceled: true });
+    });
+
     test('a finger that rocks in place is still a tap', () => {
         const h = setUp(SHARED);
         h.down(at(100, 100));

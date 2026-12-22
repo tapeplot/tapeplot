@@ -520,6 +520,10 @@ export class Gestures {
     private onPointerUp(event: PointerEvent, completed: boolean): void {
         const press = this.presses.get(event.pointerId);
         if (!press) return;
+        // A browser behind with its frames may let go without reporting the last of the way, as Android's WebView does. A
+        // canceled pointer says nothing of where it was.
+        const { x, y } = this.localPoint(event);
+        if (completed && (x !== press.point.x || y !== press.point.y)) this.onPointerMove(event);
         this.presses.delete(event.pointerId);
         const mode = this.mode;
         switch (mode.kind) {
