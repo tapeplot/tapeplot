@@ -1,4 +1,4 @@
-import { describe, expect, test } from 'bun:test';
+import { afterAll, beforeAll, describe, expect, test } from 'bun:test';
 import {
     ChartEditor,
     ChartStateError,
@@ -15,7 +15,15 @@ import {
     type Study
 } from '../src/index';
 import { everyField, lineOf, paneOf, studyOf } from './chartFixtures';
+import { checkDispatchedCommands } from './commandAgreement';
 import { mulberry32 } from './seededRandom';
+
+// Every command these tests dispatch is one the published schema takes too.
+let stopChecking: () => void;
+beforeAll(() => {
+    stopChecking = checkDispatchedCommands();
+});
+afterAll(() => stopChecking());
 
 const line = (id: string, price = 100): Drawing => createDrawing('horizontalLine', id, [{ time: 60, price }], 60);
 const addLine = (id: string): ChartCommand => ({ type: 'drawings', command: { type: 'add', drawing: line(id) } });

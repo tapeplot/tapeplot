@@ -109,6 +109,12 @@ export const DRAWING_ANCHOR_COUNTS: Readonly<Record<DrawingTool, number>> = {
 /** The most points a polyline may have. Placing the last of them finishes it. */
 export const MAX_POLYLINE_ANCHORS = 500;
 
+/** The fewest and the most anchors a tool's drawing may have, one number for every tool but the polyline. */
+export function drawingAnchorLimits(tool: DrawingTool): { readonly least: number; readonly most: number } {
+    const least = DRAWING_ANCHOR_COUNTS[tool];
+    return { least, most: tool === 'polyline' ? MAX_POLYLINE_ANCHORS : least };
+}
+
 /**
  * A point of a drawing in data space: the open time of the slot it is on, in whole Unix seconds (a time past the last
  * bar is a slot the chart's axis carries on to at the bar interval), and a value on the pane's scale. See `anchorSlot` for how a time is
@@ -353,12 +359,14 @@ class Fields extends JsonFields {
 }
 
 /** The longest id and text a drawing may have, in characters. */
-const MAX_ID_LENGTH = 128;
+export const MAX_ID_LENGTH = 128;
 export const MAX_DRAWING_TEXT = 2000;
 /** The most standard deviations a regression channel's sides may stand from its line. */
-const MAX_DEVIATIONS = 10;
+export const MAX_DEVIATIONS = 10;
 /** The most levels a retracement or an extension may have. */
-const MAX_FIBONACCI_LEVELS = 24;
+export const MAX_FIBONACCI_LEVELS = 24;
+/** How a retracement's or an extension's levels may be spaced; see `FibonacciOptions`. */
+export const FIBONACCI_SPACINGS: readonly FibonacciOptions['spacing'][] = ['price', 'logPrice'];
 
 /**
  * The drawing address for a lower pane, independent of its position. Throws a `DrawingDocumentError` for a
@@ -391,9 +399,12 @@ export function drawingToolAllowed(tool: DrawingTool, pane: DrawingPane): boolea
 
 const positiveWholeSeconds = (value: number): string | null => (value > 0 ? wholeSeconds(value) : `must be above 0, got ${value}`);
 
+/** A color written as six-digit hex. */
+export const HEX_COLOR = /^#[0-9a-fA-F]{6}$/;
+
 /** Whether a value is a color a drawing can take: a named color or six-digit hex. */
 function isDrawingColor(value: unknown): value is DrawingColor {
-    return typeof value === 'string' && (DRAWING_COLOR_NAMES.includes(value as DrawingColorName) || /^#[0-9A-Fa-f]{6}$/.test(value));
+    return typeof value === 'string' && (DRAWING_COLOR_NAMES.includes(value as DrawingColorName) || HEX_COLOR.test(value));
 }
 
 function readStyle(value: unknown, path: string): DrawingStyle {
@@ -415,10 +426,9 @@ function readStyle(value: unknown, path: string): DrawingStyle {
 }
 
 function readAnchors(value: unknown, path: string, tool: DrawingTool): DrawingAnchor[] {
-    const count = DRAWING_ANCHOR_COUNTS[tool];
-    const most = tool === 'polyline' ? MAX_POLYLINE_ANCHORS : count;
-    if (!Array.isArray(value) || value.length < count || value.length > most) {
-        const wanted = most > count ? `${count} to ${most} anchors` : count === 1 ? 'one anchor' : `${count} anchors`;
+    const { least, most } = drawingAnchorLimits(tool);
+    if (!Array.isArray(value) || value.length < least || value.length > most) {
+        const wanted = most > least ? `${least} to ${most} anchors` : least === 1 ? 'one anchor' : `${least} anchors`;
         throw failure(path, `must be ${wanted} for a ${tool}, got ${describeJson(value)}`);
     }
     return value.map((entry: unknown, i) => {
@@ -500,7 +510,7 @@ function readOptions<T extends DrawingTool>(tool: T, value: unknown, path: strin
                     levels: readLevels(fields.raw('levels'), fields.at('levels')),
                     extendRight: fields.boolean('extendRight'),
                     labels: fields.boolean('labels'),
-                    spacing: fields.oneOf('spacing', ['price', 'logPrice'] as const)
+                    spacing: fields.oneOf('spacing', FIBONACCI_SPACINGS)
                 };
             case 'position':
                 return { outcome: fields.boolean('outcome') };

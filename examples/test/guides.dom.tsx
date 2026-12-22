@@ -1,5 +1,13 @@
 import { expect, test } from 'bun:test';
-import { createDrawing, indicatorPane, prepareStory, replaySession, restoreReplaySession, type DrawingDocument } from '@tapeplot/core';
+import {
+    ChartEditor,
+    createDrawing,
+    indicatorPane,
+    prepareStory,
+    replaySession,
+    restoreReplaySession,
+    type DrawingDocument
+} from '@tapeplot/core';
 import { BarFeed } from '@tapeplot/react';
 import { storyFormatSize, type DrawContext } from '@tapeplot/web';
 import { flushSync } from 'react-dom';
@@ -7,6 +15,7 @@ import { createRoot } from 'react-dom/client';
 import { generateBars, movingAverage, seededRandom } from '../getting-started/data';
 import { exampleStory } from '../getting-started/story';
 import { describedChart, quieten } from '../guides/access';
+import { callChangeChart, changeChart } from '../guides/agent-tool';
 import { ChartWithManager } from '../guides/drawing-manager';
 import { ChartWithDrawings } from '../guides/drawing-tools';
 import { SavedChart } from '../guides/editor-chart';
@@ -156,6 +165,25 @@ test('replay.md: a player opens at a saved session and saves where it stands', a
     root.unmount();
     // On unmount the player reports where it stands if that changed; it opened there, so nothing was saved.
     expect(localStorage.getItem(key)).toBeNull();
+});
+
+test('editor.md: a model’s call of the tool changes the chart, and a wrong one is answered with what to mend', () => {
+    const editor = new ChartEditor();
+    const study = {
+        id: 'average-20',
+        name: 'SMA 20',
+        source: 'average',
+        params: { length: 20 },
+        hidden: false,
+        series: [{ kind: 'line', id: 'line', output: 'value', color: 'blue', width: 1.5 }],
+        levels: []
+    };
+    expect(changeChart.inputSchema.required).toEqual(['command']);
+    expect(callChangeChart(editor, { command: { type: 'addStudy', pane: 'main', study } })).toContain('"SMA 20"');
+    expect(editor.study('average-20')?.source).toBe('average');
+    const wrong = callChangeChart(editor, { command: { type: 'updateStudy', id: 'average-20', changes: { hidden: 'yes' } } });
+    expect(wrong).toBe('Nothing was changed: command.changes.hidden must be true or false, got "yes"');
+    expect(callChangeChart(editor, {})).toContain('command must be an object, got nothing');
 });
 
 test('exporting.md: a clip is refused with the reason where the browser has no VideoEncoder; a frame draws', async () => {

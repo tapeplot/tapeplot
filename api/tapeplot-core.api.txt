@@ -206,6 +206,24 @@ type ChartColorName = DrawingColorName | 'green' | 'orchid' | 'up' | 'down' | 'p
 // ChartCommand: type
 type ChartCommand = LayoutCommand | DrawingsCommand | BatchCommand;
 
+// chartCommandSchema: function
+function chartCommandSchema(types?: readonly ChartCommandType[]): JsonSchema;
+
+// ChartCommandToolSchema: type
+type ChartCommandToolSchema = JsonSchema & {
+    type: 'object';
+    properties: {
+        command: JsonSchema;
+    };
+    required: string[];
+};
+
+// chartCommandToolSchema: function
+function chartCommandToolSchema(types?: readonly ChartCommandType[]): ChartCommandToolSchema;
+
+// ChartCommandType: type
+type ChartCommandType = ChartCommand['type'] | ChartAction['type'];
+
 // ChartDescription: interface
 interface ChartDescription {
     summary: string;
@@ -1062,6 +1080,41 @@ interface ItemHover {
     pane: PaneIndex;
     item: string;
 }
+
+// JsonSchema: type
+type JsonSchema = {
+    $schema?: string;
+    $ref?: string;
+    $defs?: {
+        [name: string]: JsonSchema;
+    };
+    title?: string;
+    description?: string;
+    type?: 'array' | 'boolean' | 'integer' | 'null' | 'number' | 'object' | 'string';
+    enum?: (boolean | number | string)[];
+    anyOf?: JsonSchema[];
+    not?: JsonSchema;
+    if?: JsonSchema;
+    then?: JsonSchema;
+    properties?: {
+        [name: string]: JsonSchema;
+    };
+    required?: string[];
+    additionalProperties?: boolean | JsonSchema;
+    propertyNames?: JsonSchema;
+    dependentRequired?: {
+        [name: string]: string[];
+    };
+    items?: JsonSchema;
+    minItems?: number;
+    maxItems?: number;
+    minLength?: number;
+    maxLength?: number;
+    pattern?: string;
+    minimum?: number;
+    exclusiveMinimum?: number;
+    maximum?: number;
+};
 
 // JsonValue: type
 type JsonValue = null | boolean | number | string | readonly JsonValue[] | {

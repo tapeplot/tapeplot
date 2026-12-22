@@ -16,6 +16,11 @@ and each such change is listed here (see [docs/api.md](docs/api.md)).
 - A regression channel fits its line and bands to the bars the chart holds, so in a replay it never uses a bar after the
   cursor.
 - The toolbar has buttons for a regression channel's deviations and a text note's size.
+- `chartCommandSchema()` in `@tapeplot/core` gives the JSON Schema (draft 2020-12) of every chart command and action, with
+  a description of each field, to generate a form, a client or a remote control from. `chartCommandToolSchema()` gives it
+  in the shape a tool for an AI agent needs. Both take a list of command types to describe only some.
+  `JsonSchema`, `ChartCommandToolSchema` and `ChartCommandType` are their types. An app that imports neither function
+  carries none of it. See [A schema for agents and remote controls](docs/editor.md#a-schema-for-agents-and-remote-controls).
 
 Drawings saved by 0.5 load unchanged and the document stays version 1. Readers of 0.5 and earlier refuse a whole document
 that holds one of the new tools, with an error that names it. Upgrade every reader before saving them.
