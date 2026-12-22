@@ -110,7 +110,9 @@ export interface ViewProps extends AccessibilityProps, GestureResponderHandlers 
     onLayout?: (event: LayoutChangeEvent) => void;
 }
 
-export declare class View extends Component<ViewProps> {}
+export declare class View extends Component<ViewProps> {
+    measureInWindow(callback: (x: number, y: number, width: number, height: number) => void): void;
+}
 
 export interface TextProps extends AccessibilityProps {
     children?: ReactNode;
@@ -183,6 +185,7 @@ export declare const AppState: {
 
 export declare const AccessibilityInfo: {
     isReduceMotionEnabled(): Promise<boolean>;
+    announceForAccessibility(announcement: string): void;
     addEventListener(type: 'reduceMotionChanged', listener: (enabled: boolean) => void): { remove(): void };
 };
 

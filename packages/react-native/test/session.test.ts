@@ -29,7 +29,8 @@ const replay: ReplayReport = {
     headline: { text: 'Flat', color: '#000000' },
     facts: [],
     decision: null,
-    readings: []
+    readings: [],
+    blind: null
 };
 
 const story = { version: 1 } as never;
@@ -231,7 +232,39 @@ describe('a page the system ended', () => {
         await h.session.openStory(story, { autoPlay: true });
         page.event('replay', { ...replay, time: 4200, playing: true, speed: 2 });
         h.lose();
-        expect(params(h.mount(), 'openStory')).toEqual({ story, time: 4200, speed: 2, playing: true, reducedMotion: false });
+        expect(params(h.mount(), 'openStory')).toMatchObject({
+            story,
+            time: 4200,
+            speed: 2,
+            playing: true,
+            reducedMotion: false,
+            blind: false
+        });
+    });
+
+    test('a blind replay stays blind, and keeps the call once it is made', async () => {
+        const h = setUp();
+        const page = h.mount();
+        await h.session.openStory(story, { blind: true, blindFallback: 'play', companionBars: 20 });
+        await h.session.setCompanionsShown(false);
+        page.event('replay', { ...replay, time: 900, blind: { asking: true, call: null, text: null } });
+        h.lose();
+        const next = h.mount();
+        expect(params(next, 'openStory')).toMatchObject({
+            time: 900,
+            blind: true,
+            blindFallback: 'play',
+            call: null,
+            companionsShown: false,
+            companionBars: 20
+        });
+        next.event('replay', { ...replay, time: 1500, blind: { asking: false, call: 'long', text: 'You chose long.' } });
+        h.lose();
+        const third = h.mount();
+        expect(params(third, 'openStory')).toMatchObject({ time: 1500, blind: true, call: 'long' });
+        third.event('replay', { ...replay, time: 0, blind: { asking: false, call: null, text: null } });
+        h.lose();
+        expect(params(h.mount(), 'openStory')).toMatchObject({ time: 0, blind: true, call: null });
     });
 
     test('that keeps going away is not loaded for ever, and can be tried again', () => {

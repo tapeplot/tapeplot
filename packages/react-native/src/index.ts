@@ -10,10 +10,12 @@ export type { DrawingSheetProps, DrawingToolbarProps } from './drawingControls';
 export { useChartTheme } from './look';
 export type { ThemeChoice } from './look';
 export type {
+    BlindReport,
     ChartFont,
     ChartInsets,
     ChartPicture,
     ChartReport,
+    CompanionsReport,
     PageLook,
     PictureOf,
     ReplayReport,
@@ -32,7 +34,7 @@ export type { SharePictureOptions } from './sharePicture';
 export { REPLAY_SPEEDS, StoryControls } from './storyControls';
 export type { StoryControlsProps } from './storyControls';
 export { StoryCaption, StoryPlayer, StoryResult } from './storyPlayer';
-export type { StoryPlayerProps, StoryWordsProps } from './storyPlayer';
+export type { StoryCaptionProps, StoryPlayerProps, StoryWordsProps } from './storyPlayer';
 export { TapeplotCanvas } from './tapeplotCanvas';
 export type { TapeplotCanvasProps } from './tapeplotCanvas';
 export { TapeplotChart } from './tapeplotChart';

@@ -33,6 +33,10 @@ export const device = {
     fontScale: 1,
     reducedMotion: false,
     shared: [] as unknown[],
+    /** What a screen reader was told to say. */
+    announced: [] as string[],
+    /** Where every View is across the window, for one that measures itself. */
+    place: { x: 0, width: 390 },
     /** The frames posted to each WebView mounted, in the order they were mounted. */
     webViews: [] as { frames: string[]; mounted: boolean }[],
     setAppState: (state: string): Promise<void> => act(async () => appStateListeners.forEach((listener) => listener(state))),
@@ -59,10 +63,17 @@ function WebView({ ref, ...props }: Props & { ref?: Ref<{ postMessage(frame: str
     return createElement(WebViewStandIn, props);
 }
 
+const ViewStandIn = standIn('View');
+
+function View({ ref, ...props }: Props & { ref?: Ref<{ measureInWindow(told: (...place: number[]) => void): void }> }): ReactNode {
+    useImperativeHandle(ref, () => ({ measureInWindow: (told) => told(device.place.x, 0, device.place.width, 44) }), []);
+    return createElement(ViewStandIn, props);
+}
+
 export const native = {
     webview: { WebView },
     reactNative: {
-        View: standIn('View'),
+        View,
         Text: standIn('Text'),
         Pressable: standIn('Pressable'),
         ScrollView: standIn('ScrollView'),
@@ -70,7 +81,11 @@ export const native = {
         TextInput: standIn('TextInput'),
         Modal: standIn('Modal', (props) => props['visible'] !== false),
         AppState: { currentState: undefined, addEventListener: listening(appStateListeners).add },
-        AccessibilityInfo: { isReduceMotionEnabled: async () => device.reducedMotion, addEventListener: listening(motionListeners).add },
+        AccessibilityInfo: {
+            isReduceMotionEnabled: async () => device.reducedMotion,
+            addEventListener: listening(motionListeners).add,
+            announceForAccessibility: (words: string) => void device.announced.push(words)
+        },
         Platform: {
             get OS() {
                 return device.os;

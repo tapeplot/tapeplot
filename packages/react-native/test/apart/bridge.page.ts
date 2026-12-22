@@ -136,6 +136,26 @@ describe('a session and its page', () => {
         session.dispose();
     });
 
+    test('a picture the WebView cannot encode is an error', async () => {
+        const { session, load } = setUp();
+        void session.openChart(chart);
+        load();
+        await session.picture();
+        const prototype = Object.getPrototypeOf(document.createElement('canvas')) as object;
+        const encode = Object.getOwnPropertyDescriptor(prototype, 'toDataURL')!;
+        // What a canvas gives when it is too large or there is no memory for its picture.
+        Object.assign(prototype, { toDataURL: () => 'data:,' });
+        try {
+            expect(await outcome(session.picture())).toMatchObject({
+                state: 'failed',
+                error: { message: 'The WebView could not encode the chart as a PNG' }
+            });
+        } finally {
+            Object.defineProperty(prototype, 'toDataURL', encode);
+        }
+        session.dispose();
+    });
+
     test('the look sets the background, the edges and the zoom', async () => {
         const { session, container, load } = setUp();
         void session.setLook({ ...look, textScale: 2, insets: { top: 40, right: 0, bottom: 20, left: 0 } });

@@ -1,9 +1,12 @@
-import type { TradeStory } from '@tapeplot/core';
+import type { StoryCall, TradeStory } from '@tapeplot/core';
+import { BLIND_WORDS, STORY_CALLS } from '@tapeplot/core/internal';
 import type { ChartTheme } from '@tapeplot/web';
-import { useEffect, useEffectEvent, useState, type ReactNode } from 'react';
+import { useEffect, useEffectEvent, useRef, useState, type ReactNode } from 'react';
 import { AccessibilityInfo, Text, View, type StyleProp, type ViewStyle } from 'react-native';
+import { ControlButton, ControlText } from './controls';
 import { useChartTheme, type ThemeChoice } from './look';
-import type { StoryDecisionReport, StoryMark } from './protocol';
+import { ChartPageError } from './bridge';
+import type { BlindReport, StoryDecisionReport, StoryMark } from './protocol';
 import type { TapeplotSession } from './session';
 import { StoryControls } from './storyControls';
 import { TapeplotCanvas, type TapeplotCanvasProps } from './tapeplotCanvas';
@@ -19,6 +22,23 @@ export interface StoryPlayerProps extends Omit<TapeplotCanvasProps, 'session' | 
     autoPlay?: boolean;
     /** Overrides the device's setting for less motion, which has play go from chapter to chapter. */
     reducedMotion?: boolean;
+    /**
+     * Plays the story as a quiz: up to the moment the trade was decided with nothing of the trade shown or read out, then asks
+     * the viewer's call (long, short or pass) and plays on with the call beside the result.
+     */
+    blind?: boolean;
+    /** What a blind player does with a story that cannot be played blind: says so and shows nothing else (`refuse`, the default), or plays it as usual. */
+    blindFallback?: 'refuse' | 'play';
+    /** Called with the viewer's call in a blind replay, and with null when they play it blind again, which forgets the call. */
+    onCall?: (call: StoryCall | null) => void;
+    /**
+     * Whether the story's companions are drawn under its chart where they fit. Without it the player keeps its own state, shown at
+     * first; with it the button only calls `onCompanionsShownChange`.
+     */
+    companionsShown?: boolean;
+    onCompanionsShownChange?: (shown: boolean) => void;
+    /** Bar slots in view in each companion, the forming bar's the last; `COMPANION_BARS` (40) when absent. */
+    companionBars?: number;
     /** Called as the finger carries the scrubber over the start of a chapter: play a haptic tick here. */
     onMark?: (mark: StoryMark) => void;
     /** Called with each error of the session (`TapeplotSession.onError`), and when the story cannot be opened. */
@@ -28,6 +48,9 @@ export interface StoryPlayerProps extends Omit<TapeplotCanvasProps, 'session' | 
     /** The player's own size: it fills it, and the chart takes what the words and the controls leave. */
     style?: StyleProp<ViewStyle>;
 }
+
+/** Tall enough for the usual caption, so that the chart keeps its height from chapter to chapter. */
+const CAPTION_HEIGHT = 96;
 
 /** Whether the device asks for less motion; null until it has said. */
 function useSystemReducedMotion(): boolean | null {
@@ -63,6 +86,12 @@ export function StoryPlayer(props: StoryPlayerProps): ReactNode {
         session: given,
         autoPlay = false,
         reducedMotion: asked,
+        blind = false,
+        blindFallback = 'refuse',
+        onCall,
+        companionsShown,
+        onCompanionsShownChange,
+        companionBars,
         onMark,
         onError,
         children,
@@ -75,20 +104,47 @@ export function StoryPlayer(props: StoryPlayerProps): ReactNode {
     const system = useSystemReducedMotion();
     const reducedMotion = asked ?? system;
     const { story: opened } = useTapeplotSnapshot(session);
+    /** The story that turned out not to play blind. */
+    const [refused, setRefused] = useState<TradeStory | null>(null);
 
     const failed = useEffectEvent((error: Error) => onError?.(error));
     const listens = onError !== undefined;
     useEffect(() => (listens ? session.onError((error) => failed(error)) : undefined), [session, listens]);
 
     const known = reducedMotion !== null;
-    const open = useEffectEvent(() => session.watch(session.openStory(story, { autoPlay, reducedMotion: reducedMotion ?? false })));
+    const open = useEffectEvent(() => {
+        setRefused(null);
+        const opening = session.openStory(story, {
+            autoPlay,
+            reducedMotion: reducedMotion ?? false,
+            blind,
+            blindFallback,
+            ...(companionsShown === undefined ? {} : { companionsShown }),
+            ...(companionBars === undefined ? {} : { companionBars })
+        });
+        session.watch(
+            opening.catch((error: unknown) => {
+                if (!(error instanceof ChartPageError && error.name === 'StoryBlindError')) throw error;
+                setRefused(story);
+            })
+        );
+    });
     useEffect(() => {
         if (known) open();
-    }, [session, story, known]);
+    }, [session, story, known, blind, blindFallback, companionBars]);
+    useEffect(() => {
+        if (companionsShown !== undefined && session.snapshot().showing === 'story')
+            session.watch(session.setCompanionsShown(companionsShown));
+    }, [session, companionsShown]);
     useEffect(() => {
         if (reducedMotion !== null) session.watch(session.setReducedMotion(reducedMotion));
     }, [session, reducedMotion]);
 
+    if (refused === story && blind) return <BlindUnavailable story={story} theme={theme} style={style} />;
+    const showCompanions = (shown: boolean): void => {
+        onCompanionsShownChange?.(shown);
+        if (companionsShown === undefined) session.watch(session.setCompanionsShown(shown));
+    };
     return (
         <View style={[{ backgroundColor: theme.bg }, style]}>
             <StoryResult session={session} theme={theme} />
@@ -99,9 +155,28 @@ export function StoryPlayer(props: StoryPlayerProps): ReactNode {
                 accessibilityLabel={canvas.accessibilityLabel ?? opened?.label ?? 'Trade replay'}
                 style={{ flex: 1, minHeight: 160 }}
             />
-            <StoryCaption session={session} theme={theme} />
-            <StoryControls session={session} theme={theme} {...(onMark ? { onMark } : {})} />
+            <StoryCaption session={session} theme={theme} {...(onCall ? { onCall } : {})} />
+            <StoryControls
+                session={session}
+                theme={theme}
+                onCompanionsShown={showCompanions}
+                {...(onMark ? { onMark } : {})}
+                {...(onCall ? { onCall } : {})}
+            />
             {children}
+        </View>
+    );
+}
+
+/** What a blind player shows for a story that cannot be played blind: that, and nothing of the trade. */
+function BlindUnavailable({ story, theme, style }: { story: TradeStory; theme: ChartTheme; style: StyleProp<ViewStyle> }): ReactNode {
+    const { instrument, interval } = story;
+    return (
+        <View style={[{ backgroundColor: theme.bg, padding: 24, gap: 12, justifyContent: 'center' }, style]}>
+            <Text style={{ color: theme.muted, fontSize: 13, textAlign: 'center' }}>
+                {[instrument.label, interval.label].filter((part) => part !== undefined).join(' · ')}
+            </Text>
+            <Text style={{ color: theme.text, fontSize: 15, lineHeight: 21, textAlign: 'center' }}>{BLIND_WORDS.unavailable}</Text>
         </View>
     );
 }
@@ -112,13 +187,23 @@ export interface StoryWordsProps {
     theme?: ThemeChoice;
 }
 
-/** A replay's live result in large type, what the trade is, the facts beside it, and the values of the panes. */
+/**
+ * A replay's live result in large type, what the trade is, the facts beside it, and the values of the panes. Nothing of the trade while
+ * it plays blind; after the viewer's call, the call too.
+ */
 export function StoryResult({ session, theme: choice }: StoryWordsProps): ReactNode {
     const theme = useChartTheme(choice);
     const { replay } = useTapeplotSnapshot(session);
+    const hidden = replay?.blind != null && replay.blind.call === null;
+    const called = replay?.blind?.text ?? null;
     const name = replay ? [...replay.name, ...(replay.basis === null ? [] : [replay.basis])].join(' · ') : ' ';
     return (
-        <View accessible accessibilityRole="summary" style={{ paddingHorizontal: 16, paddingVertical: 8, gap: 2 }}>
+        <View
+            accessible
+            accessibilityRole="summary"
+            {...(hidden ? { accessibilityLabel: `${name}. ${BLIND_WORDS.hiddenResult}` } : {})}
+            style={{ paddingHorizontal: 16, paddingVertical: 8, gap: 2 }}
+        >
             <Text numberOfLines={1} style={{ color: theme.muted, fontSize: 13 }}>
                 {name}
             </Text>
@@ -132,6 +217,7 @@ export function StoryResult({ session, theme: choice }: StoryWordsProps): ReactN
                     {replay?.facts.join('   ') ?? ''}
                 </Text>
             </View>
+            {called === null ? null : <Text style={{ color: theme.text, fontSize: 13, lineHeight: 18 }}>{called}</Text>}
             {replay?.readings.map((reading, i) => (
                 <Text key={i} style={{ color: theme.muted, fontSize: 12, fontVariant: ['tabular-nums'] }}>
                     {reading.title} <Text style={{ color: reading.color ?? theme.text }}>{reading.value ?? '–'}</Text>
@@ -141,14 +227,25 @@ export function StoryResult({ session, theme: choice }: StoryWordsProps): ReactN
     );
 }
 
-/** The number, title and caption of a replay's chapter, and the decision it is about. */
-export function StoryCaption({ session, theme: choice }: StoryWordsProps): ReactNode {
+/** The props of `StoryCaption`. */
+export interface StoryCaptionProps extends StoryWordsProps {
+    /** Called with the viewer's call, once a blind replay has taken it. */
+    onCall?: (call: StoryCall) => void;
+}
+
+/**
+ * The number, title and caption of a replay's chapter, and the decision it is about. In their place, once a blind replay has come to
+ * the decision, the question what the viewer's call is.
+ */
+export function StoryCaption({ session, theme: choice, onCall }: StoryCaptionProps): ReactNode {
     const theme = useChartTheme(choice);
     const { story, replay } = useTapeplotSnapshot(session);
+    useBlindAnnouncements(replay?.blind ?? null);
+    if (replay?.blind?.asking)
+        return <CallQuestion theme={theme} onCall={(call) => session.watch(session.makeCall(call).then(() => onCall?.(call)))} />;
     const title = replay ? story?.marks[replay.chapter]?.title : undefined;
     return (
-        // Tall enough for the usual caption, so that the chart keeps its height from chapter to chapter.
-        <View style={{ paddingHorizontal: 16, paddingVertical: 8, minHeight: 96, gap: 6 }}>
+        <View style={{ paddingHorizontal: 16, paddingVertical: 8, minHeight: CAPTION_HEIGHT, gap: 6 }}>
             {replay ? (
                 <Text style={{ color: theme.text, fontSize: 15, lineHeight: 21 }}>
                     {title === undefined ? null : <Text style={{ fontWeight: '700' }}>{`${replay.chapter + 1}. ${title}  `}</Text>}
@@ -156,6 +253,45 @@ export function StoryCaption({ session, theme: choice }: StoryWordsProps): React
                 </Text>
             ) : null}
             {replay?.decision ? <Decision decision={replay.decision} theme={theme} /> : null}
+        </View>
+    );
+}
+
+/** Has a screen reader say when a blind replay stops for the call, how the trade went after it, and that it plays blind again. */
+function useBlindAnnouncements(blind: BlindReport | null): void {
+    const { asking = false, call = null, text = null } = blind ?? {};
+    const said = useRef<{ asking: boolean; call: StoryCall | null; text: string | null } | null>(null);
+    const plays = blind !== null;
+    useEffect(() => {
+        const before = said.current;
+        said.current = plays ? { asking, call, text } : null;
+        // What the replay opens with is on screen already.
+        if (!plays || before === null) return;
+        if (asking && !before.asking) AccessibilityInfo.announceForAccessibility(BLIND_WORDS.asked);
+        else if (text !== null && text !== before.text) AccessibilityInfo.announceForAccessibility(text);
+        else if (call === null && before.call !== null) AccessibilityInfo.announceForAccessibility(BLIND_WORDS.restarted);
+    }, [plays, asking, call, text]);
+}
+
+/** The question a blind replay asks at the decision, as tall as a caption so that the chart keeps its height. */
+function CallQuestion({ theme, onCall }: { theme: ChartTheme; onCall: (call: StoryCall) => void }): ReactNode {
+    return (
+        <View style={{ paddingHorizontal: 16, paddingVertical: 8, minHeight: CAPTION_HEIGHT, gap: 6 }}>
+            <Text accessibilityRole="header" style={{ color: theme.text, fontSize: 15, lineHeight: 21, fontWeight: '700' }}>
+                {BLIND_WORDS.question}
+            </Text>
+            <View style={{ flexDirection: 'row', flexWrap: 'wrap', gap: 8 }}>
+                {STORY_CALLS.map((call) => (
+                    <View
+                        key={call}
+                        style={{ flexGrow: 1, backgroundColor: theme.panel, borderWidth: 1, borderColor: theme.chipLine, borderRadius: 10 }}
+                    >
+                        <ControlButton label={BLIND_WORDS.calls[call]} theme={theme} onPress={() => onCall(call)}>
+                            <ControlText color={theme.text}>{BLIND_WORDS.calls[call]}</ControlText>
+                        </ControlButton>
+                    </View>
+                ))}
+            </View>
         </View>
     );
 }

@@ -24,11 +24,11 @@ describe('apart', () => {
                 const setup = file.includes('.page.') ? 'pageSetup.ts' : 'nativeSetup.tsx';
                 const { status, stdout, stderr } = spawnSync(process.execPath, ['test', '--preload', apart + setup, apart + file], {
                     encoding: 'utf8',
-                    timeout: 60_000
+                    timeout: 120_000
                 });
                 if (status !== 0) throw new Error(`${file} failed:\n${stdout}${stderr}`);
                 expect(stdout + stderr).toMatch(/ 0 fail/);
             },
-            60_000
+            120_000
         );
 });

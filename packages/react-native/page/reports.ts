@@ -40,25 +40,43 @@ export class Settled<T> {
  */
 const DESCRIPTION_REPORT = { quietMs: 400, maxWaitMs: 2000 };
 
-/** Tells the app the chart's description after it changes, for the view a screen reader finds. */
+/** Tells the app what the charts on the page show after they change, for the view a screen reader finds. */
 export class DescriptionReports {
     private readonly due: Settled<null>;
-    private readonly stopFrames: Unsubscribe;
-    private last = '';
+    private readonly read: () => string;
+    private readonly report: (text: string) => void;
+    private stopFrames: Unsubscribe[] = [];
+    private last: string | null = null;
 
-    constructor(viewport: CanvasViewportHandle, report: (text: string) => void) {
-        this.due = new Settled(DESCRIPTION_REPORT, () => {
-            if (viewport.isDestroyed()) return;
-            const { text } = viewport.description();
-            if (text === this.last) return;
-            this.last = text;
-            report(text);
-        });
-        this.stopFrames = viewport.on('draw', () => this.due.set(null));
+    /** `read` gives the words now; `watch` says which charts they follow. */
+    constructor(read: () => string, report: (text: string) => void) {
+        this.read = read;
+        this.report = report;
+        this.due = new Settled(DESCRIPTION_REPORT, () => this.now());
+    }
+
+    /** Follows these charts from now on, and no others. */
+    watch(viewports: readonly CanvasViewportHandle[]): void {
+        this.unwatch();
+        this.stopFrames = viewports.map((viewport) => viewport.on('draw', () => this.due.set(null)));
+    }
+
+    /** Reports at once, unless the words are those reported last. */
+    now(): void {
+        this.due.stop();
+        const text = this.read();
+        if (text === this.last) return;
+        this.last = text;
+        this.report(text);
     }
 
     stop(): void {
-        this.stopFrames();
+        this.unwatch();
         this.due.stop();
+    }
+
+    private unwatch(): void {
+        for (const stop of this.stopFrames) stop();
+        this.stopFrames = [];
     }
 }

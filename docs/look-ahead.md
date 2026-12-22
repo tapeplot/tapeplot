@@ -97,4 +97,6 @@ the outcome) and check that nothing the replay shows changes. They also check th
 the same view as arriving forwards. Seeded sweeps do the same over random stories with companions of awkward
 intervals, gaps and missing finer bars, and over replay sessions. In the web package, tests compare what the viewport
 is given and every draw call. Pixel tests compare the player's screenshots before and after the story is rewritten
-past the cursor, at forming bars, decision cards, exits, open trades, companions and lower panes.
+past the cursor, at forming bars, decision cards, exits, open trades, companions and lower panes. In the React Native
+package, tests play a story blind and rewrite what follows the cursor, then compare every message the page sends, every
+draw call, and every word and label in the player.

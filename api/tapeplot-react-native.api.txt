@@ -2,6 +2,13 @@
 // writes, comments and private members left out. Written by `bun run api:report`; do not edit it by hand. A change
 // here is a change to what users of the package can import, to be reviewed as such (docs/api.md).
 
+// BlindReport: interface
+interface BlindReport {
+    readonly asking: boolean;
+    readonly call: StoryCall | null;
+    readonly text: string | null;
+}
+
 // ChartClosedError: class
 class ChartClosedError extends Error {
     constructor();
@@ -64,6 +71,13 @@ interface ChartReport {
     readonly pendingStudies: readonly string[];
 }
 
+// CompanionsReport: interface
+interface CompanionsReport {
+    readonly titles: readonly string[];
+    readonly shown: boolean;
+    readonly room: boolean;
+}
+
 // DrawingSheet: function
 function DrawingSheet({ session, theme: choice, tools, visible, onClose }: DrawingSheetProps): ReactNode;
 
@@ -121,6 +135,7 @@ interface ReplayReport {
     readonly facts: readonly string[];
     readonly decision: StoryDecisionReport | null;
     readonly readings: readonly StoryReading[];
+    readonly blind: BlindReport | null;
 }
 
 // sharePicture: function
@@ -133,16 +148,23 @@ interface SharePictureOptions {
 }
 
 // StoryCaption: function
-function StoryCaption({ session, theme: choice }: StoryWordsProps): ReactNode;
+function StoryCaption({ session, theme: choice, onCall }: StoryCaptionProps): ReactNode;
+
+// StoryCaptionProps: interface
+interface StoryCaptionProps extends StoryWordsProps {
+    onCall?: (call: StoryCall) => void;
+}
 
 // StoryControls: function
-function StoryControls({ session, theme: choice, onMark }: StoryControlsProps): ReactNode;
+function StoryControls({ session, theme: choice, onMark, onCall, onCompanionsShown }: StoryControlsProps): ReactNode;
 
 // StoryControlsProps: interface
 interface StoryControlsProps {
     session: TapeplotSession;
     theme?: ThemeChoice;
     onMark?: (mark: StoryMark) => void;
+    onCall?: (call: StoryCall | null) => void;
+    onCompanionsShown?: (shown: boolean) => void;
 }
 
 // StoryDecisionReport: interface
@@ -166,6 +188,10 @@ interface StoryOptions {
     readonly speed?: number;
     readonly autoPlay?: boolean;
     readonly reducedMotion?: boolean;
+    readonly blind?: boolean;
+    readonly blindFallback?: 'refuse' | 'play';
+    readonly companionsShown?: boolean;
+    readonly companionBars?: number;
 }
 
 // StoryPlayer: function
@@ -177,6 +203,12 @@ interface StoryPlayerProps extends Omit<TapeplotCanvasProps, 'session' | 'insets
     session?: TapeplotSession;
     autoPlay?: boolean;
     reducedMotion?: boolean;
+    blind?: boolean;
+    blindFallback?: 'refuse' | 'play';
+    onCall?: (call: StoryCall | null) => void;
+    companionsShown?: boolean;
+    onCompanionsShownChange?: (shown: boolean) => void;
+    companionBars?: number;
     onMark?: (mark: StoryMark) => void;
     onError?: (error: Error) => void;
     children?: ReactNode;
@@ -277,6 +309,9 @@ class TapeplotSession {
     seek(time: PlayMs): Promise<void>;
     step(direction: 1 | -1): Promise<void>;
     setSpeed(speed: number): Promise<void>;
+    makeCall(call: StoryCall): Promise<void>;
+    replayBlind(): Promise<void>;
+    setCompanionsShown(shown: boolean): Promise<void>;
     setReducedMotion(reduced: boolean): Promise<void>;
     picture(of?: PictureOf): Promise<ChartPicture>;
     setLook(look: PageLook): Promise<void>;
@@ -294,6 +329,7 @@ interface TapeplotSnapshot {
     readonly chart: ChartReport | null;
     readonly story: StoryReport | null;
     readonly replay: ReplayReport | null;
+    readonly companions: CompanionsReport | null;
     readonly description: string;
     readonly textEdit: {
         readonly text: string;

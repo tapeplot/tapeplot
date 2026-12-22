@@ -66,6 +66,8 @@ export class ChartPage {
                 return this.story().replay(request.params);
             case 'setReducedMotion':
                 return this.story().setReducedMotion(request.params.reduced);
+            case 'setCompanionsShown':
+                return this.story().setCompanionsShown(request.params.shown);
             case 'setBars':
                 return this.chart().setBars(request.params.bars);
             case 'updateBars':

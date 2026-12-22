@@ -74,6 +74,7 @@ for a callout's text. `DrawingSheet` is the sheet alone, for a button of your ow
         <StoryPlayer
             session={session}
             story={story}
+            blind={blind}
             onMark={() => {
                 Haptics.selectionAsync().catch(showError);
             }}
@@ -86,6 +87,42 @@ for a callout's text. `DrawingSheet` is the sheet alone, for a button of your ow
 and the controls (play and pause, a bar back and forward, the speed, and a scrubber with a mark at each chapter).
 `onMark` is called as a finger carries the scrubber over a mark; play a haptic tick there. The player follows the
 device's setting for reduced motion unless you give `reducedMotion`.
+
+On Android, the scrubber's track ends short of the screen's edges, so that a drag from the thumb at either end scrubs
+and does not go back. It keeps the thumb's touch area 40 points from each edge, the widest strip a person can give the
+back gesture. A margin you give the player counts toward that, so one that already holds the scrubber clear costs it
+nothing. React Native cannot tell whether the device uses gestures or buttons, so the scrubber does this on every
+Android device. On iOS it uses its whole width.
+
+### Playing a story blind
+
+With `blind`, the player hides the trade and plays up to the moment it was decided. It then asks for the viewer's call
+(long, short or pass) and plays on, with the call beside the result. These are the web player's own
+[rules](sharing.md#playing-a-story-blind), run by the same code: what is hidden, where it stops, and which stories
+cannot be played blind.
+
+- `onCall(call)` reports the call, and `onCall(null)` that the viewer chose to play it blind again. Nothing is stored.
+- A story that cannot be played blind is refused in words, with nothing else shown. `blindFallback="play"` plays it as
+  usual.
+- With a session of your own, `session.openStory(story, { blind: true })` opens it, `session.makeCall(call)` makes the
+  call, and `session.replayBlind()` starts again. `snapshot().replay.blind` says where it stands. `openStory` rejects
+  with a `StoryBlindError` for a story that cannot be played blind.
+
+Until the call, the page tells the app only what the replay has come to. The snapshot, the captions, the chart's
+description and a picture of the screen hold nothing of the trade and nothing after the cursor, and a chapter's title is
+empty until it is reached. A composed picture (`picture('portrait')`) shows the trade, so it is refused until then. The
+length of the blind part is known, as the scrubber needs it. The story itself is in your app, which gave it to the
+player: blind play is a courtesy to the viewer, not a secret.
+
+### Companions
+
+A story's [companions](replay.md#companions) are drawn under its chart, on the same clock and with the same crosshair:
+side by side when each has 280 points, else in a stack. Where they would leave the story's chart too little height, none
+is drawn. A button beside the speed shows and hides them. `companionsShown` and `onCompanionsShownChange` control it,
+and `companionBars` sets how many bars each shows. The chart's description covers them too, and `session.picture()`
+shows them; the composed stills do not, as on the web.
+
+### Its parts
 
 `StoryResult`, `StoryCaption`, `StoryControls` and `StoryScrubber` are the same parts on their own, for a layout of
 yours around a `TapeplotCanvas`.
@@ -167,7 +204,8 @@ the size outright. Everything on the chart grows together, so larger text leaves
 
 iOS and Android may end a WebView's process at any time, most often while the app is in the background. The session then
 loads a new page and opens what was there: the bars with every live one since, the layout, the drawings, the view, the
-fonts and the look, or the replay at the time and speed it had. `snapshot().status` is `restoring` meanwhile.
+fonts and the look, or the replay at the time and speed it had, still blind or with the call that was made.
+`snapshot().status` is `restoring` meanwhile.
 
 - Studies are pending again, so `onPendingStudies` asks for their values.
 - The undo history and an unfinished drawing are lost.
@@ -203,7 +241,7 @@ chapter to chapter.
 
 ## What it costs
 
-The module holds the page, so it is large: 482 KiB, or 453 KiB minified (149 KiB gzipped).
+The module holds the page, so it is large: 510 KiB, or 476 KiB minified (156 KiB gzipped).
 
 Bars cross the bridge as two lists of numbers, with times as differences, which takes 38% of the text of JSON objects
 (3.1 MiB against 8.2 MiB for 100,000 bars). Long messages go in parts of 256 Ki characters. The compact form saves
@@ -225,9 +263,8 @@ A replacement is timed from the call until the page has the bars, before it draw
 
 ## What it does not do
 
-- Companion charts, blind play, the drawing manager and MP4 clips are only in the web and React packages.
+- The drawing manager and MP4 clips are only in the web and React packages.
 - The chart takes the whole page. Panes come from the chart's layout, not from React children.
-- With Android's gesture navigation, a drag that starts within the back gesture's strip at the screen's edge goes back
-  instead of scrubbing. The scrubber's thumb is there at the start of a replay that fills the screen. Give the player a
-  side margin if that matters; a tap on the track works either way.
+- `StoryPlayer` stacks its parts, so on a phone held sideways they are taller than the screen. For that layout, put its
+  parts beside a `TapeplotCanvas`, or the player in a scroll view with a height of its own.
 - Text on the chart is drawn by the WebView, so it uses the system's fonts until you give it others with `setFonts`.

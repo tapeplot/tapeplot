@@ -14,6 +14,7 @@ native code of its own.
         <StoryPlayer
             session={session}
             story={story}
+            blind={blind}
             onMark={() => {
                 Haptics.selectionAsync().catch(showError);
             }}
@@ -22,7 +23,7 @@ native code of its own.
         >
 ```
 
-`TapeplotChart` is an editable chart, `StoryPlayer` a replay with its controls, and `TapeplotCanvas` the chart alone, to
+`TapeplotChart` is an editable chart, `StoryPlayer` a replay with its controls, its companion charts and blind play, and `TapeplotCanvas` the chart alone, to
 load early and keep. A `TapeplotSession` (`useTapeplotSession`) drives any of them: it opens charts and stories, streams
 bars, sends chart commands and takes pictures. See
 [React Native](https://github.com/tapeplot/tapeplot/blob/main/docs/react-native.md).

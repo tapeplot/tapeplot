@@ -33,12 +33,38 @@ const REQUESTS: { readonly [K in RequestType]: PageRequests[K]['params'][] } = {
         { settings, state: null },
         { settings: { ...settings, priceDecimals: 4, label: 'A chart' }, state: { version: 1, layout: layoutOf(average) } }
     ],
-    openStory: [{ story: { version: 1 }, time: null, speed: 1, playing: false, reducedMotion: false }],
+    openStory: [
+        {
+            story: { version: 1 },
+            time: null,
+            speed: 1,
+            playing: false,
+            reducedMotion: false,
+            blind: false,
+            blindFallback: 'refuse',
+            call: null,
+            companionsShown: true,
+            companionBars: null
+        },
+        {
+            story: { version: 1 },
+            time: 12.5,
+            speed: 2,
+            playing: true,
+            reducedMotion: true,
+            blind: true,
+            blindFallback: 'play',
+            call: 'pass',
+            companionsShown: false,
+            companionBars: 20
+        }
+    ],
     close: [{}],
     setBars: [{ bars: packBars(risingBars(3)) }],
     updateBars: [{ bars: packBars(risingBars(1)) }],
     setBehavior: [{ changes: { dragPan: false } }],
     setReducedMotion: [{ reduced: true }],
+    setCompanionsShown: [{ shown: false }],
     dispatch: [{ command: { type: 'undo' } }],
     setStudyData: [
         { study: { id: 'a' }, outputs: { value: { values: [1, null] } } },
@@ -51,7 +77,14 @@ const REQUESTS: { readonly [K in RequestType]: PageRequests[K]['params'][] } = {
         { action: 'setSwitches', switches: { magnet: true } },
         { action: 'setSwitches', switches: {} }
     ],
-    replay: [{ action: 'play' }, { action: 'seek', time: 10 }, { action: 'step', direction: -1 }, { action: 'setSpeed', speed: 0.5 }],
+    replay: [
+        { action: 'play' },
+        { action: 'seek', time: 10 },
+        { action: 'step', direction: -1 },
+        { action: 'setSpeed', speed: 0.5 },
+        { action: 'call', call: 'short' },
+        { action: 'replayBlind' }
+    ],
     picture: [{ of: 'screen' }, { of: 'portrait' }],
     setActive: [{ active: false }]
 };
@@ -127,7 +160,8 @@ const replay: ReplayReport = {
     headline: { text: '+1.2%', color: '#00ff00' },
     facts: ['Held 5m'],
     decision: { role: 'rule', label: 'Break', detail: null, lines: ['Over the range'] },
-    readings: [{ title: 'RSI', value: null, color: '#ffffff' }]
+    readings: [{ title: 'RSI', value: null, color: '#ffffff' }],
+    blind: null
 };
 
 describe('messages of the page', () => {
@@ -143,6 +177,9 @@ describe('messages of the page', () => {
         { kind: 'event', type: 'story', data: { duration: 5, marks: [{ time: 0, kind: null, title: 'Setup' }], label: 'A replay' } },
         { kind: 'event', type: 'replay', data: replay },
         { kind: 'event', type: 'replay', data: { ...replay, decision: null, readings: [] } },
+        { kind: 'event', type: 'replay', data: { ...replay, blind: { asking: true, call: null, text: null } } },
+        { kind: 'event', type: 'replay', data: { ...replay, blind: { asking: false, call: 'long', text: 'You chose long.' } } },
+        { kind: 'event', type: 'companions', data: { titles: ['DEMO · 1D'], shown: true, room: false } },
         { kind: 'event', type: 'textEdit', data: { text: '' } },
         { kind: 'event', type: 'textEdit', data: null },
         { kind: 'event', type: 'touch', data: true }
@@ -161,6 +198,16 @@ describe('messages of the page', () => {
             'a color that is not one',
             { kind: 'event', type: 'replay', data: { ...replay, headline: { text: '', color: 'red' } } },
             'hex color'
+        ],
+        [
+            'a call there is not',
+            { kind: 'event', type: 'replay', data: { ...replay, blind: { asking: false, call: 'both', text: null } } },
+            'replay.blind.call'
+        ],
+        [
+            'a blind replay with more to it',
+            { kind: 'event', type: 'replay', data: { ...replay, blind: { asking: true, call: null, text: null, side: 'long' } } },
+            'replay.blind.side'
         ],
         ['a tool there is not', { kind: 'event', type: 'chart', data: { ...chart, tool: 'laser' } }, 'chart.tool'],
         [

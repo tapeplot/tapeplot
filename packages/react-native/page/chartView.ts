@@ -64,7 +64,11 @@ export class ChartView implements PageView {
             this.viewport.destroy();
             throw error;
         }
-        this.descriptions = new DescriptionReports(this.viewport, (text) => reports.event('description', text));
+        this.descriptions = new DescriptionReports(
+            () => this.viewport.description().text,
+            (text) => reports.event('description', text)
+        );
+        this.descriptions.watch([this.viewport]);
         this.viewReport = new Settled(VIEW_REPORT, (view) => reports.event('view', view));
         const { drawings } = this.viewport;
         const changed = (): void => this.reportSoon();

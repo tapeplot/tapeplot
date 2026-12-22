@@ -8,8 +8,9 @@ and each such change is listed here (see [docs/api.md](docs/api.md)).
 
 ### Added
 
-- `@tapeplot/react-native` shows charts and trade-story replays in a React Native app, with native controls
-  ([React Native](docs/react-native.md)). It is in the repository but not on npm: releases leave it out for now.
+- `@tapeplot/react-native` shows charts and trade-story replays in a React Native app, with native controls, companion
+  charts and blind play ([React Native](docs/react-native.md)). It is in the repository but not on npm: releases leave
+  it out for now.
 
 ### Fixed
 

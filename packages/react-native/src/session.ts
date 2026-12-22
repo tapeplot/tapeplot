@@ -5,6 +5,7 @@ import type {
     ChartState,
     DrawingSwitches,
     PlayMs,
+    StoryCall,
     Study,
     StudyOutputs,
     TradeStory,
@@ -17,6 +18,7 @@ import type {
     ChartFont,
     ChartPicture,
     ChartReport,
+    CompanionsReport,
     PageChartSettings,
     PageEvents,
     PageLook,
@@ -66,6 +68,17 @@ export interface StoryOptions {
     readonly autoPlay?: boolean;
     /** Whether play goes from one chapter's end to the next, with no bar seen growing. */
     readonly reducedMotion?: boolean;
+    /**
+     * Plays the story as a quiz: up to the moment the trade was decided with nothing of the trade told, until `makeCall`. Until then
+     * the snapshot holds nothing the replay has not come to.
+     */
+    readonly blind?: boolean;
+    /** What becomes of a story that cannot be played blind: refused with a `StoryBlindError` (the default), or played as usual. */
+    readonly blindFallback?: 'refuse' | 'play';
+    /** Whether the story's companions are drawn under its chart where they fit; true when absent. */
+    readonly companionsShown?: boolean;
+    /** Bar slots in view in each companion, the forming bar's the last; `COMPANION_BARS` (40) when absent. */
+    readonly companionBars?: number;
 }
 
 /** What a session is doing and showing now: a new object after every change. */
@@ -82,6 +95,8 @@ export interface TapeplotSnapshot {
     readonly story: StoryReport | null;
     /** Where the replay is; null without one. */
     readonly replay: ReplayReport | null;
+    /** The open story's companion charts; null for a story without any. */
+    readonly companions: CompanionsReport | null;
     /** What the chart shows, in words, for a screen reader; empty before there is any. */
     readonly description: string;
     /** The text of the callout being edited; null when none is. */
@@ -133,6 +148,11 @@ type OpenDocument =
           speed: number;
           playing: boolean;
           reducedMotion: boolean;
+          readonly blind: boolean;
+          readonly blindFallback: 'refuse' | 'play';
+          call: StoryCall | null;
+          companionsShown: boolean;
+          readonly companionBars: number | null;
           shown: Deferred;
       };
 
@@ -162,7 +182,7 @@ export const SESSION_TIMING = {
 /** The number of the last page of any session: a view given another session never takes its page for the one it holds. */
 let lastPage = 0;
 
-const EMPTY = { chart: null, story: null, replay: null, description: '', textEdit: null, touching: false } as const;
+const EMPTY = { chart: null, story: null, replay: null, companions: null, description: '', textEdit: null, touching: false } as const;
 
 /**
  * One chart page and what it shows: a chart or a trade story's replay, one after another. It is the app's whole handle on
@@ -261,7 +281,21 @@ export class TapeplotSession {
     /** Opens a trade story's replay in place of what is open. The page checks the story with `parseTradeStory`. */
     openStory(story: TradeStory, options: StoryOptions = {}): Promise<void> {
         const { time = null, speed = 1, autoPlay = false, reducedMotion = false } = options;
-        return this.open({ kind: 'story', story, time, speed, playing: autoPlay, reducedMotion, shown: deferred() });
+        const { blind = false, blindFallback = 'refuse', companionsShown = true, companionBars = null } = options;
+        return this.open({
+            kind: 'story',
+            story,
+            time,
+            speed,
+            playing: autoPlay,
+            reducedMotion,
+            blind,
+            blindFallback,
+            call: null,
+            companionsShown,
+            companionBars,
+            shown: deferred()
+        });
     }
 
     /** Closes what is open and leaves the page loaded, ready for the next. */
@@ -399,6 +433,28 @@ export class TapeplotSession {
 
     setSpeed(speed: number): Promise<void> {
         return this.replay({ action: 'setSpeed', speed });
+    }
+
+    /**
+     * The viewer's call in a blind replay that has come to the decision (`BlindReport.asking`): the replay plays on from there as
+     * usual, with everything told.
+     */
+    makeCall(call: StoryCall): Promise<void> {
+        return this.replay({ action: 'call', call });
+    }
+
+    /** Plays a blind replay blind again from the start, and forgets the call. */
+    replayBlind(): Promise<void> {
+        return this.replay({ action: 'replayBlind' });
+    }
+
+    /** Shows or hides the story's companions (`TapeplotSnapshot.companions`). */
+    async setCompanionsShown(shown: boolean): Promise<void> {
+        const { document } = this;
+        if (document?.kind !== 'story') throw new Error('No story is open');
+        if (document.companionsShown === shown) return;
+        document.companionsShown = shown;
+        if (this.bridge.ready) await this.bridge.request('setCompanionsShown', { shown });
     }
 
     /** Whether play goes from one chapter's end to the next, for a person who asked the system for less motion. */
@@ -563,7 +619,12 @@ export class TapeplotSession {
                           time: document.time,
                           speed: document.speed,
                           playing: document.playing,
-                          reducedMotion: document.reducedMotion
+                          reducedMotion: document.reducedMotion,
+                          blind: document.blind,
+                          blindFallback: document.blindFallback,
+                          call: document.call,
+                          companionsShown: document.companionsShown,
+                          companionBars: document.companionBars
                       })
                   ];
         const { shown } = document;
@@ -636,10 +697,14 @@ export class TapeplotSession {
             case 'story':
                 if (document?.kind === 'story') this.change({ story: event.data });
                 return;
+            case 'companions':
+                if (document?.kind === 'story') this.change({ companions: event.data });
+                return;
             case 'replay':
                 if (document?.kind !== 'story') return;
                 document.time = event.data.time;
                 document.speed = event.data.speed;
+                document.call = event.data.blind?.call ?? null;
                 // While the app is away the page has stopped the replay, and goes on when it is back.
                 if (this.active) document.playing = event.data.playing;
                 this.change({ replay: event.data });

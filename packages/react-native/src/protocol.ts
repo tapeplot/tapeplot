@@ -5,9 +5,10 @@ import {
     type ChartViewState,
     type DrawingSwitches,
     type DrawingTool,
-    type PlayMs
+    type PlayMs,
+    type StoryCall
 } from '@tapeplot/core';
-import { DRAWING_TOOLS, JsonFields, describeJson } from '@tapeplot/core/internal';
+import { DRAWING_TOOLS, JsonFields, STORY_CALLS, describeJson } from '@tapeplot/core/internal';
 import type { ChartTheme, StoryFormatName } from '@tapeplot/web';
 import { readBarBlock, readOutputs, type BarBlock, type PackedValues } from './barBlock';
 import { ProtocolError } from './protocolError';
@@ -68,7 +69,10 @@ export type ReplayRequest =
     | { readonly action: 'play' | 'pause' }
     | { readonly action: 'seek'; readonly time: PlayMs }
     | { readonly action: 'step'; readonly direction: 1 | -1 }
-    | { readonly action: 'setSpeed'; readonly speed: number };
+    | { readonly action: 'setSpeed'; readonly speed: number }
+    /** The viewer's call in a blind replay, which then plays on as usual; and the way back to playing it blind. */
+    | { readonly action: 'call'; readonly call: StoryCall }
+    | { readonly action: 'replayBlind' };
 
 /** What a picture is of: the chart as it is on screen, or a replay's composed still in one of its formats. */
 export type PictureOf = 'screen' | StoryFormatName;
@@ -97,6 +101,14 @@ export interface PageRequests {
             readonly speed: number;
             readonly playing: boolean;
             readonly reducedMotion: boolean;
+            /** Whether it plays blind, and what becomes of a story that cannot: refused, or played as usual. */
+            readonly blind: boolean;
+            readonly blindFallback: 'refuse' | 'play';
+            /** The call already made in a blind replay that is opened again; null before it. */
+            readonly call: StoryCall | null;
+            readonly companionsShown: boolean;
+            /** Bar slots in view in each companion; the library's own number when null. */
+            readonly companionBars: number | null;
         };
         result: null;
     };
@@ -105,6 +117,7 @@ export interface PageRequests {
     updateBars: { params: { readonly bars: BarBlock }; result: null };
     setBehavior: { params: { readonly changes: Readonly<Record<string, unknown>> }; result: null };
     setReducedMotion: { params: { readonly reduced: boolean }; result: null };
+    setCompanionsShown: { params: { readonly shown: boolean }; result: null };
     /** Checked by `parseChartCommand` in the page. */
     dispatch: { params: { readonly command: unknown }; result: null };
     /** Answers whether the values were used (`ChartEditor.setStudyData`). */
@@ -147,15 +160,36 @@ export interface StoryMark {
     readonly time: PlayMs;
     /** The chapter's kind, such as `entry`, when it has one. */
     readonly kind: string | null;
+    /** The chapter's title; empty for a chapter that a blind replay has not come to yet. */
     readonly title: string;
 }
 
-/** A story as opened: how long it plays and where its chapters start. */
+/** A story as it plays now: how long, and where its chapters start. Until the viewer's call, a blind replay's end at the decision. */
 export interface StoryReport {
     readonly duration: PlayMs;
     readonly marks: readonly StoryMark[];
     /** The replay's name for a screen reader, as `ACME trade replay`. */
     readonly label: string;
+}
+
+/** Where a blind replay stands with its viewer. */
+export interface BlindReport {
+    /** Whether it has come to the decision and waits for the call. */
+    readonly asking: boolean;
+    /** The call made; null while the replay is blind. */
+    readonly call: StoryCall | null;
+    /** The call beside how the trade went, in words, once it is made. */
+    readonly text: string | null;
+}
+
+/** The companion charts of the story that is open. */
+export interface CompanionsReport {
+    /** Each one's instrument and interval, as `ACME · 1D`. */
+    readonly titles: readonly string[];
+    /** Whether they are wanted (`TapeplotSession.setCompanionsShown`). */
+    readonly shown: boolean;
+    /** Whether they fit under the story's chart; without room none is drawn. */
+    readonly room: boolean;
 }
 
 /** The decision a chapter is about, in words. */
@@ -189,6 +223,8 @@ export interface ReplayReport {
     readonly facts: readonly string[];
     readonly decision: StoryDecisionReport | null;
     readonly readings: readonly StoryReading[];
+    /** Null for a story played as usual. */
+    readonly blind: BlindReport | null;
 }
 
 /** Every event, with what it carries. */
@@ -199,6 +235,7 @@ export interface PageEvents {
     description: string;
     story: StoryReport;
     replay: ReplayReport;
+    companions: CompanionsReport;
     /** A callout's text to edit; null when the editing ended. */
     textEdit: { readonly text: string } | null;
     /** Whether a touch now down is the chart's, so nothing around it may scroll. */
@@ -345,13 +382,19 @@ const REQUEST_READERS: { readonly [K in RequestType]: (fields: JsonFields) => Pa
         time: readNullable(fields, 'time', (key) => fields.number(key, notNegative)),
         speed: fields.number('speed', positive),
         playing: fields.boolean('playing'),
-        reducedMotion: fields.boolean('reducedMotion')
+        reducedMotion: fields.boolean('reducedMotion'),
+        blind: fields.boolean('blind'),
+        blindFallback: fields.oneOf('blindFallback', ['refuse', 'play'] as const),
+        call: readNullable(fields, 'call', (key) => fields.oneOf(key, STORY_CALLS)),
+        companionsShown: fields.boolean('companionsShown'),
+        companionBars: readNullable(fields, 'companionBars', (key) => fields.number(key, whole))
     }),
     close: () => ({}),
     setBars: (fields) => ({ bars: readBarBlock(fields.raw('bars'), fields.at('bars')) }),
     updateBars: (fields) => ({ bars: readBarBlock(fields.raw('bars'), fields.at('bars')) }),
     setBehavior: (fields) => ({ changes: readOpaque(fields, 'changes') }),
     setReducedMotion: (fields) => ({ reduced: fields.boolean('reduced') }),
+    setCompanionsShown: (fields) => ({ shown: fields.boolean('shown') }),
     dispatch: (fields) => ({ command: readOpaque(fields, 'command') }),
     setStudyData: (fields) => {
         // Checked as it is unpacked, where it is used; here only that it is an object.
@@ -391,7 +434,7 @@ const REQUEST_READERS: { readonly [K in RequestType]: (fields: JsonFields) => Pa
         return { action };
     },
     replay: (fields) => {
-        const action = fields.oneOf('action', ['play', 'pause', 'seek', 'step', 'setSpeed'] as const);
+        const action = fields.oneOf('action', ['play', 'pause', 'seek', 'step', 'setSpeed', 'call', 'replayBlind'] as const);
         switch (action) {
             case 'seek':
                 return { action, time: fields.number('time', notNegative) };
@@ -402,6 +445,8 @@ const REQUEST_READERS: { readonly [K in RequestType]: (fields: JsonFields) => Pa
                 };
             case 'setSpeed':
                 return { action, speed: fields.number('speed', positive) };
+            case 'call':
+                return { action, call: fields.oneOf('call', STORY_CALLS) };
             default:
                 return { action };
         }
@@ -507,7 +552,20 @@ const EVENT_READERS: { readonly [K in EventType]: (message: JsonFields, key: str
                     value: readNullable(reading, 'value', (name) => readText(reading, name)),
                     color: readNullable(reading, 'color', (name) => readColor(reading, name))
                 }))
+            ),
+            blind: readNullable(fields, 'blind', (name) =>
+                readObject(fields.raw(name), fields.at(name), (blind) => ({
+                    asking: blind.boolean('asking'),
+                    call: readNullable(blind, 'call', (part) => blind.oneOf(part, STORY_CALLS)),
+                    text: readNullable(blind, 'text', (part) => readText(blind, part))
+                }))
             )
+        })),
+    companions: (message, key) =>
+        readObject(message.raw(key), 'companions', (fields) => ({
+            titles: readList(fields, 'titles', textEntry),
+            shown: fields.boolean('shown'),
+            room: fields.boolean('room')
         })),
     textEdit: (message, key) =>
         readNullable(message, key, () => readObject(message.raw(key), 'textEdit', (fields) => ({ text: readText(fields, 'text') }))),
@@ -560,6 +618,7 @@ const RESULT_READERS: { readonly [K in RequestType]: (value: unknown, path: stri
     updateBars: readNothing,
     setBehavior: readNothing,
     setReducedMotion: readNothing,
+    setCompanionsShown: readNothing,
     dispatch: readNothing,
     setStudyData: readFlag,
     setStudyValue: readFlag,
