@@ -1,4 +1,4 @@
-import type { Drawing } from '@tapeplot/core';
+import type { Drawing, DrawingPane } from '@tapeplot/core';
 import { DRAWING_TOOL_NAMES, isTextDrawing } from '@tapeplot/core/internal';
 import { AXIS_FONT_FAMILY, drawingColor, type ChartDrawings, type ChartTheme } from '@tapeplot/web';
 import { useRef, type CSSProperties, type KeyboardEvent, type ReactNode } from 'react';
@@ -16,14 +16,18 @@ export interface DrawingManagerProps {
     readOnly?: boolean;
     /** The panel's title and accessible name. Defaults to "Drawings". */
     label?: string;
+    /** The heading of each pane's drawings. Defaults to "Price" for the price pane and to the pane's id for a lower one. */
+    paneName?: (pane: DrawingPane) => string;
     /** The nonce for the shared drawing controls' style element. */
     nonce?: string;
     className?: string;
     style?: CSSProperties;
 }
 
-function byPane(drawings: readonly Drawing[]): [string, Drawing[]][] {
-    const panes = new Map<string, Drawing[]>();
+const paneTitle = (pane: DrawingPane): string => (pane === 'price' ? 'Price' : pane.slice('pane:'.length));
+
+function byPane(drawings: readonly Drawing[]): [DrawingPane, Drawing[]][] {
+    const panes = new Map<DrawingPane, Drawing[]>();
     for (let index = drawings.length - 1; index >= 0; index--) {
         const drawing = drawings[index]!;
         const entries = panes.get(drawing.pane) ?? [];
@@ -200,6 +204,7 @@ export function DrawingManager({
     fontFamily = AXIS_FONT_FAMILY,
     readOnly = false,
     label = 'Drawings',
+    paneName = paneTitle,
     nonce,
     className,
     style
@@ -242,7 +247,7 @@ export function DrawingManager({
             {entries.length === 0 && <span style={{ padding: 6, color: theme.muted }}>No drawings</span>}
             <div style={{ overflow: 'auto', overscrollBehavior: 'contain' }}>
                 {byPane(entries).map(([pane, rows]) => {
-                    const title = pane === 'price' ? 'Price' : pane.slice('pane:'.length);
+                    const title = paneName(pane);
                     return (
                         <div key={pane} style={{ borderTop: `1px solid ${theme.chipLine}` }}>
                             <div style={{ padding: 6, color: theme.muted, overflowWrap: 'anywhere' }}>{title}</div>

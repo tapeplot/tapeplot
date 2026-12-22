@@ -16,6 +16,7 @@ and each such change is listed here (see [docs/api.md](docs/api.md)).
 - A regression channel fits its line and bands to the bars the chart holds, so in a replay it never uses a bar after the
   cursor.
 - The toolbar has buttons for a regression channel's deviations and a text note's size.
+- `<DrawingManager>` takes `paneName`, the heading of each pane's drawings, for panes whose ids are not names.
 - `chartCommandSchema()` in `@tapeplot/core` gives the JSON Schema (draft 2020-12) of every chart command and action, with
   a description of each field, to generate a form, a client or a remote control from. `chartCommandToolSchema()` gives it
   in the shape a tool for an AI agent needs. Both take a list of command types to describe only some.

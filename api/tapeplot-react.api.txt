@@ -95,7 +95,7 @@ function DrawingGlyph({ name, size }: {
 type DrawingGlyphName = DrawingTool | 'pointer' | 'magnet' | 'keepDrawing' | 'hideAll' | 'removeAll' | 'lock' | 'unlock' | 'duplicate' | 'delete' | 'extendLeft' | 'extendRight' | 'measure' | 'levels' | 'text' | 'axisLabel' | 'midline' | 'logSpacing' | 'confirm' | 'cancel';
 
 // DrawingManager: function
-function DrawingManager({ drawings, theme, fontFamily, readOnly, label, nonce, className, style }: DrawingManagerProps): ReactNode;
+function DrawingManager({ drawings, theme, fontFamily, readOnly, label, paneName, nonce, className, style }: DrawingManagerProps): ReactNode;
 
 // DrawingManagerProps: interface
 interface DrawingManagerProps {
@@ -104,6 +104,7 @@ interface DrawingManagerProps {
     fontFamily?: string;
     readOnly?: boolean;
     label?: string;
+    paneName?: (pane: DrawingPane) => string;
     nonce?: string;
     className?: string;
     style?: CSSProperties;

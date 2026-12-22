@@ -76,6 +76,21 @@ describe('the drawing manager', () => {
         await view.unmount();
     });
 
+    test('heads each pane with the name the host gives it', async () => {
+        const drawings = new ChartDrawings({ document: documentOf(line, indicator) });
+        const view = await mount(
+            <DrawingManager
+                drawings={drawings}
+                theme={darkTheme}
+                paneName={(pane) => (pane === 'price' ? 'Kurs' : `Relative strength (${pane})`)}
+            />
+        );
+        const headings = [...view.container.querySelectorAll('ol')].map((list) => list.getAttribute('aria-label'));
+        expect(headings).toEqual(['Kurs', 'Relative strength (pane:RSI 14)']);
+        expect(view.container.textContent).toContain('Relative strength (pane:RSI 14)');
+        await view.unmount();
+    });
+
     test('moves one place within the pane even with an interleaved document, and undo restores the exact order', async () => {
         const original = documentOf(line, indicator, note);
         const drawings = new ChartDrawings({ document: original });
