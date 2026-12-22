@@ -68,7 +68,7 @@ describe('drawing commands', () => {
         const start = documentOf(everyTool());
         expect(() => applyDrawingCommand(start, { type: 'remove', id: 'nope' })).toThrow(/^command\.id /);
         expect(() => applyDrawingCommand(start, { type: 'add', drawing: start.drawings[0]! })).toThrow(/^command\.drawing\.id /);
-        expect(() => applyDrawingCommand(start, { type: 'reorder', id: 'ray', index: 11 })).toThrow(/^command\.index /);
+        expect(() => applyDrawingCommand(start, { type: 'reorder', id: 'ray', index: everyTool().length })).toThrow(/^command\.index /);
         expect(() => applyDrawingCommand(start, { type: 'update', id: 'ray', changes: { anchors: [at(0, 1)] } })).toThrow(
             /^command\.changes\.anchors /
         );
@@ -170,7 +170,7 @@ describe('a controlled editor', () => {
         editor.apply({ type: 'remove', id: 'zone' });
         expect(proposals[1]!.drawings.map((d) => d.id)).not.toContain('ray');
         editor.setDocument(proposals[1]!);
-        expect(editor.document.drawings).toHaveLength(9);
+        expect(editor.document.drawings).toHaveLength(everyTool().length - 2);
         editor.undo();
         editor.setDocument(proposals[2]!);
         expect(editor.document.drawings.map((d) => d.id)).toContain('zone');

@@ -4,6 +4,31 @@ Every change to what the packages export or do is listed here, in the format of
 [Keep a Changelog](https://keepachangelog.com/en/1.1.0/). Until 1.0, a minor version may change or remove exports,
 and each such change is listed here (see [docs/api.md](docs/api.md)).
 
+## Unreleased
+
+### Added
+
+- Nine drawing tools, which makes twenty: extended line, horizontal ray, arrow, polyline, ellipse, regression channel,
+  Andrews pitchfork, Fibonacci extension and text note. `DrawingTool` and `Drawing` have a member for each, and the new
+  option types are `ExtendedLineOptions`, `HorizontalRayOptions`, `ArrowOptions`, `PolylineOptions`, `EllipseOptions`,
+  `RegressionChannelOptions`, `PitchforkOptions` and `TextNoteOptions`. See [Drawings](docs/drawings.md).
+- A polyline takes up to 500 points. A double click, Enter, or a click or tap on its last point finishes it.
+- A regression channel fits its line and bands to the bars the chart holds, so in a replay it never uses a bar after the
+  cursor.
+- The toolbar has buttons for a regression channel's deviations and a text note's size.
+
+Drawings saved by 0.5 load unchanged and the document stays version 1. Readers of 0.5 and earlier refuse a whole document
+that holds one of the new tools, with an error that names it. Upgrade every reader before saving them.
+
+### Changed
+
+- The rail at the left ends above the time axis and scrolls when the chart is too short for all its buttons, with the
+  floating toolbar too. A shade shows that there is more past an edge. Beside docked controls, a rail along the top is
+  one row that scrolls sideways instead of wrapping.
+- `drawingToolAllowed` returns false for a regression channel on an indicator pane, as for position and anchored VWAP.
+- `DrawingTextEditRequest`, `<CalloutEditor>` and the toolbar's Edit text serve text notes as well as callouts.
+- Code that switches over every `DrawingTool`, or keeps a `Record<DrawingTool, ...>`, needs the nine new tools.
+
 ## 0.5.0 - 2026-12-19
 
 ### Added

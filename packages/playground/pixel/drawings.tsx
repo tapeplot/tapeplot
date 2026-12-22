@@ -36,9 +36,10 @@ import { chartElement, markFailed, markReady } from './ready';
 // Drawings on a chart. ?case= picks the picture; &theme=light switches theme.
 //   grid      one small chart per tool, each with its drawing; &state=selected selects each, &state=placing leaves each
 //             tool armed for the test to place all but its last point. The twelfth chart holds a locked zone, selected,
-//             and a hidden trend line, which is not drawn.
+//             and a hidden trend line, which is not drawn. &tools=newer holds the tools added after 0.5.0, then three of
+//             them with other options: a pitchfork with inner lines, a wide regression channel and a large note.
 //   log       a log scale over a tenfold rise: a trend line and a channel stay straight, a retracement in price steps
-//             beside one in log steps, and a position
+//             beside one in log steps, and a position; &tools=newer the tools added after 0.5.0 instead
 //   crowded   many drawings whose labels and axis chips would cover one another
 //   scene     drawings among trade ribbons and level lines
 //   labels    the grid's retracement and anchored VWAP on its bars at full size, the VWAP selected so its axis chip shows
@@ -75,7 +76,7 @@ const kind = query.get('case') ?? 'grid';
 const MINUTE = 60;
 const DAY = 86_400;
 
-const ALL_TOOLS: readonly DrawingTool[] = [
+const FIRST_TOOLS: readonly DrawingTool[] = [
     'trendLine',
     'ray',
     'horizontalLine',
@@ -88,6 +89,25 @@ const ALL_TOOLS: readonly DrawingTool[] = [
     'ruler',
     'callout'
 ];
+const NEWER_TOOLS: readonly DrawingTool[] = [
+    'extendedLine',
+    'horizontalRay',
+    'arrow',
+    'polyline',
+    'ellipse',
+    'regressionChannel',
+    'pitchfork',
+    'fibExtension',
+    'textNote'
+];
+const ALL_TOOLS: readonly DrawingTool[] = [...FIRST_TOOLS, ...NEWER_TOOLS];
+
+/** Whether `&tools=newer` asks for the tools added after 0.5.0. */
+function newerAsked(): boolean {
+    const tools = query.get('tools');
+    if (tools !== null && tools !== 'newer') throw new Error(`?tools must be newer, got "${tools}"`);
+    return tools === 'newer';
+}
 
 /** Places anchors on bars: `at(index, fraction)` is the bar's time and the price `fraction` of the way up the bars' range. */
 function placer(bars: readonly Bar[], from = 0, to = bars.length): (index: number, fraction: number) => DrawingAnchor {
@@ -136,6 +156,26 @@ function toolDrawing(
             const callout = make([at(i(0.4), 0.45), at(i(0.5), 0.85)]);
             return { ...callout, options: { ...defaultDrawingOptions('callout'), text: 'Breakout\nabove the range' } } as Drawing;
         }
+        case 'extendedLine':
+            return make([at(i(0.35), 0.4), at(i(0.6), 0.55)]);
+        case 'horizontalRay':
+            return make([at(i(0.35), 0.7)]);
+        case 'arrow':
+            return make([at(i(0.3), 0.25), at(i(0.6), 0.75)]);
+        case 'polyline':
+            return make([at(i(0.1), 0.3), at(i(0.3), 0.8), at(i(0.5), 0.35), at(i(0.7), 0.9), at(i(0.9), 0.5)]);
+        case 'ellipse':
+            return make([at(i(0.3), 0.3), at(i(0.7), 0.75)]);
+        case 'regressionChannel':
+            return make([at(i(0.2), 0.5), at(i(0.8), 0.5)]);
+        case 'pitchfork':
+            return make([at(i(0.1), 0.25), at(i(0.3), 0.7), at(i(0.45), 0.3)]);
+        case 'fibExtension':
+            return make([at(i(0.1), 0.1), at(i(0.35), 0.45), at(i(0.5), 0.25)]);
+        case 'textNote': {
+            const note = make([at(i(0.35), 0.85)]);
+            return { ...note, options: { ...defaultDrawingOptions('textNote'), text: 'Range high\nheld twice' } } as Drawing;
+        }
     }
 }
 
@@ -160,7 +200,8 @@ function grid(): void {
     const bars = syntheticBars(120);
     const at = placer(bars, 0, 120);
     const viewports: CanvasViewportHandle[] = [];
-    for (const tool of [...ALL_TOOLS, null]) {
+    const newer = newerAsked();
+    for (const tool of newer ? NEWER_TOOLS : [...FIRST_TOOLS, null]) {
         const cell = document.createElement('div');
         root.append(cell);
         const viewport = viewportIn(cell, tool ?? 'Locked and hidden');
@@ -176,6 +217,28 @@ function grid(): void {
         if (state === 'placing') continue;
         viewport.drawings.setDocument({ version: 1, drawings: [toolDrawing(tool, at, 10, 100, MINUTE)] });
         if (state === 'selected') viewport.drawings.select(tool);
+    }
+    if (newer) {
+        const varied = (tool: DrawingTool, options: object): Drawing => {
+            const drawing = toolDrawing(tool, at, 10, 100, MINUTE);
+            return {
+                ...drawing,
+                style: { ...drawing.style, color: 'violet', width: 2 },
+                options: { ...drawing.options, ...options }
+            } as Drawing;
+        };
+        for (const drawing of [
+            varied('pitchfork', { innerLines: true }),
+            varied('regressionChannel', { deviations: 3, extendLeft: true, extendRight: true }),
+            varied('textNote', { size: 'large' })
+        ]) {
+            const cell = document.createElement('div');
+            root.append(cell);
+            const viewport = viewportIn(cell, `${drawing.tool} with other options`);
+            viewport.setBars(bars);
+            viewport.drawings.setDocument({ version: 1, drawings: [drawing] });
+            viewports.push(viewport);
+        }
     }
     window.tapeplotViewports = viewports;
     window.drawingsPage = { bars };
@@ -208,6 +271,23 @@ function log(): void {
         if (!bar) throw new Error(`The log page has no bar ${index}`);
         return { time: bar.time, price };
     };
+    if (newerAsked()) {
+        const blue = (drawing: Drawing): Drawing => ({ ...drawing, style: { ...drawing.style, color: 'blue' } }) as Drawing;
+        viewport.drawings.setDocument({
+            version: 1,
+            drawings: [
+                createDrawing('regressionChannel', 'regression', [at(10, 20), at(130, 20)], DAY),
+                blue(createDrawing('pitchfork', 'pitchfork', [at(60, 15), at(80, 34), at(95, 22)], DAY)),
+                createDrawing('fibExtension', 'extension', [at(130, 35), at(150, 62), at(160, 48)], DAY),
+                createDrawing('ellipse', 'ellipse', [at(190, 70), at(215, 125)], DAY),
+                createDrawing('extendedLine', 'extended', [at(20, 11), at(180, 60)], DAY)
+            ]
+        });
+        viewport.drawings.select('regression');
+        window.tapeplotViewport = viewport;
+        window.drawingsPage = { bars };
+        return;
+    }
     const priceFib = createDrawing('fibRetracement', 'fibPrice', [at(20, 14), at(110, 60)], DAY);
     const logFib = createDrawing('fibRetracement', 'fibLog', [at(130, 50), at(210, 120)], DAY);
     const logOptions = logFib.tool === 'fibRetracement' ? { ...logFib.options, spacing: 'logPrice' as const } : logFib.options;

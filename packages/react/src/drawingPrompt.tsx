@@ -24,21 +24,30 @@ export interface DrawingPromptProps {
 const PROMPTS: Readonly<Record<DrawingTool, readonly [string, ...string[]]>> = {
     trendLine: ['Drag to draw a trend line', 'Tap the other end'],
     ray: ['Drag to draw a ray', 'Tap a point it passes through'],
+    extendedLine: ['Drag to draw an extended line', 'Tap a point it passes through'],
     horizontalLine: ['Tap where the line goes'],
+    horizontalRay: ['Tap where the horizontal ray starts'],
     verticalLine: ['Tap where the line goes'],
+    arrow: ['Drag to draw an arrow', 'Tap where it points'],
+    polyline: ['Drag to draw a polyline', 'Tap the next point', 'Tap the next point, or the last one again to finish'],
     zone: ['Drag to draw a zone', 'Tap the opposite corner'],
+    ellipse: ['Drag to draw an ellipse', 'Tap the opposite corner'],
     parallelChannel: ['Drag to draw a parallel channel', 'Tap the other end', 'Tap to set the width'],
+    regressionChannel: ['Drag a regression channel across the bars to fit', 'Tap the last bar to fit'],
+    pitchfork: ['Drag an Andrews pitchfork from its handle to one side', 'Tap one side', 'Tap the other side'],
     fibRetracement: ['Drag to draw a Fibonacci retracement', 'Tap the end of the move'],
+    fibExtension: ['Drag a Fibonacci extension along the move', 'Tap the end of the move', 'Tap where the move pulled back to'],
     position: ['Drag a position from entry to target', 'Tap the target'],
     anchoredVwap: ['Tap where the anchored VWAP starts'],
     ruler: ['Drag the ruler to measure', 'Tap the other end'],
-    callout: ['Drag a callout from what it names', 'Tap where the text goes']
+    callout: ['Drag a callout from what it names', 'Tap where the text goes'],
+    textNote: ['Tap where the text note goes']
 };
 
-/** The instruction for a tool with `placed` points down. */
+/** The instruction for a tool with `placed` points down. A polyline's last one stands for every point after. */
 export function promptText(tool: DrawingTool, placed: number): string {
     const steps = PROMPTS[tool];
-    const text = steps[placed];
+    const text = steps[tool === 'polyline' ? Math.min(placed, steps.length - 1) : placed];
     if (text === undefined) throw new Error(`The ${tool} tool has ${steps.length} points to place, and ${placed} are placed`);
     return text;
 }

@@ -128,6 +128,35 @@ export function controlsFrame(theme: ChartTheme, fontFamily: string, vertical: b
     };
 }
 
+/** How deep the shade is that shows a scrolling group goes on past its edge, in CSS pixels. */
+const SCROLL_SHADE = 18;
+
+/**
+ * What a group of controls longer than its room adds to its frame: it scrolls along its direction with no scroll bar, and
+ * a shade at an edge shows that more buttons lie past it. Each shade is under a cover that scrolls with the buttons, so
+ * it shows only at an edge with something past it, and a group that fits has none.
+ */
+export function scrollingControls(theme: ChartTheme, vertical: boolean): CSSProperties {
+    const [start, end] = vertical ? ['top', 'bottom'] : ['left', 'right'];
+    const shade = (edge: string): string => `linear-gradient(to ${edge}, transparent, ${theme.chipLine})`;
+    const cover = (edge: string): string => `linear-gradient(to ${edge}, transparent, ${theme.panel} 50%)`;
+    const size = (depth: number): string => (vertical ? `100% ${depth}px` : `${depth}px 100%`);
+    return {
+        boxSizing: 'border-box',
+        justifyContent: 'flex-start',
+        overscrollBehavior: 'contain',
+        scrollbarWidth: 'none',
+        ...(vertical ? { overflowY: 'auto' } : { overflowX: 'auto' }),
+        background: [
+            `${cover(start)} ${start} / ${size(2 * SCROLL_SHADE)} no-repeat local`,
+            `${cover(end)} ${end} / ${size(2 * SCROLL_SHADE)} no-repeat local`,
+            `${shade(start)} ${start} / ${size(SCROLL_SHADE)} no-repeat scroll`,
+            `${shade(end)} ${end} / ${size(SCROLL_SHADE)} no-repeat scroll`,
+            theme.panel
+        ].join(', ')
+    };
+}
+
 interface IconButtonProps {
     glyph: DrawingGlyphName;
     /** The button's name, read out and shown as its tooltip. */

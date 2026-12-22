@@ -1,10 +1,19 @@
-import { CALLOUT_TEXT_LAYOUT, MAX_CALLOUT_TEXT } from '@tapeplot/core/internal';
+import { DRAWING_TOOL_NAMES, MAX_DRAWING_TEXT, drawingTextLayout, isTextDrawing, type TextDrawing } from '@tapeplot/core/internal';
 import { EMPTY_DRAWING_DOCUMENT, type DrawingDocument, type DrawingSwitches, type DrawingTool } from '@tapeplot/core';
 import { AXIS_FONT_FAMILY, type ChartDrawings, type ChartTheme } from '@tapeplot/web';
 import { useEffectEvent, useLayoutEffect, useRef, useState, use, type CSSProperties, type ReactNode } from 'react';
 import { EditorContext, useChartLook } from './context';
-import { DRAWING_CHROME } from './drawingChrome';
-import { BoxProbe, DOCKED_ROW_HEIGHT, safeInset, useChartBox, useDockAtTop, useDocked, type DrawingToolbarLayout } from './drawingDock';
+import { DRAWING_CHROME, scrollingControls } from './drawingChrome';
+import {
+    BoxProbe,
+    DOCKED_ROW_HEIGHT,
+    TIME_AXIS_HEIGHT,
+    safeInset,
+    useChartBox,
+    useDockAtTop,
+    useDocked,
+    type DrawingToolbarLayout
+} from './drawingDock';
 import { DrawingPrompt } from './drawingPrompt';
 import { DrawingRail } from './drawingRail';
 import { useChartDrawings, usePlacement, useTextEditRequest } from './drawingState';
@@ -18,27 +27,38 @@ export interface CalloutEditorProps {
 }
 
 /**
- * The editor of a callout's text: a text area over the callout's box, set as the chart sets the text, shown while the
+ * The editor of a callout's or a text note's text: a text area over its box, set as the chart sets the text, shown while the
  * drawings ask for one. It commits on blur and on Cmd/Ctrl+Enter, and Escape leaves the text as it was; Enter starts a
  * new line. The chart's keys never act while it has the focus. Put it inside a `<Chart>`.
  */
 export function CalloutEditor({ drawings, theme, fontFamily = AXIS_FONT_FAMILY }: CalloutEditorProps): ReactNode {
     const request = useTextEditRequest(drawings);
-    if (!request || !drawings) return null;
-    // Keyed by the callout, so a new edit starts from its own text.
+    const drawing = drawings?.selectedDrawing;
+    if (!request || !drawings || !drawing || !isTextDrawing(drawing)) return null;
+    // Keyed by the drawing, so a new edit starts from its own text.
     return (
-        <CalloutTextArea key={request.id} drawings={drawings} theme={theme} fontFamily={fontFamily} text={request.text} box={request.box} />
+        <CalloutTextArea
+            key={request.id}
+            drawings={drawings}
+            drawing={drawing}
+            theme={theme}
+            fontFamily={fontFamily}
+            text={request.text}
+            box={request.box}
+        />
     );
 }
 
 function CalloutTextArea({
     drawings,
+    drawing,
     theme,
     fontFamily,
     text,
     box
 }: {
     drawings: ChartDrawings;
+    drawing: TextDrawing;
     theme: ChartTheme;
     fontFamily: string;
     text: string;
@@ -60,7 +80,7 @@ function CalloutTextArea({
         if (commit) drawings.commitText(value);
         else drawings.cancelText();
     };
-    const { fontSize, lineHeight, padX, padY } = CALLOUT_TEXT_LAYOUT;
+    const { fontSize, lineHeight, padX, padY } = drawingTextLayout(drawing);
     const lines = value.split('\n');
     const longest = Math.max(...lines.map((line) => line.length));
     const style: CSSProperties = {
@@ -89,10 +109,10 @@ function CalloutTextArea({
     return (
         <textarea
             ref={area}
-            aria-label="Callout text"
+            aria-label={`${DRAWING_TOOL_NAMES[drawing.tool]} text`}
             data-tapeplot-callout-editor=""
             value={value}
-            maxLength={MAX_CALLOUT_TEXT}
+            maxLength={MAX_DRAWING_TEXT}
             spellCheck={false}
             style={style}
             onChange={(event) => setValue(event.target.value)}
@@ -234,19 +254,18 @@ export function DrawingTools({
         position: 'absolute',
         top: dockAtTop ? 2 * gap + DOCKED_ROW_HEIGHT + box.safeTop : gap,
         left: gap,
-        maxWidth: `calc(100% - ${2 * gap}px)`,
-        // A column scrolls in the space left by the row, reserving the bottom edge by default.
-        ...(docked && rail === 'left'
-            ? {
-                  maxHeight: `calc(100% - ${3 * gap + DOCKED_ROW_HEIGHT + (dockAtTop ? box.safeTop : 0)}px - ${safeInset('bottom', box.edges.bottom)})`,
-                  boxSizing: 'border-box',
-                  overflowY: 'auto',
-                  overscrollBehavior: 'contain',
-                  scrollbarWidth: 'none',
-                  justifyContent: 'flex-start'
-              }
-            : {})
+        maxWidth: `calc(100% - ${2 * gap}px)`
     };
+    if (rail === 'left') {
+        // A column scrolls in the space above the time axis, or above the docked row (below it, when the row is at the top).
+        const taken = docked ? 3 * gap + DOCKED_ROW_HEIGHT + (dockAtTop ? box.safeTop : 0) : 2 * gap + TIME_AXIS_HEIGHT;
+        Object.assign(railStyle, scrollingControls(theme, true), {
+            maxHeight: `calc(100% - ${taken}px${docked ? ` - ${safeInset('bottom', box.edges.bottom)}` : ''})`
+        });
+    } else if (docked) {
+        // A row of finger-sized buttons would wrap onto several lines of a narrow chart, so it scrolls in one.
+        Object.assign(railStyle, scrollingControls(theme, false), { flexWrap: 'nowrap' });
+    }
     return (
         <>
             <BoxProbe measure={measure} />

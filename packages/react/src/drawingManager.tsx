@@ -1,5 +1,5 @@
 import type { Drawing } from '@tapeplot/core';
-import { DRAWING_TOOL_NAMES } from '@tapeplot/core/internal';
+import { DRAWING_TOOL_NAMES, isTextDrawing } from '@tapeplot/core/internal';
 import { AXIS_FONT_FAMILY, drawingColor, type ChartDrawings, type ChartTheme } from '@tapeplot/web';
 import { useRef, type CSSProperties, type KeyboardEvent, type ReactNode } from 'react';
 import { ControlsStyle, controlsFrame, IconButton, toolbarKeys } from './drawingChrome';
@@ -35,9 +35,9 @@ function byPane(drawings: readonly Drawing[]): [string, Drawing[]][] {
 }
 
 function detailOf(drawing: Drawing): string {
-    if (drawing.tool === 'callout') return drawing.options.text;
+    if (isTextDrawing(drawing)) return drawing.options.text;
     const first = drawing.anchors[0]!;
-    if (drawing.tool === 'verticalLine' || drawing.tool === 'anchoredVwap') {
+    if (drawing.tool === 'verticalLine' || drawing.tool === 'anchoredVwap' || drawing.tool === 'regressionChannel') {
         const date = new Date(first.time * 1000);
         return Number.isFinite(date.getTime()) ? `${date.toISOString().slice(0, 19).replace('T', ' ')} UTC` : String(first.time);
     }

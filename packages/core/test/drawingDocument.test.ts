@@ -1,5 +1,12 @@
 import { describe, expect, test } from 'bun:test';
-import { DRAWING_ANCHOR_COUNTS, DRAWING_TOOLS, FIBONACCI_LEVELS } from '../src/drawingDocument';
+import {
+    DRAWING_ANCHOR_COUNTS,
+    DRAWING_TOOLS,
+    DRAWING_TOOL_NAMES,
+    FIBONACCI_EXTENSION_LEVELS,
+    FIBONACCI_LEVELS,
+    MAX_POLYLINE_ANCHORS
+} from '../src/drawingDocument';
 import {
     DrawingDocumentError,
     createDrawing,
@@ -20,6 +27,53 @@ function changed(edit: (document: { version: unknown; drawings: Record<string, u
     edit(copy);
     return copy;
 }
+
+const options = (drawing: Record<string, unknown>): Record<string, unknown> => drawing.options as Record<string, unknown>;
+
+/** A document of one drawing of a tool with one change made to its JSON. */
+function changedTool(tool: DrawingTool, edit: (drawing: Record<string, unknown>) => void): unknown {
+    const drawing = json(everyTool().find((each) => each.tool === tool));
+    edit(drawing);
+    return { version: 1, drawings: [drawing] };
+}
+
+const OLD_STYLE = { color: 'neutral', width: 1, dash: 'solid', fill: 0 };
+const old = (tool: string, prices: readonly number[], toolOptions: object, pane = 'price') => ({
+    id: `tp-${tool}`,
+    tool,
+    pane,
+    intervalSeconds: 60,
+    anchors: prices.map((price, i) => ({ time: 1_800_000_000 + (tool === 'position' ? Math.min(i, 1) : i) * 600, price })),
+    style: OLD_STYLE,
+    options: toolOptions,
+    locked: false,
+    hidden: false
+});
+/** One drawing of each of the tools 0.5.0 had, with every option it wrote. */
+const SAVED_BY_0_5_0 = {
+    version: 1,
+    drawings: [
+        old('trendLine', [100, 102], { extendLeft: true, extendRight: false, measure: true }),
+        old('ray', [30, 70], { measure: false }, 'pane:rsi'),
+        old('horizontalLine', [101.25], { axisLabel: true }),
+        old('verticalLine', [100], { axisLabel: false }),
+        old('zone', [99, 101], { extendRight: true }),
+        old('parallelChannel', [98, 101, 103], { extendLeft: false, extendRight: true, midline: true }),
+        old('fibRetracement', [95, 105], {
+            levels: [
+                { ratio: 0, visible: true },
+                { ratio: 0.618, visible: false }
+            ],
+            extendRight: false,
+            labels: true,
+            spacing: 'logPrice'
+        }),
+        old('position', [100, 98, 104], { outcome: true }),
+        old('anchoredVwap', [100], { label: true }),
+        old('ruler', [97, 99], {}),
+        old('callout', [97, 103], { text: 'First\nsecond' })
+    ]
+};
 
 function failure(document: unknown): DrawingDocumentError {
     try {
@@ -49,7 +103,7 @@ describe('the drawings document', () => {
         for (const drawing of originals) {
             const { tool, id, anchors } = drawing;
             expect(drawingToolAllowed(tool, 'price')).toBe(true);
-            if (tool === 'position' || tool === 'anchoredVwap') {
+            if (tool === 'position' || tool === 'anchoredVwap' || tool === 'regressionChannel') {
                 expect(drawingToolAllowed(tool, target)).toBe(false);
                 expect(() => createDrawing(tool, id, anchors, MINUTE, target)).toThrow(/drawing.pane must be "price"/);
                 expect(failure(documentOf([{ ...drawing, pane: target }])).path).toBe('document.drawings[0].pane');
@@ -73,7 +127,51 @@ describe('the drawings document', () => {
     test('every tool is covered and the fixtures have each tool’s anchor count', () => {
         const tools = everyTool().map((drawing) => drawing.tool);
         expect(tools.toSorted()).toEqual([...DRAWING_TOOLS].toSorted());
-        for (const drawing of everyTool()) expect(drawing.anchors.length).toBe(DRAWING_ANCHOR_COUNTS[drawing.tool]);
+        expect(DRAWING_TOOLS).toHaveLength(20);
+        expect(new Set(Object.values(DRAWING_TOOL_NAMES)).size).toBe(20);
+        for (const drawing of everyTool())
+            expect(drawing.anchors.length).toBe(drawing.tool === 'polyline' ? 4 : DRAWING_ANCHOR_COUNTS[drawing.tool]);
+    });
+
+    test('a document saved by 0.5.0 loads unchanged', () => {
+        // Written out by hand, as 0.5.0 saved it, and not made by the code under test.
+        const saved = JSON.stringify(SAVED_BY_0_5_0);
+        expect(JSON.stringify(parseDrawingDocument(JSON.parse(saved)))).toBe(saved);
+    });
+
+    test('a polyline has 2 to 500 anchors', () => {
+        const points = (count: number) => Array.from({ length: count }, (_, i) => at(i, 100 + (i % 5)));
+        for (const count of [2, 3, MAX_POLYLINE_ANCHORS])
+            expect(createDrawing('polyline', 'p', points(count), MINUTE).anchors).toHaveLength(count);
+        for (const count of [0, 1, MAX_POLYLINE_ANCHORS + 1])
+            expect(() => createDrawing('polyline', 'p', points(count), MINUTE)).toThrow(
+                /drawing\.anchors must be 2 to 500 anchors for a polyline/
+            );
+    });
+
+    test('the newer tools start with the options the docs give', () => {
+        const options = (tool: DrawingTool, count: number) =>
+            createDrawing(
+                tool,
+                tool,
+                Array.from({ length: count }, (_, i) => at(i, 100 + i)),
+                MINUTE
+            ).options;
+        expect(options('extendedLine', 2)).toEqual({ measure: false });
+        expect(options('horizontalRay', 1)).toEqual({ axisLabel: true });
+        expect(options('arrow', 2)).toEqual({ measure: false });
+        expect(options('polyline', 2)).toEqual({});
+        expect(options('ellipse', 2)).toEqual({});
+        expect(options('regressionChannel', 2)).toEqual({ deviations: 2, extendLeft: false, extendRight: false });
+        expect(options('pitchfork', 3)).toEqual({ innerLines: false });
+        expect(options('fibExtension', 3)).toEqual({
+            levels: FIBONACCI_EXTENSION_LEVELS.map((ratio) => ({ ratio, visible: true })),
+            extendRight: true,
+            labels: true,
+            spacing: 'price'
+        });
+        expect(FIBONACCI_EXTENSION_LEVELS).toEqual([0, 0.382, 0.618, 1, 1.272, 1.618, 2.618]);
+        expect(options('textNote', 1)).toEqual({ text: 'Note', size: 'medium' });
     });
 
     test('a retracement starts with the default levels, stored in the drawing', () => {
@@ -85,7 +183,7 @@ describe('the drawings document', () => {
 
     const errors: [string, unknown, string, RegExp][] = [
         ['an unknown version', changed((d) => (d.version = 2)), 'document.version', /must be 1/],
-        ['an unknown tool', changed((d) => (d.drawings[0]!.tool = 'pitchfork')), 'document.drawings[0].tool', /must be one of/],
+        ['an unknown tool', changed((d) => (d.drawings[0]!.tool = 'speedLines')), 'document.drawings[0].tool', /must be one of/],
         ['an unknown field', changed((d) => (d.drawings[1]!.extra = true)), 'document.drawings[1].extra', /is not a field of a drawing/],
         [
             'an unknown field at the top',
@@ -173,6 +271,50 @@ describe('the drawings document', () => {
             'document.drawings[1].options.extendLeft',
             /not a field/
         ],
+        ['too few points of a polyline', changedTool('polyline', (d) => (d.anchors = [at(0, 1)])), 'anchors', /2 to 500 anchors/],
+        ['an extended line with one end', changedTool('extendedLine', (d) => (d.anchors = [at(0, 1)])), 'anchors', /2 anchors/],
+        [
+            'a horizontal ray with two anchors',
+            changedTool('horizontalRay', (d) => (d.anchors = [at(0, 1), at(1, 1)])),
+            'anchors',
+            /one anchor/
+        ],
+        [
+            'an arrow with an option of a trend line',
+            changedTool('arrow', (d) => (options(d).extendLeft = true)),
+            'options.extendLeft',
+            /not a field/
+        ],
+        ['an ellipse with an option', changedTool('ellipse', (d) => (options(d).extendRight = true)), 'options.extendRight', /not a field/],
+        ['a pitchfork with two anchors', changedTool('pitchfork', (d) => (d.anchors = [at(0, 1), at(1, 2)])), 'anchors', /3 anchors/],
+        [
+            'a pitchfork without its switch',
+            changedTool('pitchfork', (d) => delete options(d).innerLines),
+            'options.innerLines',
+            /missing|must be/
+        ],
+        ['an extension with two anchors', changedTool('fibExtension', (d) => (d.anchors = [at(0, 1), at(1, 2)])), 'anchors', /3 anchors/],
+        ['an extension with no levels', changedTool('fibExtension', (d) => (options(d).levels = [])), 'options.levels', /1 to 24 levels/],
+        [
+            'a regression channel with no width',
+            changedTool('regressionChannel', (d) => (options(d).deviations = 0)),
+            'options.deviations',
+            /above 0/
+        ],
+        [
+            'a regression channel too wide',
+            changedTool('regressionChannel', (d) => (options(d).deviations = 11)),
+            'options.deviations',
+            /at most 10/
+        ],
+        ['a blank note', changedTool('textNote', (d) => (options(d).text = ' \n ')), 'options.text', /not blank/],
+        [
+            'a note longer than 2,000 characters',
+            changedTool('textNote', (d) => (options(d).text = 'x'.repeat(2001))),
+            'options.text',
+            /2000/
+        ],
+        ['a note of an unknown size', changedTool('textNote', (d) => (options(d).size = 'huge')), 'options.size', /one of/],
         ['a repeated id', changed((d) => (d.drawings[1]!.id = d.drawings[0]!.id)), 'document.drawings[1].id', /earlier drawing/],
         [
             'a position whose target is on the stop’s side',
@@ -190,7 +332,8 @@ describe('the drawings document', () => {
         ['not an object', 'drawings', 'document', /object/]
     ];
 
-    for (const [name, document, path, problem] of errors) {
+    for (const [name, document, field, problem] of errors) {
+        const path = field.startsWith('document') ? field : `document.drawings[0].${field}`;
         test(`refuses ${name}, naming ${path}`, () => {
             const error = failure(document);
             expect(error.path).toBe(path);

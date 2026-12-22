@@ -119,6 +119,28 @@ describe('the drawing manager', () => {
         await view.unmount();
     });
 
+    test('names the newer tools by what sets each apart: its price, its time or its text', async () => {
+        const make = (tool: 'horizontalRay' | 'regressionChannel' | 'textNote', count: number) =>
+            createDrawing(
+                tool,
+                tool,
+                Array.from({ length: count }, (_, i) => ({ time: bars[5 + i]!.time, price: 105 })),
+                60
+            );
+        const drawings = new ChartDrawings({
+            document: documentOf(make('horizontalRay', 1), make('regressionChannel', 2), make('textNote', 1))
+        });
+        const view = await mount(<DrawingManager drawings={drawings} theme={darkTheme} />);
+        const titles = rows(view.container).map((row) => select(row).textContent);
+        expect(titles.some((title) => /^Text note.*Note$/.test(title ?? ''))).toBe(true);
+        expect(titles.some((title) => /^Horizontal ray.*105/.test(title ?? ''))).toBe(true);
+        // Its price means nothing, so it goes by its time.
+        const channel = titles.find((title) => title?.startsWith('Regression channel'));
+        expect(channel).toBeDefined();
+        expect(channel).not.toContain('105');
+        await view.unmount();
+    });
+
     test('up and down move between drawings across panes and reordering keeps focus on the moved drawing', async () => {
         const drawings = new ChartDrawings({ document: documentOf(line, note, { ...indicator, hidden: true }) });
         const view = await mount(manager(drawings));

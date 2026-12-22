@@ -148,7 +148,7 @@ export function useDockAtTop(drawings: ChartDrawings | null, { safeTop, safeBott
 }
 
 /** The height of the chart's time axis, which a docked row lies over. */
-const TIME_AXIS_HEIGHT = 26;
+export const TIME_AXIS_HEIGHT = 26;
 
 /**
  * The place along the chart's edge that the docked toolbar and the prompt share. It covers the chart without

@@ -17,17 +17,21 @@ export {
     DRAWING_TOOLS,
     DRAWING_TOOL_NAMES,
     DRAWING_WIDTHS,
-    MAX_CALLOUT_TEXT,
-    defaultDrawingOptions
+    MAX_DRAWING_TEXT,
+    TEXT_NOTE_SIZES,
+    defaultDrawingOptions,
+    isTextDrawing
 } from './drawingDocument';
-export { CALLOUT_TEXT_LAYOUT, calloutBox, drawingGeometry, layOutDrawingLabels, ratioText } from './drawingGeometry';
-export type { DrawingLook, DrawingShowing, DrawingSources, DrawingText, GeometryInput } from './drawingGeometry';
+export type { TextDrawing } from './drawingDocument';
+export { drawingGeometry, drawingTextBox, drawingTextLayout, layOutDrawingLabels, ratioText } from './drawingGeometry';
+export type { DrawingLook, DrawingShowing, DrawingSources, DrawingText, DrawingTextLayout, GeometryInput } from './drawingGeometry';
 export { HANDLE_RADIUS, LINE_TOLERANCE, hitTestDrawings } from './drawingHitTest';
 export { isNumberedDrawingId } from './drawingIds';
 export { MAGNET_DISTANCE, MEASURE_ID, NO_MODIFIERS, PREVIEW_ID, locatePoint } from './drawingInteraction';
 export { formatDuration } from './duration';
 export { MarkerColumnMerger } from './markerColumns';
 export type { MarkerColumnSink, MarkerFillSink } from './markerColumns';
+export { RegressionFit } from './regressionFit';
 export { BarReference, MARKER_GAP, MERGED_MARKER_PAD, isArrow, markerSizes, markerY } from './markerPlacement';
 export { separatorSizes, stackPanes } from './paneLayout';
 export type { PaneBox, PaneSizing } from './paneLayout';

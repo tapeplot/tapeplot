@@ -19,7 +19,7 @@ export const HANDLE_RADIUS: Readonly<Record<PointerKind, number>> = /* @__PURE__
 /** What a point found: a handle of a drawing, or its body. */
 export interface DrawingHit {
     id: string;
-    /** The handle's index (see `DRAWING_HANDLE_COUNTS`), or null for the body. */
+    /** The handle's index (see `HandlePrimitive.handle`), or null for the body. */
     handle: number | null;
 }
 

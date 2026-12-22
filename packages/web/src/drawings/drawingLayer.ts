@@ -3,8 +3,9 @@ import {
     MEASURE_ID,
     anchorSlot,
     PREVIEW_ID,
-    calloutBox,
+    RegressionFit,
     drawingGeometry,
+    drawingTextBox,
     hitTestDrawings,
     indexToX,
     layOutDrawingLabels,
@@ -94,6 +95,33 @@ interface LocalPoint extends ChartPoint {
     index: number;
 }
 
+/** Running sums kept from frame to frame by drawing id, and let go once a frame no longer reads them. */
+class SumsById<T> {
+    private readonly kept = new Map<string, T>();
+    private readonly seen = new Set<string>();
+
+    /** A drawing's sums, made the first time they are read. */
+    read(id: string, make: () => T): T {
+        this.seen.add(id);
+        const known = this.kept.get(id);
+        if (known !== undefined) return known;
+        const made = make();
+        this.kept.set(id, made);
+        return made;
+    }
+
+    /** Lets go of what was not read since the last call. */
+    dropUnread(): void {
+        for (const id of this.kept.keys()) if (!this.seen.has(id)) this.kept.delete(id);
+        this.seen.clear();
+    }
+
+    clear(): void {
+        this.kept.clear();
+        this.seen.clear();
+    }
+}
+
 /**
  * Puts a chart's drawings on their panes, builds each frame's drawings from the editor's and the pane's coordinates,
  * finds what is under the pointer in what the latest frame drew, and hands the chart's gestures and keys to the
@@ -119,8 +147,9 @@ export class DrawingLayer implements DrawingView {
         bandTop: number;
         bandBottom: number;
     } | null = null;
-    private readonly vwaps = new Map<string, AnchoredVwap>();
-    private readonly vwapsSeen = new Set<string>();
+    /** The running sums of the anchored VWAPs and regression channels in view, by drawing id. */
+    private readonly vwaps = new SumsById<AnchoredVwap>();
+    private readonly regressions = new SumsById<RegressionFit>();
     /** Whether the drawings took the drag under way. */
     private dragging = false;
     /** A drag stays in its original coordinate system, even if the pointer leaves the pane. */
@@ -199,7 +228,7 @@ export class DrawingLayer implements DrawingView {
                 this.key = null;
                 this.frameDrawings = null;
                 this.vwaps.clear();
-                this.vwapsSeen.clear();
+                this.regressions.clear();
                 this.order.length = 0;
             }
             return null;
@@ -246,14 +275,14 @@ export class DrawingLayer implements DrawingView {
             bandTop,
             bandBottom
         };
-        this.vwapsSeen.clear();
         const layers: PaneDrawings[] = [];
         for (const [index, snapshot] of snapshots.entries()) {
             if (!address(snapshot.owner, index)) continue;
             const layer = this.build(index, snapshot, view, index === 0 ? band : null);
             if (layer) layers.push(layer);
         }
-        for (const id of this.vwaps.keys()) if (!this.vwapsSeen.has(id)) this.vwaps.delete(id);
+        this.vwaps.dropUnread();
+        this.regressions.dropUnread();
         this.frameDrawings = layers.length > 1 ? { ...layers[0]!, additionalPanes: layers.slice(1) } : (layers[0] ?? null);
         return this.frameDrawings;
     }
@@ -287,6 +316,7 @@ export class DrawingLayer implements DrawingView {
                 bars: candles,
                 lastSlot: host.times().length - 1,
                 vwap: (drawing, anchorBar) => this.vwap(drawing, anchorBar, candles),
+                regression: (drawing, from, to) => this.regression(drawing, from, to, candles, scale.mode === 'log'),
                 lastPriceBand
             }
         };
@@ -320,15 +350,23 @@ export class DrawingLayer implements DrawingView {
 
     private vwap(drawing: DrawingOf<'anchoredVwap'>, anchorBar: number, candles: BarSeries | null): AnchoredVwap | null {
         if (!candles) return null;
-        let vwap = this.vwaps.get(drawing.id);
-        if (vwap) vwap.setAnchor(anchorBar);
-        else {
-            vwap = new AnchoredVwap(anchorBar);
-            this.vwaps.set(drawing.id, vwap);
-        }
-        this.vwapsSeen.add(drawing.id);
+        const vwap = this.vwaps.read(drawing.id, () => new AnchoredVwap(anchorBar));
+        vwap.setAnchor(anchorBar);
         vwap.sync(candles);
         return vwap;
+    }
+
+    private regression(
+        drawing: DrawingOf<'regressionChannel'>,
+        from: number,
+        to: number,
+        candles: BarSeries | null,
+        log: boolean
+    ): RegressionFit | null {
+        if (!candles) return null;
+        const fit = this.regressions.read(drawing.id, () => new RegressionFit());
+        fit.sync(candles, from, to, log);
+        return fit;
     }
 
     /** Only inspect pictures in this pane, with the same owner it had when last drawn. */
@@ -365,7 +403,7 @@ export class DrawingLayer implements DrawingView {
     calloutBox(id: string): DrawingBox | null {
         const picture = this.picture(id);
         if (!picture) return null;
-        const box = calloutBox(picture.drawn);
+        const box = drawingTextBox(picture.drawn);
         return box ? { ...box, top: box.top + picture.box.top } : null;
     }
 
@@ -476,7 +514,11 @@ export class DrawingLayer implements DrawingView {
                 // The manager can select an unmounted drawing. A canvas key must not delete it out of view.
                 const selected = this.drawings.selectedDrawing;
                 if ((key.key === 'Delete' || key.key === 'Backspace') && selected && this.paneIndex(selected.pane) < 0) return false;
-                if (this.send({ type: 'key', key: key.key, modifiers: key.modifiers })) return true;
+                // Enter finishes a polyline in the pane it is being placed in, whichever pane the selection is in.
+                const { gesture } = this.drawings.state;
+                const placing =
+                    key.key === 'Enter' && gesture.kind === 'placing' && gesture.pane ? this.paneIndex(gesture.pane) : undefined;
+                if (this.send({ type: 'key', key: key.key, modifiers: key.modifiers }, placing)) return true;
                 return base.rawKey?.(key) ?? false;
             }
         };

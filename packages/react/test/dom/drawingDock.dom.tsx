@@ -24,8 +24,19 @@ const POINTS: Readonly<Record<DrawingTool, number>> = {
     position: 2,
     anchoredVwap: 1,
     ruler: 2,
-    callout: 2
+    callout: 2,
+    extendedLine: 2,
+    horizontalRay: 1,
+    arrow: 2,
+    polyline: 3,
+    ellipse: 2,
+    regressionChannel: 2,
+    pitchfork: 3,
+    fibExtension: 3,
+    textNote: 1
 };
+/** The tools whose names begin with a proper noun, which keeps its capital in a sentence. */
+const PROPER_NAMES: readonly DrawingTool[] = ['fibRetracement', 'fibExtension', 'pitchfork'];
 /** A drawing of `tool` with the anchors it needs, its id the tool's name. */
 const drawingOf = (tool: DrawingTool): Drawing =>
     createDrawing(
@@ -305,6 +316,76 @@ describe('the docked toolbar', () => {
         await ruler.view.unmount();
     });
 
+    test('the newer tools have their own controls: deviations, inner lines, levels and a size', async () => {
+        const pressed = (panel: HTMLElement, name: string): string | null => button(panel, name).getAttribute('aria-pressed');
+        const open = async (tool: DrawingTool): Promise<{ shown: Shown; panel: HTMLElement; groups: (string | null)[] }> => {
+            const shown = await showSelected(tool);
+            await click(button(barOf(shown), 'Style'));
+            const panel = panelOf(shown);
+            if (!panel) throw new Error('Style opened no panel');
+            const groups = Array.from(panel.querySelectorAll('[role="group"]')).map((group) => group.getAttribute('aria-label'));
+            return { shown, panel, groups };
+        };
+        const channel = await open('regressionChannel');
+        expect(channel.groups).toEqual(['Color', 'Width', 'Line', 'Deviations', 'Options']);
+        expect(pressed(channel.panel, '2 standard deviations')).toBe('true');
+        await click(button(channel.panel, '1 standard deviation'));
+        await click(button(channel.panel, 'Extend right'));
+        expect(channel.shown.viewport.drawings.selectedDrawing?.options).toEqual({ deviations: 1, extendLeft: false, extendRight: true });
+        await channel.shown.view.unmount();
+
+        const fork = await open('pitchfork');
+        await click(button(fork.panel, 'Inner lines'));
+        expect(fork.shown.viewport.drawings.selectedDrawing?.options).toEqual({ innerLines: true });
+        await fork.shown.view.unmount();
+
+        const extension = await open('fibExtension');
+        expect(extension.groups).toContain('Levels');
+        await click(button(extension.panel, 'Level 1.618'));
+        await click(button(extension.panel, 'Log price steps'));
+        const drawing = extension.shown.viewport.drawings.selectedDrawing;
+        if (drawing?.tool !== 'fibExtension') throw new Error('The extension is not selected');
+        expect(drawing.options.levels.find((level) => level.ratio === 1.618)?.visible).toBe(false);
+        expect(drawing.options.spacing).toBe('logPrice');
+        await extension.shown.view.unmount();
+
+        // A note has no line to style, and its text is edited from the row.
+        const note = await open('textNote');
+        expect(note.groups).toEqual(['Color', 'Size']);
+        await click(button(note.panel, 'Size: large'));
+        expect(note.shown.viewport.drawings.selectedDrawing?.options).toEqual({ text: 'Note', size: 'large' });
+        await click(button(barOf(note.shown), 'Edit text'));
+        expect(note.shown.viewport.drawings.editing).toBe('textNote');
+        await note.shown.view.unmount();
+
+        for (const [tool, name, options] of [
+            ['extendedLine', 'Show the change', { measure: true }],
+            ['arrow', 'Show the change', { measure: true }],
+            ['horizontalRay', 'Price on the axis', { axisLabel: false }]
+        ] as const) {
+            const line = await open(tool);
+            await click(button(line.panel, name));
+            expect(line.shown.viewport.drawings.selectedDrawing?.options).toEqual(options);
+            await line.shown.view.unmount();
+        }
+        for (const tool of ['polyline', 'ellipse'] as const) {
+            const plain = await open(tool);
+            expect(plain.groups).toEqual(['Color', 'Width', 'Line']);
+            await plain.shown.view.unmount();
+        }
+    });
+
+    test('the floating toolbar has the same controls in its row', async () => {
+        const shown = await showSelected('textNote', { layout: 'floating' });
+        const bar = barOf(shown);
+        const names = Array.from(bar.querySelectorAll('button')).map((element) => element.getAttribute('aria-label'));
+        expect(names).toEqual(expect.arrayContaining(['Size: small', 'Size: medium', 'Size: large', 'Edit text']));
+        expect(names).not.toContain('Width 2');
+        await click(button(bar, 'Size: small'));
+        expect(shown.viewport.drawings.selectedDrawing?.options).toEqual({ text: 'Note', size: 'small' });
+        await shown.view.unmount();
+    });
+
     test('the panel closes with its button, with Escape, with Done and as the selection changes', async () => {
         const shown = await showSelected('trendLine');
         const { drawings } = shown.viewport;
@@ -396,11 +477,13 @@ describe('the prompt', () => {
     test('has an instruction for every point of every tool, and calls each tool by its own name', () => {
         for (const tool of DRAWING_TOOLS) {
             for (let placed = 0; placed < POINTS[tool]; placed++) expect(promptText(tool, placed)).toMatch(/^(Drag|Tap) .*[a-zA-Z]$/);
-            expect(() => promptText(tool, POINTS[tool])).toThrow('points to place');
+            // A polyline goes on until it is finished.
+            if (tool === 'polyline') expect(promptText(tool, 40)).toBe('Tap the next point, or the last one again to finish');
+            else expect(() => promptText(tool, POINTS[tool])).toThrow('points to place');
             if (tool === 'horizontalLine' || tool === 'verticalLine') continue;
             // The name within a sentence: lower case but for a proper noun and an acronym.
             const name = DRAWING_TOOL_NAMES[tool];
-            expect(promptText(tool, 0)).toContain(tool === 'fibRetracement' ? name : name[0]!.toLowerCase() + name.slice(1));
+            expect(promptText(tool, 0)).toContain(PROPER_NAMES.includes(tool) ? name : name[0]!.toLowerCase() + name.slice(1));
         }
         expect(promptText('horizontalLine', 0)).toBe('Tap where the line goes');
         expect(promptText('parallelChannel', 2)).toBe('Tap to set the width');
@@ -464,16 +547,43 @@ describe('the prompt', () => {
 });
 
 describe('the rail beside docked controls', () => {
-    test('ends above their row at the side of the chart, and is as it was with the floating layout', async () => {
-        for (const [layout, limited] of [
-            ['docked', true],
-            ['floating', false]
-        ] as const) {
+    const railOf = ({ view }: Shown): HTMLElement => {
+        const rail = view.container.querySelector<HTMLElement>('[data-tapeplot-controls="rail"]');
+        if (!rail) throw new Error('No rail');
+        return rail;
+    };
+
+    test('at the side it ends above their row, or above the time axis with the floating layout, and scrolls', async () => {
+        const heights: string[] = [];
+        for (const layout of ['docked', 'floating'] as const) {
             const shown = await show({ layout });
-            const rail = shown.view.container.querySelector<HTMLElement>('[data-tapeplot-controls="rail"]');
-            if (!rail) throw new Error('No rail');
-            expect(rail.style.overflowY === 'auto', layout).toBe(limited);
+            const { style } = railOf(shown);
+            expect([style.overflowY, style.justifyContent], layout).toEqual(['auto', 'flex-start']);
+            heights.push(style.maxHeight);
             await shown.view.unmount();
         }
+        expect(heights[0]).toContain('100% - 76px');
+        expect(heights[1]).toContain('100% - 42px');
+    });
+
+    test('along the top it is one scrolling row beside docked controls, and wraps with the floating layout', async () => {
+        for (const [layout, overflow] of [
+            ['docked', 'auto'],
+            ['floating', '']
+        ] as const) {
+            const shown = await show({ layout, rail: 'top' });
+            const { style } = railOf(shown);
+            expect([style.overflowX, style.flexWrap === 'nowrap'], layout).toEqual([overflow, layout === 'docked']);
+            await shown.view.unmount();
+        }
+    });
+
+    test('asking to remove every drawing scrolls to the question', async () => {
+        const shown = await show({ layout: 'docked', defaultDocument: documentOf('ray') });
+        const rail = railOf(shown);
+        Object.defineProperty(rail, 'scrollHeight', { configurable: true, value: 1063 });
+        await click(button(rail, 'Remove all drawings'));
+        expect(rail.scrollTop).toBe(1063);
+        await shown.view.unmount();
     });
 });

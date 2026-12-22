@@ -8,9 +8,16 @@ import {
     type PointerKind,
     type TextPrimitive
 } from '../src/index';
-import { calloutBox, clipLine, drawingGeometry, fibonacciPrice, layOutDrawingLabels } from '../src/drawingGeometry';
+import {
+    clipLine,
+    drawingGeometry,
+    drawingTextBox,
+    fibonacciExtensionPrice,
+    fibonacciPrice,
+    layOutDrawingLabels
+} from '../src/drawingGeometry';
 import { HANDLE_RADIUS, LINE_TOLERANCE, distanceToSegment, hitTestDrawings, insideEvenOdd } from '../src/drawingHitTest';
-import { at, everyTool, generator, geometryInput, MINUTE, testSpace } from './drawingFixtures';
+import { at, everyTool, generator, geometryInput, MINUTE, syntheticBars, testSpace } from './drawingFixtures';
 
 const rest = { hot: false, selected: false };
 const selected = { hot: false, selected: true };
@@ -230,7 +237,7 @@ describe('each tool’s geometry', () => {
 
     test('a callout’s box is sized to its text and joined to its point', () => {
         const callout = drawn(tool('callout'));
-        const box = calloutBox(callout)!;
+        const box = drawingTextBox(callout)!;
         expect(box.width).toBe('second line'.length * 6 + 16);
         expect(box.height).toBe(2 * (11 + 4) + 12);
         expect(lines(callout)).toHaveLength(1);
@@ -242,6 +249,278 @@ describe('each tool’s geometry', () => {
             .join(' ');
         expect(words).toContain('6.00 (6.19%)');
         expect(words).toContain('20 bars · 20m');
+    });
+
+    test('an extended line runs through its anchors to the pane’s edges both ways, whichever way it was drawn', () => {
+        const space = testSpace();
+        const run = (anchors: [number, number][]): LinePrimitive => {
+            const drawing = createDrawing(
+                'extendedLine',
+                'e',
+                anchors.map(([slot, price]) => at(slot, price)),
+                MINUTE
+            );
+            return lines(drawn(drawing))[0]!;
+        };
+        const right = run([
+            [55, 97],
+            [75, 99]
+        ]);
+        expect([right.x1, right.x2]).toEqual([0, space.width]);
+        expect(distanceToSegment(space.slotX(55), space.priceY(97), right.x1, right.y1, right.x2, right.y2)).toBeCloseTo(0);
+        expect(distanceToSegment(space.slotX(75), space.priceY(99), right.x1, right.y1, right.x2, right.y2)).toBeCloseTo(0);
+        const left = run([
+            [75, 99],
+            [55, 97]
+        ]);
+        expect([left.x1, left.x2]).toEqual([space.width, 0]);
+        // Straight up, it runs from the top to the bottom.
+        const up = run([
+            [50, 97],
+            [50, 99]
+        ]);
+        expect([up.y1, up.y2]).toEqual([space.height, 0]);
+        // Both anchors far out of view, it still crosses it.
+        expect(
+            run([
+                [-400, 100],
+                [-300, 100]
+            ])
+        ).toMatchObject({ x1: 0, x2: space.width });
+    });
+
+    test('a horizontal ray runs from its anchor to the pane’s right edge with its price on the axis', () => {
+        const space = testSpace();
+        const ray = drawn(tool('horizontalRay'), false, selected);
+        expect(lines(ray)).toHaveLength(1);
+        expect(lines(ray)[0]).toMatchObject({ x2: space.width, y1: space.priceY(94), y2: space.priceY(94) });
+        expect(lines(ray)[0]!.x1).toBeCloseTo(space.slotX(62));
+        expect(ray.priceChip).toMatchObject({ price: 94, text: '94.00' });
+        expect(ray.primitives.at(-1)).toMatchObject({ kind: 'handle', handle: 0, x: space.slotX(62) });
+        const make = (slot: number, price: number) => createDrawing('horizontalRay', 'r', [at(slot, price)], MINUTE);
+        expect(lines(drawn(make(-200, 100)))[0]!.x1).toBe(0);
+        const input = geometryInput(space);
+        // Its start is past the right edge, or its price above the top.
+        expect(drawingGeometry(make(200, 100), input, rest)).toBeNull();
+        expect(drawingGeometry(make(10, 500), input, rest)).toBeNull();
+    });
+
+    test('an arrow stops at its head, whose tip is the second anchor; a short one has a smaller head', () => {
+        const space = testSpace();
+        const headOf = (picture: DrawnDrawing) => picture.primitives.find((p) => p.kind === 'fill')!;
+        const arrow = drawn(tool('arrow'));
+        const head = headOf(arrow);
+        const [tipX, tipY] = [space.slotX(82), space.priceY(97)];
+        expect(head.xs[0]).toBeCloseTo(tipX);
+        expect(head.ys[0]).toBeCloseTo(tipY);
+        const shaft = lines(arrow)[0]!;
+        // The shaft ends at the middle of the head's base, 10 pixels short of the tip at width 1.
+        expect(Math.hypot(tipX - shaft.x2, tipY - shaft.y2)).toBeCloseTo(10);
+        expect(shaft.x2).toBeCloseTo((head.xs[1]! + head.xs[2]!) / 2);
+        const thick = drawn({ ...tool('arrow'), style: { ...tool('arrow').style, width: 4 } } as Drawing);
+        expect(Math.hypot(tipX - lines(thick)[0]!.x2, tipY - lines(thick)[0]!.y2)).toBeCloseTo(19);
+        const short = drawn(createDrawing('arrow', 's', [at(50, 100), at(50, 100.2)], MINUTE));
+        const small = headOf(short);
+        expect(Math.hypot(small.xs[0]! - lines(short)[0]!.x2, small.ys[0]! - lines(short)[0]!.y2)).toBeCloseTo(4);
+        expect(Math.abs(small.xs[1]! - small.xs[2]!)).toBeCloseTo(9 * 0.4);
+        // No length, no direction, no head.
+        expect(drawn(createDrawing('arrow', 'z', [at(50, 100), at(50, 100)], MINUTE)).primitives.some((p) => p.kind === 'fill')).toBe(
+            false
+        );
+    });
+
+    test('a line’s measure is there for the extended line and the arrow too', () => {
+        for (const name of ['extendedLine', 'arrow'] as const) {
+            const measured = { ...tool(name), options: { measure: true } } as Drawing;
+            expect(texts(drawn(measured))[0]!.lines[0]).toMatch(/ · \d+ bars$/);
+            expect(texts(drawn(tool(name)))).toHaveLength(0);
+        }
+    });
+
+    test('a polyline is one path through its anchors, straight between them, with a handle on each', () => {
+        for (const log of [false, true]) {
+            const space = testSpace({ log });
+            const picture = drawn(tool('polyline'), log, selected);
+            const [path, ...handles] = picture.primitives;
+            if (path?.kind !== 'path') throw new Error('A polyline is a path');
+            expect(path.xs).toEqual([8, 16, 24, 32].map((slot) => space.slotX(slot)));
+            expect(path.ys).toEqual([104, 107, 103, 108].map((price) => space.priceY(price)));
+            expect(handles.map((handle) => handle.kind === 'handle' && handle.handle)).toEqual([0, 1, 2, 3]);
+        }
+        // A point between two far ones keeps it in view, and one at zero on a log scale takes it off.
+        const input = geometryInput(testSpace());
+        const across = createDrawing('polyline', 'p', [at(-300, 100), at(300, 101), at(-300, 102)], MINUTE);
+        expect(drawingGeometry(across, input, rest)).not.toBeNull();
+        expect(drawingGeometry(createDrawing('polyline', 'p', [at(300, 100), at(400, 101)], MINUTE), input, rest)).toBeNull();
+        const zero = createDrawing('polyline', 'p', [at(10, 100), at(20, 0), at(30, 100)], MINUTE);
+        expect(drawingGeometry(zero, geometryInput(testSpace({ log: true })), rest)).toBeNull();
+    });
+
+    test('an ellipse touches the four sides of its anchors’ box and is closed', () => {
+        for (const log of [false, true]) {
+            const space = testSpace({ log });
+            const picture = drawn(tool('ellipse'), log, selected);
+            const outline = picture.primitives.find((p) => p.kind === 'path')!;
+            const box = { left: space.slotX(34), right: space.slotX(48), top: space.priceY(96), bottom: space.priceY(92) };
+            expect(Math.min(...outline.xs)).toBeCloseTo(box.left, 0);
+            expect(Math.max(...outline.xs)).toBeCloseTo(box.right, 0);
+            expect(Math.min(...outline.ys)).toBeCloseTo(box.top, 0);
+            expect(Math.max(...outline.ys)).toBeCloseTo(box.bottom, 0);
+            const [cx, cy] = [(box.left + box.right) / 2, (box.top + box.bottom) / 2];
+            for (const [i, x] of outline.xs.entries()) {
+                const u = (x - cx) / ((box.right - box.left) / 2);
+                const v = (outline.ys[i]! - cy) / ((box.bottom - box.top) / 2);
+                expect(u * u + v * v).toBeCloseTo(1, 9);
+            }
+            expect([outline.xs.at(-2), outline.ys.at(-2)]).toEqual([outline.xs[0], outline.ys[0]]);
+            expect(picture.primitives.filter((p) => p.kind === 'handle')).toHaveLength(4);
+        }
+        // Inside is the ellipse, a corner of its box is not.
+        const picture = drawn(createDrawing('ellipse', 'e', [at(20, 95), at(60, 105)], MINUTE));
+        const space = testSpace();
+        expect(hitTestDrawings([picture], space.slotX(40), space.priceY(100), 'mouse')?.id).toBe('e');
+        expect(hitTestDrawings([picture], space.slotX(21), space.priceY(104.6), 'mouse')).toBeNull();
+        // One zoomed far in still has a bounded path.
+        const huge = drawn(
+            createDrawing('ellipse', 'h', [at(20, 95), at(60, 105)], MINUTE),
+            false,
+            rest,
+            testSpace({ slotWidth: 4000, fromSlot: 30 })
+        );
+        expect(huge.primitives.find((p) => p.kind === 'path')!.xs.length).toBeLessThanOrEqual(722);
+    });
+
+    test('an extension lays the move off from the pullback, across the last two anchors', () => {
+        expect(fibonacciExtensionPrice(100, 110, 105, 0, 'price')).toBe(105);
+        expect(fibonacciExtensionPrice(100, 110, 105, 1, 'price')).toBe(115);
+        expect(fibonacciExtensionPrice(110, 100, 105, 1.618, 'price')).toBeCloseTo(88.82);
+        expect(fibonacciExtensionPrice(100, 200, 150, 1, 'logPrice')).toBeCloseTo(300);
+        expect(fibonacciExtensionPrice(100, 200, 0, 1, 'logPrice')).toBeNaN();
+        const space = testSpace();
+        const closed = { ...tool('fibExtension'), options: { ...tool('fibExtension').options, extendRight: false } } as Drawing;
+        const levels = (picture: DrawnDrawing) => lines(picture).filter((line) => line.y1 === line.y2);
+        const picture = drawn(closed, false, selected);
+        // 98 + 6 × ratio, so 1.618 is at 107.71 and 2.618 is above the pane.
+        expect(levels(picture).map((line) => space.yToPrice(line.y1).toFixed(2))).toEqual([
+            '98.00',
+            '100.29',
+            '101.71',
+            '104.00',
+            '105.63',
+            '107.71'
+        ]);
+        for (const level of levels(picture)) {
+            expect(level.x1).toBeCloseTo(space.slotX(65));
+            expect(level.x2).toBeCloseTo(space.slotX(70));
+        }
+        // The two dashed diagonals of the move and the pullback, and three handles.
+        expect(lines(picture).filter((line) => line.dash !== null)).toHaveLength(2);
+        expect(picture.primitives.filter((p) => p.kind === 'handle')).toHaveLength(3);
+        for (const level of levels(drawn(tool('fibExtension')))) expect(level.x2).toBe(space.width);
+        expect(texts(drawn(tool('fibExtension'))).map((label) => label.lines[0])).toContain('1  104.00');
+    });
+
+    test('a pitchfork’s median runs from the first anchor through the middle of the others, its sides parallel to it', () => {
+        for (const log of [false, true]) {
+            const space = testSpace({ log });
+            const [median, upper, lower, joining] = lines(drawn(tool('pitchfork'), log)) as [
+                LinePrimitive,
+                LinePrimitive,
+                LinePrimitive,
+                LinePrimitive
+            ];
+            const slope = (line: LinePrimitive) => (line.y2 - line.y1) / (line.x2 - line.x1);
+            const middle = [(space.slotX(58) + space.slotX(62)) / 2, (space.priceY(101) + space.priceY(97)) / 2] as const;
+            expect([median.x1, median.y1]).toEqual([space.slotX(50), space.priceY(95)]);
+            expect(distanceToSegment(...middle, median.x1, median.y1, median.x2, median.y2)).toBeCloseTo(0);
+            expect(slope(upper)).toBeCloseTo(slope(median));
+            expect(slope(lower)).toBeCloseTo(slope(median));
+            expect([upper.x1, upper.y1, lower.x1, lower.y1]).toEqual([joining.x1, joining.y1, joining.x2, joining.y2]);
+            for (const line of [median, upper, lower]) expect(line.x2 === space.width || Math.abs(line.y2) < 1e-6).toBe(true);
+        }
+        // Filled inside the pane only, between the outer lines.
+        const space = testSpace();
+        const fill = drawn(tool('pitchfork')).primitives.find((p) => p.kind === 'fill')!;
+        for (const [i, x] of fill.xs.entries()) {
+            expect(x).toBeGreaterThanOrEqual(0);
+            expect(x).toBeLessThanOrEqual(space.width);
+            expect(fill.ys[i]!).toBeGreaterThanOrEqual(-1e-9);
+            expect(fill.ys[i]!).toBeLessThanOrEqual(space.height);
+        }
+        const inner = { ...tool('pitchfork'), options: { innerLines: true } } as Drawing;
+        expect(lines(drawn(inner)).filter((line) => line.dash !== null)).toHaveLength(2);
+        // The first anchor halfway between the others points nowhere: only the line between them is drawn.
+        const none = drawn(createDrawing('pitchfork', 'n', [at(20, 100), at(10, 95), at(30, 105)], MINUTE));
+        expect(none.primitives.map((p) => p.kind)).toEqual(['line']);
+        // Far left and pointing right it reaches the view, pointing left it does not.
+        const far = (first: number) => createDrawing('pitchfork', 'f', [at(first, 100), at(-200, 101), at(-200, 99)], MINUTE);
+        expect(drawingGeometry(far(-220), geometryInput(space), rest)).not.toBeNull();
+        expect(drawingGeometry(far(-180), geometryInput(space), rest)).toBeNull();
+    });
+
+    test('a regression channel stands the same distance either side of its line, on the bars between its anchors', () => {
+        for (const log of [false, true]) {
+            const space = testSpace({ log });
+            const picture = drawn(tool('regressionChannel'), log, selected);
+            const [upper, line, lower] = lines(picture) as [LinePrimitive, LinePrimitive, LinePrimitive];
+            for (const each of [upper, line, lower]) {
+                expect(each.x1).toBeCloseTo(space.slotX(20));
+                expect(each.x2).toBeCloseTo(space.slotX(60));
+            }
+            expect(line.dash).not.toBeNull();
+            expect(upper.y1).toBeLessThan(line.y1);
+            expect(line.y1 - upper.y1).toBeCloseTo(lower.y1 - line.y1);
+            expect(line.y2 - upper.y2).toBeCloseTo(line.y1 - upper.y1);
+            const handles = picture.primitives.filter((p) => p.kind === 'handle');
+            expect(handles.map(({ x, y, handle }) => [x, y, handle])).toEqual([
+                [line.x1, line.y1, 0],
+                [line.x2, line.y2, 1]
+            ]);
+        }
+        const space = testSpace();
+        const wide = { ...tool('regressionChannel'), options: { deviations: 1, extendLeft: true, extendRight: true } } as Drawing;
+        const [upper, line] = lines(drawn(wide)) as [LinePrimitive, LinePrimitive];
+        // Falling, it leaves by the bottom of the pane.
+        expect([line.x1, line.y2]).toEqual([0, space.height]);
+        const [upper2, line2] = lines(drawn(tool('regressionChannel'))) as [LinePrimitive, LinePrimitive];
+        const heightAt = (each: LinePrimitive, x: number) => each.y1 + ((each.y2 - each.y1) * (x - each.x1)) / (each.x2 - each.x1);
+        const x = space.slotX(30);
+        expect(heightAt(line, x)).toBeCloseTo(heightAt(line2, x));
+        expect(heightAt(line, x) - heightAt(upper, x)).toBeCloseTo((heightAt(line2, x) - heightAt(upper2, x)) / 2);
+    });
+
+    test('a regression channel ends at the last bar, and is not drawn without its first', () => {
+        const space = testSpace({ bars: syntheticBars(50) });
+        const make = (from: number, to: number) => createDrawing('regressionChannel', 'r', [at(from, 100), at(to, 100)], MINUTE);
+        const past = drawingGeometry(make(20, 70), geometryInput(space), selected)!;
+        expect(lines(past)[1]!.x2).toBeCloseTo(space.slotX(49));
+        // The handle of the end past the last bar is where the channel stops.
+        expect(past.primitives.at(-1)).toMatchObject({ kind: 'handle', handle: 1, x: space.slotX(49) });
+        expect(lines(drawingGeometry(make(20, 49), geometryInput(space), rest)!)).toEqual(lines(past));
+        // Drawn from right to left it is the same channel, with its handles the other way round.
+        const back = drawingGeometry(make(49, 20), geometryInput(space), selected)!;
+        expect(lines(back)).toEqual(lines(past));
+        expect(back.primitives.at(-1)).toMatchObject({ handle: 1, x: space.slotX(20) });
+        expect(drawingGeometry(make(-3, 20), geometryInput(space), rest)).toBeNull();
+        expect(drawingGeometry(make(50, 70), geometryInput(space), rest)).toBeNull();
+        // One bar has a level line across it.
+        const one = lines(drawingGeometry(make(30, 30), geometryInput(space), rest)!)[1]!;
+        expect([one.x1, one.x2, one.y1]).toEqual([space.slotX(29.5), space.slotX(30.5), space.priceY(space.series.close[30]!)]);
+    });
+
+    test('a text note is its text on the pane’s background, with no line, no outline and no pointer', () => {
+        const space = testSpace();
+        const note = drawn(tool('textNote'));
+        expect(note.primitives).toHaveLength(1);
+        const [text] = texts(note);
+        expect(text).toMatchObject({ lines: ['Range', 'high'], border: null, background: '#0A0D12', size: 'medium', optional: false });
+        expect([text!.left, text!.top]).toEqual([space.slotX(85), space.priceY(108)]);
+        expect(drawingTextBox(note)).toEqual({ left: text!.left, top: text!.top, width: text!.width, height: text!.height });
+        expect(drawingTextBox(drawn(tool('zone')))).toBeNull();
+        const large = drawn({ ...tool('textNote'), options: { text: 'Range\nhigh', size: 'large' } } as Drawing);
+        expect(texts(large)[0]!.height).toBeGreaterThan(text!.height);
+        const away = createDrawing('textNote', 't', [at(300, 100)], MINUTE);
+        expect(drawingGeometry(away, geometryInput(space), rest)).toBeNull();
     });
 
     test('labels of several drawings are kept clear of each other, callouts always kept', () => {

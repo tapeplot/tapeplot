@@ -33,6 +33,14 @@ function shortcutOf(shortcuts: DrawingsSnapshot['shortcuts'] | undefined, choice
     return undefined;
 }
 
+/** Scrolls a rail too long for its room to its end, where asking to remove the drawings takes one button more. */
+function showEnd(question: HTMLDivElement | null): void {
+    const rail = question?.parentElement;
+    if (!rail) return;
+    rail.scrollTop = rail.scrollHeight;
+    rail.scrollLeft = rail.scrollWidth;
+}
+
 /**
  * The drawing tools: the pointer, then each tool, then the magnet, keep drawing, hide all and remove all. Each is a
  * button with a name and a tooltip that gives its shortcut, if one is set; a tool's button is pressed while it is armed.
@@ -122,6 +130,7 @@ export function DrawingRail({
             />
             {confirmRemoval ? (
                 <div
+                    ref={showEnd}
                     role="group"
                     aria-label={`Remove all ${count} drawings?`}
                     style={{ display: 'flex', flexDirection: vertical ? 'column' : 'row', alignItems: 'center', gap: 2 }}

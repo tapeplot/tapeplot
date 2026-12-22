@@ -52,6 +52,7 @@ export {
 } from './drawingDocument';
 export type {
     AnchoredVwapOptions,
+    ArrowOptions,
     CalloutOptions,
     Drawing,
     DrawingAnchor,
@@ -64,13 +65,20 @@ export type {
     DrawingPane,
     DrawingStyle,
     DrawingTool,
+    EllipseOptions,
+    ExtendedLineOptions,
     FibonacciLevel,
     FibonacciOptions,
     HorizontalLineOptions,
+    HorizontalRayOptions,
     ParallelChannelOptions,
+    PitchforkOptions,
+    PolylineOptions,
     PositionOptions,
     RayOptions,
+    RegressionChannelOptions,
     RulerOptions,
+    TextNoteOptions,
     TrendLineOptions,
     VerticalLineOptions,
     ZoneOptions

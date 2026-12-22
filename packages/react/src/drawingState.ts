@@ -15,7 +15,7 @@ export interface DrawingsSnapshot {
     switches: DrawingSwitches;
     canUndo: boolean;
     canRedo: boolean;
-    /** The callout whose text is being edited, or null. */
+    /** The callout or text note whose text is being edited, or null. */
     editing: string | null;
     /** The single-letter keys that arm tools, or null for none. */
     shortcuts: Readonly<Record<string, DrawingTool | 'pointer'>> | null;
@@ -74,7 +74,7 @@ export function useDrawings(drawings: ChartDrawings | null): DrawingsSnapshot | 
     return useSyncExternalStore(subscribe, read, serverSnapshot);
 }
 
-/** The armed tool and how far its placement has come, or null while no tool is armed or a callout's text is being edited. */
+/** The armed tool and how far its placement has come, or null while no tool is armed or a drawing's text is being edited. */
 export function usePlacement(drawings: ChartDrawings | null): { tool: DrawingTool; placed: number } | null {
     const subscribe = useCallback(
         (listener: () => void): Unsubscribe => (drawings ? drawings.onViewChange(listener) : nothing),
@@ -137,7 +137,7 @@ export function useSelectionVisible(drawings: ChartDrawings): boolean {
     return useFramedValue(drawings, (d) => d.selectionBounds() !== null) === true;
 }
 
-/** The callout being edited, with its text and box as the chart last drew it; null when none is being edited. */
+/** The callout or text note being edited, with its text and box as the chart last drew it; null when none is being edited. */
 export function useTextEditRequest(drawings: ChartDrawings | null): DrawingTextEditRequest | null {
     return useFramedValue(drawings, (d) => d.textEditRequest());
 }

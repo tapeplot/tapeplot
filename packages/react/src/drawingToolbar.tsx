@@ -1,4 +1,12 @@
-import { DRAWING_COLOR_NAMES, DRAWING_DASHES, DRAWING_TOOL_NAMES, DRAWING_WIDTHS, ratioText } from '@tapeplot/core/internal';
+import {
+    DRAWING_COLOR_NAMES,
+    DRAWING_DASHES,
+    DRAWING_TOOL_NAMES,
+    DRAWING_WIDTHS,
+    TEXT_NOTE_SIZES,
+    isTextDrawing,
+    ratioText
+} from '@tapeplot/core/internal';
 import type { Drawing, DrawingChanges, DrawingColorName, DrawingDash } from '@tapeplot/core';
 import { AXIS_FONT_FAMILY, drawingColor, type ChartDrawings, type ChartTheme, type DrawingBox } from '@tapeplot/web';
 import { useId, useLayoutEffect, useRef, useState, type CSSProperties, type KeyboardEvent, type ReactNode } from 'react';
@@ -81,8 +89,11 @@ function switchesOf(drawing: Drawing): Switch[] {
                 flip('measure', 'Show the change', 'measure', drawing.options.measure)
             ];
         case 'ray':
+        case 'extendedLine':
+        case 'arrow':
             return [flip('measure', 'Show the change', 'measure', drawing.options.measure)];
         case 'horizontalLine':
+        case 'horizontalRay':
             return [flip('axisLabel', 'Price on the axis', 'axisLabel', drawing.options.axisLabel)];
         case 'verticalLine':
             return [flip('axisLabel', 'Time on the axis', 'axisLabel', drawing.options.axisLabel)];
@@ -94,7 +105,15 @@ function switchesOf(drawing: Drawing): Switch[] {
                 flip('extendRight', 'Extend right', 'extendRight', drawing.options.extendRight),
                 flip('midline', 'Midline', 'midline', drawing.options.midline)
             ];
-        case 'fibRetracement': {
+        case 'regressionChannel':
+            return [
+                flip('extendLeft', 'Extend left', 'extendLeft', drawing.options.extendLeft),
+                flip('extendRight', 'Extend right', 'extendRight', drawing.options.extendRight)
+            ];
+        case 'pitchfork':
+            return [flip('midline', 'Inner lines', 'innerLines', drawing.options.innerLines)];
+        case 'fibRetracement':
+        case 'fibExtension': {
             const log = drawing.options.spacing === 'logPrice';
             return [
                 flip('extendRight', 'Extend right', 'extendRight', drawing.options.extendRight),
@@ -112,11 +131,54 @@ function switchesOf(drawing: Drawing): Switch[] {
             return [flip('measure', 'Show the outcome', 'outcome', drawing.options.outcome)];
         case 'anchoredVwap':
             return [flip('text', 'Value label', 'label', drawing.options.label)];
+        case 'polyline':
+        case 'ellipse':
         case 'ruler':
         case 'callout':
+        case 'textNote':
             return [];
     }
 }
+
+/** One of a few values an option can take, written on its button. */
+interface Choice {
+    text: string;
+    label: string;
+    on: boolean;
+    changes: DrawingChanges;
+}
+
+const SIZE_LETTERS: Readonly<Record<(typeof TEXT_NOTE_SIZES)[number], string>> = { small: 'S', medium: 'M', large: 'L' };
+
+/** The option of the selected drawing's tool that takes one of a few values, for its toolbar; null for a tool with none. */
+function choicesOf(drawing: Drawing): { name: string; choices: Choice[] } | null {
+    if (drawing.tool === 'textNote')
+        return {
+            name: 'Size',
+            choices: TEXT_NOTE_SIZES.map((size) => ({
+                text: SIZE_LETTERS[size],
+                label: `Size: ${size}`,
+                on: drawing.options.size === size,
+                changes: { options: { size } }
+            }))
+        };
+    if (drawing.tool === 'regressionChannel')
+        return {
+            name: 'Deviations',
+            choices: [1, 2, 3].map((deviations) => ({
+                text: `${deviations}σ`,
+                label: `${deviations} standard deviation${deviations === 1 ? '' : 's'}`,
+                on: drawing.options.deviations === deviations,
+                changes: { options: { deviations } }
+            }))
+        };
+    return null;
+}
+
+/** The drawings with a list of levels: a Fibonacci retracement and an extension. */
+type LeveledDrawing = Extract<Drawing, { tool: 'fibRetracement' | 'fibExtension' }>;
+
+const hasLevels = (drawing: Drawing): drawing is LeveledDrawing => drawing.tool === 'fibRetracement' || drawing.tool === 'fibExtension';
 
 const DASH_NAMES: Readonly<Record<DrawingDash, string>> = { solid: 'Solid', dashed: 'Dashed', dotted: 'Dotted' };
 const COLOR_NAMES: Readonly<Record<DrawingColorName, string>> = {
@@ -208,7 +270,22 @@ function DashButtons({ drawing, update }: PartProps): ReactNode {
     ));
 }
 
-function LevelButtons({ drawing, update }: PartProps<Extract<Drawing, { tool: 'fibRetracement' }>>): ReactNode {
+function ChoiceButtons({ choices, update }: { choices: readonly Choice[]; update: Update }): ReactNode {
+    return choices.map((choice) => (
+        <button
+            key={choice.label}
+            type="button"
+            aria-label={choice.label}
+            title={choice.label}
+            aria-pressed={choice.on}
+            onClick={() => update(choice.changes)}
+        >
+            {choice.text}
+        </button>
+    ));
+}
+
+function LevelButtons({ drawing, update }: PartProps<LeveledDrawing>): ReactNode {
     const { levels } = drawing.options;
     const toggled = (index: number): DrawingChanges => ({
         options: { levels: levels.map((each, at) => (at === index ? { ...each, visible: !each.visible } : each)) }
@@ -324,6 +401,7 @@ function FloatingToolbar({ drawing, update, drawings, theme, fontFamily, nonce, 
         ...style
     };
     const switches = switchesOf(drawing);
+    const choice = choicesOf(drawing);
     return (
         <div
             ref={element}
@@ -338,10 +416,21 @@ function FloatingToolbar({ drawing, update, drawings, theme, fontFamily, nonce, 
         >
             <ControlsStyle nonce={nonce} />
             <ColorButtons drawing={drawing} update={update} theme={theme} />
-            <Separator vertical={false} />
-            <WidthButtons drawing={drawing} update={update} />
-            <Separator vertical={false} />
-            <DashButtons drawing={drawing} update={update} />
+            {/* A text note has no lines. */}
+            {drawing.tool !== 'textNote' && (
+                <>
+                    <Separator vertical={false} />
+                    <WidthButtons drawing={drawing} update={update} />
+                    <Separator vertical={false} />
+                    <DashButtons drawing={drawing} update={update} />
+                </>
+            )}
+            {choice && (
+                <>
+                    <Separator vertical={false} />
+                    <ChoiceButtons choices={choice.choices} update={update} />
+                </>
+            )}
             {switches.length > 0 && <Separator vertical={false} />}
             {switches.map((option) => (
                 <IconButton
@@ -352,10 +441,10 @@ function FloatingToolbar({ drawing, update, drawings, theme, fontFamily, nonce, 
                     onClick={() => update(option.changes)}
                 />
             ))}
-            {drawing.tool === 'fibRetracement' && (
+            {hasLevels(drawing) && (
                 <IconButton glyph="levels" label="Levels" pressed={levelsOpen} onClick={() => setLevelsOpen((open) => !open)} />
             )}
-            {drawing.tool === 'callout' && (
+            {isTextDrawing(drawing) && (
                 <>
                     <Separator vertical={false} />
                     <IconButton glyph="text" label="Edit text" onClick={() => drawings.editText(drawing.id)} />
@@ -365,7 +454,7 @@ function FloatingToolbar({ drawing, update, drawings, theme, fontFamily, nonce, 
             <ActionButtons drawing={drawing} update={update} drawings={drawings} onDelete={() => remove(shownElement(element.current))} />
             <Separator vertical={false} />
             <IconButton glyph="cancel" label="Close" shortcut="Escape" onClick={() => close(shownElement(element.current))} />
-            {drawing.tool === 'fibRetracement' && levelsOpen && (
+            {hasLevels(drawing) && levelsOpen && (
                 <div role="group" aria-label="Levels" style={{ display: 'flex', flexWrap: 'wrap', gap: 2, flexBasis: '100%' }}>
                     <LevelButtons drawing={drawing} update={update} />
                 </div>
@@ -417,6 +506,7 @@ function DockedToolbar({ drawing, update, drawings, theme, fontFamily, nonce, cl
         fontSize: DRAWING_CHROME.dockedFontSize
     };
     const switches = switchesOf(drawing);
+    const choice = choicesOf(drawing);
     const { width, dash, color } = drawing.style;
     return (
         <Dock name="toolbar" drawings={drawings} theme={theme} nonce={nonce} className={className} style={style}>
@@ -449,12 +539,21 @@ function DockedToolbar({ drawing, update, drawings, theme, fontFamily, nonce, cl
                     <PanelRow name="Color" theme={theme}>
                         <ColorButtons drawing={drawing} update={update} theme={theme} />
                     </PanelRow>
-                    <PanelRow name="Width" theme={theme}>
-                        <WidthButtons drawing={drawing} update={update} />
-                    </PanelRow>
-                    <PanelRow name="Line" theme={theme}>
-                        <DashButtons drawing={drawing} update={update} />
-                    </PanelRow>
+                    {drawing.tool !== 'textNote' && (
+                        <>
+                            <PanelRow name="Width" theme={theme}>
+                                <WidthButtons drawing={drawing} update={update} />
+                            </PanelRow>
+                            <PanelRow name="Line" theme={theme}>
+                                <DashButtons drawing={drawing} update={update} />
+                            </PanelRow>
+                        </>
+                    )}
+                    {choice && (
+                        <PanelRow name={choice.name} theme={theme}>
+                            <ChoiceButtons choices={choice.choices} update={update} />
+                        </PanelRow>
+                    )}
                     {switches.length > 0 && (
                         <PanelRow name="Options" theme={theme}>
                             {switches.map((option) => (
@@ -473,7 +572,7 @@ function DockedToolbar({ drawing, update, drawings, theme, fontFamily, nonce, cl
                             ))}
                         </PanelRow>
                     )}
-                    {drawing.tool === 'fibRetracement' && (
+                    {hasLevels(drawing) && (
                         <PanelRow name="Levels" theme={theme}>
                             <LevelButtons drawing={drawing} update={update} />
                         </PanelRow>
@@ -502,13 +601,17 @@ function DockedToolbar({ drawing, update, drawings, theme, fontFamily, nonce, cl
                         setOpenFor(open ? null : drawing.id);
                     }}
                 >
-                    {/* A callout's row has one button more, and drops the sample where that leaves no room for it. */}
-                    <span data-sample={drawing.tool === 'callout' ? '' : undefined} style={{ color: drawingColor(color, theme) }}>
-                        <LineSample width={width} dash={dash} />
+                    {/* A row with Edit text has one button more, and drops the sample where that leaves no room for it. */}
+                    <span data-sample={isTextDrawing(drawing) ? '' : undefined} style={{ color: drawingColor(color, theme) }}>
+                        {drawing.tool === 'textNote' ? (
+                            <DrawingGlyph name="textNote" size={DRAWING_CHROME.glyph} />
+                        ) : (
+                            <LineSample width={width} dash={dash} />
+                        )}
                     </span>
                     Style
                 </button>
-                {drawing.tool === 'callout' && (
+                {isTextDrawing(drawing) && (
                     <IconButton glyph="text" label="Edit text" labeled disabled={!visible} onClick={() => drawings.editText(drawing.id)} />
                 )}
                 <ActionButtons
@@ -536,11 +639,11 @@ function DockedToolbar({ drawing, update, drawings, theme, fontFamily, nonce, cl
 
 /**
  * The selected drawing's toolbar: its color, line width and dash, the switches its tool has (extend, labels, the
- * levels of a retracement), then lock, duplicate and delete (a callout's has Edit text), and last the way out, which
+ * levels of a Fibonacci drawing), then lock, duplicate and delete (a callout's and a text note's have Edit text), and last the way out, which
  * clears the selection. Floating, it is one bar that sits by the selection without covering it, inside the chart, and
  * follows it as the chart moves. Docked, it is one row along the chart's edge, with the drawing's look in a panel
  * that its Style button opens. Put it inside a `<Chart>`, where it is placed in the chart's own coordinates (its parent
- * element is the box it keeps inside). It shows nothing with nothing selected, while a callout's text is edited, or, when
+ * element is the box it keeps inside). It shows nothing with nothing selected, while a drawing's text is edited, or, when
  * floating, while the selection is out of view. Every control is a button reachable with Tab, the arrow keys move along
  * the toolbar, and Escape in it closes it. The focus goes back to the chart when it closes or the drawing is deleted.
  */
