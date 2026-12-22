@@ -4,6 +4,16 @@ Every change to what the packages export or do is listed here, in the format of
 [Keep a Changelog](https://keepachangelog.com/en/1.1.0/). Until 1.0, a minor version may change or remove exports,
 and each such change is listed here (see [docs/api.md](docs/api.md)).
 
+## Unreleased
+
+### Added
+
+- `chartCommandSchema()` in `@tapeplot/core` gives the JSON Schema (draft 2020-12) of every chart command and action, with
+  a description of each field, to generate a form, a client or a remote control from. `chartCommandToolSchema()` gives it
+  in the shape a tool for an AI agent needs. Both take a list of command types to describe only some.
+  `JsonSchema`, `ChartCommandToolSchema` and `ChartCommandType` are their types. An app that imports neither function
+  carries none of it. See [A schema for agents and remote controls](docs/editor.md#a-schema-for-agents-and-remote-controls).
+
 ## 0.5.0 - 2026-12-19
 
 ### Added

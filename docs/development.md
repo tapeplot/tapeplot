@@ -185,6 +185,23 @@ conditions: `tapeplot-source` points at `src/index.ts` (or `src/internal.ts`), `
     - TypeScript: identical versions of `@types/react` and `@types/react-dom` in both repositories are read once. Keep
       React and its types at the same versions on both sides.
 
+## The schema of the commands
+
+`chartCommandSchema` is written beside the parsers, in `packages/core/src/chartCommandSchema.ts` and `drawingSchema.ts`,
+and three things keep the two from saying different things:
+
+- The lists of names and the limits are the constants the parsers use.
+- Each object's fields are checked against the type its parser returns, so a field that is missing, extra, or optional in
+  only one of the two is a type error.
+- `packages/core/test/chartCommandSchema.test.ts` gives both thousands of commands made from the schema, and the same
+  commands with one thing changed, and fails when one takes what the other refuses. It also fails when a parser looks for a
+  field the schema does not name. The rules only the chart can check are listed there and in
+  [Saved charts and commands](editor.md#what-the-schema-does-not-check); change both together.
+
+**A new drawing tool** needs an entry in `toolSchemas` in `drawingSchema.ts`: what it is, what its anchors mark, and a
+description of each option. Its number of anchors, its name and the panes it may be on are read from the drawing document's
+own tables. Without the entry the type check fails, and so does every test that asks for the schema, naming the tool.
+
 ## The API reports
 
 What each entry exports is checked in, one file per entry, in [`api/`](../api):

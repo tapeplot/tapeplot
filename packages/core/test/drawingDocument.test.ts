@@ -9,6 +9,7 @@ import {
     type DrawingTool
 } from '../src/index';
 import { parseDrawingCommand } from '../src/drawingCommands';
+import { schemaRefusal } from './commandAgreement';
 import { at, documentOf, everyTool, MINUTE } from './drawingFixtures';
 
 /** A JSON copy of a value, as a host saving and loading it would have. */
@@ -190,6 +191,20 @@ describe('the drawings document', () => {
         ['not an object', 'drawings', 'document', /object/]
     ];
 
+    test('the schema of the commands refuses the same drawings, but for rules between fields', () => {
+        const drawingErrors = errors.filter(([, , path]) => path.startsWith('document.drawings'));
+        const taken = drawingErrors.filter(([, document]) => {
+            const { drawings } = document as { drawings: unknown };
+            return schemaRefusal({ type: 'drawings', command: { type: 'replaceAll', drawings } }).length === 0;
+        });
+        expect(taken.map(([name]) => name)).toEqual([
+            'a repeated level',
+            'a repeated id',
+            'a position whose target is on the stop’s side',
+            'a position whose stop and target do not share the right edge'
+        ]);
+    });
+
     for (const [name, document, path, problem] of errors) {
         test(`refuses ${name}, naming ${path}`, () => {
             const error = failure(document);
@@ -224,13 +239,22 @@ describe('drawing commands read from JSON', () => {
             { type: 'reorder', id: 'ray', index: 2 },
             { type: 'replaceAll', drawings: everyTool() }
         ];
-        for (const command of commands) expect(parseDrawingCommand(json(command))).toEqual(command as never);
+        for (const command of commands) {
+            expect(parseDrawingCommand(json(command))).toEqual(command as never);
+            expect(schemaRefusal({ type: 'drawings', command })).toEqual([]);
+        }
     });
 
     test('refuses an unknown type or field, naming it', () => {
-        expect(() => parseDrawingCommand({ type: 'paint' })).toThrow(/^command\.type /);
-        expect(() => parseDrawingCommand({ type: 'remove', id: 'a', extra: 1 })).toThrow(/^command\.extra /);
-        expect(() => parseDrawingCommand({ type: 'update', id: 'a', changes: { color: 'blue' } })).toThrow(/^command\.changes\.color /);
-        expect(() => parseDrawingCommand({ type: 'reorder', id: 'a', index: -1 })).toThrow(/^command\.index /);
+        const wrong: [unknown, RegExp][] = [
+            [{ type: 'paint' }, /^command\.type /],
+            [{ type: 'remove', id: 'a', extra: 1 }, /^command\.extra /],
+            [{ type: 'update', id: 'a', changes: { color: 'blue' } }, /^command\.changes\.color /],
+            [{ type: 'reorder', id: 'a', index: -1 }, /^command\.index /]
+        ];
+        for (const [command, message] of wrong) {
+            expect(() => parseDrawingCommand(command)).toThrow(message);
+            expect(schemaRefusal({ type: 'drawings', command })).not.toEqual([]);
+        }
     });
 });
