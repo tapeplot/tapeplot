@@ -52,18 +52,19 @@ React.
 
 ## Package sizes
 
-The table shows each built entry in 0.5.0 with the chunks it imports. It excludes code from other packages.
+The table shows each built entry in 0.6.0 with the chunks it imports. It excludes code from other packages.
 
 | Entry                     | its module and chunks | gzipped  | minified  | minified and gzipped |
 | ------------------------- | --------------------- | -------- | --------- | -------------------- |
-| `@tapeplot/core`          | 361.4 KiB             | 85.8 KiB | 209.2 KiB | 67.0 KiB             |
-| `@tapeplot/core/internal` | 379.6 KiB             | 90.3 KiB | 214.7 KiB | 70.5 KiB             |
-| `@tapeplot/web`           | 328.8 KiB             | 81.0 KiB | 188.6 KiB | 63.8 KiB             |
-| `@tapeplot/web/internal`  | 225.3 KiB             | 55.9 KiB | 127.2 KiB | 44.1 KiB             |
-| `@tapeplot/react`         | 166.9 KiB             | 37.8 KiB | 89.6 KiB  | 29.0 KiB             |
+| `@tapeplot/core`          | 407.5 KiB             | 98.3 KiB | 241.2 KiB | 77.5 KiB             |
+| `@tapeplot/core/internal` | 405.2 KiB             | 96.5 KiB | 230.1 KiB | 75.9 KiB             |
+| `@tapeplot/web`           | 329.2 KiB             | 81.0 KiB | 189.0 KiB | 63.8 KiB             |
+| `@tapeplot/web/internal`  | 226.1 KiB             | 56.1 KiB | 127.6 KiB | 44.2 KiB             |
+| `@tapeplot/react`         | 169.2 KiB             | 38.0 KiB | 89.6 KiB  | 29.0 KiB             |
 
-Your bundler keeps only what you import from each, so these are upper bounds. `@tapeplot/react` imports both internal
-entries, so a React app's bundle draws on them too. The tarballs are larger (511.8, 357.6 and 163.3 KiB packed)
+Your bundler keeps only what you import from each, so these are upper bounds: only an app that imports the
+[command schema](editor.md#a-schema-for-agents-and-remote-controls) carries it, for one. `@tapeplot/react` imports both
+internal entries, so a React app's bundle draws on them too. The tarballs are larger (566.9, 359.9 and 164.3 KiB packed)
 because their source maps embed the sources.
 
 To build the packages from a checkout, or to run them from source in your app, see

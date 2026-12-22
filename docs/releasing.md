@@ -6,9 +6,9 @@ npm registry. Two commands do the work. `bun run release:check` rehearses a rele
 
 ## Versions
 
-The three packages are released together, at one version, and each depends on the others at exactly that version
-(see [the internal entries](api.md#the-internal-entries)): a release always publishes all three, even when only one
-changed. Versions are plain `MAJOR.MINOR.PATCH`. The release script refuses a prerelease such as `0.3.0-beta.1`,
+The repository builds four packages at one version, and each depends on the others at exactly that version (see
+[the internal entries](api.md#the-internal-entries)). A release publishes three of them together, even when only one
+changed, and leaves out [the one held back](#packages-held-back). Versions are plain `MAJOR.MINOR.PATCH`. The release script refuses a prerelease such as `0.3.0-beta.1`,
 which it would publish as every user's `latest`.
 
 Until 1.0, as [Stability before 1.0](api.md#stability-before-10) says, a minor version may change or remove exports.

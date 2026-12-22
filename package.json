@@ -1,7 +1,7 @@
 {
     "name": "tapeplot",
     "private": true,
-    "version": "0.5.0",
+    "version": "0.6.0",
     "description": "Tapeplot, a chart library for market data: the core, the canvas renderer, the React bindings and their playground.",
     "license": "Apache-2.0",
     "author": "Meteoric, LLC",
