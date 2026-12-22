@@ -1,0 +1,19 @@
+{
+    "expo": {
+        "name": "Tapeplot Example",
+        "slug": "tapeplot-example",
+        "version": "0.0.0",
+        "orientation": "default",
+        "userInterfaceStyle": "automatic",
+        "ios": {
+            "bundleIdentifier": "dev.tapeplot.example",
+            "supportsTablet": true
+        },
+        "android": {
+            "package": "dev.tapeplot.example"
+        },
+        "experiments": {
+            "tsconfigPaths": false
+        }
+    }
+}

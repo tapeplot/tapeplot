@@ -26,6 +26,8 @@ export { HANDLE_RADIUS, LINE_TOLERANCE, hitTestDrawings } from './drawingHitTest
 export { isNumberedDrawingId } from './drawingIds';
 export { MAGNET_DISTANCE, MEASURE_ID, NO_MODIFIERS, PREVIEW_ID, locatePoint } from './drawingInteraction';
 export { formatDuration } from './duration';
+export { JsonFields, describeJson } from './jsonFields';
+export type { FieldFailure } from './jsonFields';
 export { MarkerColumnMerger } from './markerColumns';
 export type { MarkerColumnSink, MarkerFillSink } from './markerColumns';
 export { BarReference, MARKER_GAP, MERGED_MARKER_PAD, isArrow, markerSizes, markerY } from './markerPlacement';

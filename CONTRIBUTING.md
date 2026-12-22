@@ -33,7 +33,8 @@ differences with a maintainer. You can run these checks locally before submittin
 
 1. `@tapeplot/core` uses no DOM APIs. Its tsconfig enforces it, and lint bans React there.
 2. Everything drawn over the bars goes through the scene renderer.
-3. No runtime dependencies. React and React DOM stay peer dependencies of `@tapeplot/react`.
+3. No runtime dependencies. React and React DOM stay peer dependencies of `@tapeplot/react`, and
+   React, React Native and `react-native-webview` of `@tapeplot/react-native`.
 4. The packages ship their own styles and need no CSS framework.
 
 The packages are layered: `@tapeplot/core` imports neither `@tapeplot/web` nor `@tapeplot/react`, `@tapeplot/web`

@@ -1,4 +1,4 @@
-import { existsSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
+import { existsSync, mkdtempSync, readdirSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
 import { parseSync, Visitor, type ESTree } from 'vite';
@@ -624,6 +624,18 @@ export function unnamedTypesMessage(surface: ApiSurface): string {
 }
 
 /**
+ * The declarations a package keeps in types/ of packages it runs beside and that are not installed here, as React Native is
+ * not: each by the package's name.
+ */
+export function standInTypes(library: LibraryPackage): { name: string; file: string }[] {
+    const folder = path.join(library.dir, 'types');
+    if (!existsSync(folder)) return [];
+    return readdirSync(folder)
+        .filter((file) => file.endsWith('.d.ts'))
+        .map((file) => ({ name: file.slice(0, -'.d.ts'.length), file: path.join(folder, file) }));
+}
+
+/**
  * Writes every library package's declarations into `work`, exactly as the build writes them into dist/ (the same
  * compiler and settings, each package checked against the declarations of those before it, the same extensions),
  * without touching dist/. Returns each package's declaration root, in build order.
@@ -635,11 +647,12 @@ export function emitDeclarations(work: string): { library: LibraryPackage; root:
         const root = path.join(work, library.folder);
         const config = path.join(work, `${library.folder}.tsconfig.json`);
         // The build's own settings, writing elsewhere and reading the packages before this one from there.
-        const paths = Object.fromEntries(
-            emitted.flatMap((built) =>
-                built.library.manifest.entries.map((entry) => [entry.specifier, [path.join(built.root, `${entry.stem}.d.ts`)]])
-            )
-        );
+        const paths = Object.fromEntries([
+            ...emitted.flatMap((built) =>
+                built.library.manifest.entries.map((entry) => [entry.specifier, [path.join(built.root, `${entry.stem}.d.ts`)]] as const)
+            ),
+            ...standInTypes(library).map(({ name, file }) => [name, [file]] as const)
+        ]);
         writeFileSync(
             config,
             `${JSON.stringify(

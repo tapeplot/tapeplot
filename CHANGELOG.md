@@ -4,6 +4,18 @@ Every change to what the packages export or do is listed here, in the format of
 [Keep a Changelog](https://keepachangelog.com/en/1.1.0/). Until 1.0, a minor version may change or remove exports,
 and each such change is listed here (see [docs/api.md](docs/api.md)).
 
+## Unreleased
+
+### Added
+
+- `@tapeplot/react-native` shows charts and trade-story replays in a React Native app, with native controls
+  ([React Native](docs/react-native.md)). It is in the repository but not on npm: releases leave it out for now.
+
+### Fixed
+
+- A drawing or a pan ends where the finger or the mouse was released, even when the browser reported no movement there
+  first. Drawings could end short in an Android WebView with slow frames.
+
 ## 0.5.0 - 2026-12-19
 
 ### Added

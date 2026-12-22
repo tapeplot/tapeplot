@@ -32,7 +32,14 @@ const mustFailLint: Record<string, string> = {
     'web/importsReact.ts': "'react'",
     'web/importsReactPackage.ts': "'@tapeplot/react'",
     'web/importsSiblingSource.ts': "'../../core/src/priceFormat'",
-    'react/importsSiblingSource.ts': "'../../web/src/renderer/canvasViewport'"
+    'react/importsNativePackage.ts': "'@tapeplot/react-native'",
+    'react/importsSiblingSource.ts': "'../../web/src/renderer/canvasViewport'",
+    'react-native/importsWebAtRunTime.ts': "'@tapeplot/web'",
+    'react-native/importsReactPackage.ts': "'@tapeplot/react'",
+    'react-native/importsPage.ts': "'../../react-native/page/chartPage'",
+    'react-native/importsSiblingSource.ts': "'../../web/src/renderer/canvasViewport'",
+    'react-native-page/importsReactNative.ts': "'react-native'",
+    'react-native-page/importsSiblingSource.ts': "'../../web/src/renderer/canvasViewport'"
 };
 
 describe('Tapeplot package boundaries', () => {
@@ -50,10 +57,15 @@ describe('Tapeplot package boundaries', () => {
         for (const [file, importName] of Object.entries(mustFailLint)) {
             expect(flagged.get(file), `${file} should be rejected`).toContain(importName);
         }
-        // The React bindings may import React and the two Tapeplot packages below them, and the compile-only fixture
-        // has no imports.
+        // Each kind of bindings may import its own React and the Tapeplot packages below it, and the fixtures that use the DOM
+        // have no imports.
         expect([...flagged.keys()].sort()).toEqual(Object.keys(mustFailLint).sort());
-        expect(report.number_of_files).toBeGreaterThanOrEqual(Object.keys(mustFailLint).length + 2);
+        expect(report.number_of_files).toBeGreaterThanOrEqual(Object.keys(mustFailLint).length + 4);
+        // React Native has no DOM either, but the types of the canvas renderer name it, so lint is what refuses its globals there.
+        const globals = report.diagnostics.filter((diagnostic) => diagnostic.code === 'eslint(no-restricted-globals)');
+        expect(globals.map(({ filename }) => path.basename(path.dirname(filename)) + '/' + path.basename(filename))).toEqual([
+            'react-native/usesDom.ts'
+        ]);
     }, 60_000);
 
     test('the core does not compile code that uses the DOM', async () => {

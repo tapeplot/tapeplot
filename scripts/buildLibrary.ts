@@ -13,6 +13,7 @@ import {
     type LibraryPackage
 } from './libraryPackages.ts';
 import { moduleSpecifiers, replaceModuleSpecifiers } from './moduleSpecifiers.ts';
+import { buildNativeParts, fillNativeParts, NATIVE_FOLDER, type NativeParts } from './nativePage.ts';
 
 /*
  * Builds each library package into its own dist/: one ES module per entry point bundling the package's own sources
@@ -24,6 +25,9 @@ import { moduleSpecifiers, replaceModuleSpecifiers } from './moduleSpecifiers.ts
  *
  * Bun writes the JavaScript; it does not write declarations (its bundler documentation says to use tsc for them), so
  * the TypeScript compiler at the version `bun check` matches writes those.
+ *
+ * @tapeplot/react-native also carries the page its WebView shows, @tapeplot/web included, as a string in its module; see
+ * nativePage.ts.
  */
 
 export const TSC = path.join(REPOSITORY_ROOT, 'node_modules/typescript/bin/tsc');
@@ -47,15 +51,17 @@ export function buildLibrary(): EntrySize[] {
     if (!existsSync(TSC)) throw new Error(`The TypeScript compiler is missing at ${TSC}: run \`bun install\` at the repository root`);
     mkdirSync(METAFILES, { recursive: true });
     const packages = libraryPackages();
+    const native = buildNativeParts();
     for (const library of packages) {
         const dist = path.join(library.dir, 'dist');
         rmSync(dist, { recursive: true, force: true });
         bundle(library);
+        if (library.folder === NATIVE_FOLDER) fillNativeParts(path.join(dist, 'index.js'), native);
         run(BUN, [TSC, '-p', 'tsconfig.build.json'], { cwd: library.dir });
         addDeclarationExtensions(dist);
     }
     return packages.flatMap((library) => {
-        const minified = minifiedBuild(library);
+        const minified = minifiedBuild(library, native);
         return library.manifest.entries.map((entry) => entrySize(library, entry, minified));
     });
 }
@@ -176,10 +182,11 @@ export function declarationFiles(folder: string): string[] {
 }
 
 /** Builds the package again, minified, into a folder of its own (outside dist/), and returns the folder. */
-function minifiedBuild(library: LibraryPackage): string {
+function minifiedBuild(library: LibraryPackage, native: NativeParts): string {
     const folder = path.join(METAFILES, `${library.folder}-minified`);
     rmSync(folder, { recursive: true, force: true });
     run(BUN, [...bundleArguments(library), '--minify', `--outdir=${folder}`], { cwd: library.dir, env: BUILD_ENV });
+    if (library.folder === NATIVE_FOLDER) fillNativeParts(path.join(folder, 'index.js'), native);
     return folder;
 }
 

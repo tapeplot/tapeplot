@@ -6,6 +6,7 @@
         { "path": "./packages/core/tsconfig.json" },
         { "path": "./packages/web/tsconfig.json" },
         { "path": "./packages/react/tsconfig.json" },
+        { "path": "./packages/react-native/tsconfig.json" },
         { "path": "./packages/playground/tsconfig.json" },
         { "path": "./packages/site/tsconfig.json" }
     ]

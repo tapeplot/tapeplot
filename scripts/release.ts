@@ -30,6 +30,9 @@ import { readTarball } from './tarball.ts';
  * package it checks that npm is still signed in, and after each it waits until the registry lists it. A run that stops
  * partway is finished by running it again, which publishes only what the registry does not have yet.
  *
+ * A package held back from releases (`HELD_BACK` in libraryPackages.ts) is left out of both, which say so: it is neither
+ * published nor looked up, but must have the release's version, as it pins its siblings.
+ *
  * The decisions are the exported pure functions below, and everything that runs git or npm goes through a
  * ReleaseEnvironment, so release.test.ts can test them without either. npm is always pointed at the public registry
  * and runs on Node, never on the Bun that `bun run` puts in its place; this script never reads, writes or prints a
@@ -742,6 +745,16 @@ interface PackedPackage {
     lifted: boolean;
 }
 
+/** The packages a release publishes, and the names of those held back from it. */
+export function releasedPackages(all: readonly LibraryPackage[]): { released: LibraryPackage[]; heldBack: string[] } {
+    return {
+        released: all.filter((library) => !library.heldBack),
+        heldBack: all.filter((library) => library.heldBack).map((library) => library.manifest.name)
+    };
+}
+
+const heldBackNote = (names: readonly string[]): string => `Held back, and not part of this release: ${names.join(', ')}.`;
+
 function isPrivate(library: LibraryPackage): boolean {
     return readJsonObject(path.join(library.dir, 'package.json')).private === true;
 }
@@ -799,13 +812,14 @@ function summary(packed: readonly PackedPackage[], reports: ReadonlyMap<string, 
 function rehearse(options: { allowBranch: boolean; keep: boolean }, work: string): void {
     const environment = realEnvironment(work);
     console.log(`Release rehearsal in ${work}: nothing is published, committed or changed.`);
-    const packages = libraryPackages();
+    const all = libraryPackages();
+    const { released: packages, heldBack } = releasedPackages(all);
     const names = packages.map((library) => library.manifest.name);
-    const version = step('Read the versions', () => releaseVersion(packages.map((library) => library.manifest)));
+    const version = step('Read the versions', () => releaseVersion(all.map((library) => library.manifest)));
     const tree = step('Check the working tree', () => {
         const found = readWorkingTree(
             environment,
-            packages.map((library) => path.relative(REPOSITORY_ROOT, library.dir))
+            all.map((library) => path.relative(REPOSITORY_ROOT, library.dir))
         );
         failWith(workingTreeProblems(found, options.allowBranch), 'The working tree is not ready');
         return found;
@@ -823,6 +837,7 @@ function rehearse(options: { allowBranch: boolean; keep: boolean }, work: string
     const changelog = changelogProblems(readFileSync(path.join(REPOSITORY_ROOT, CHANGELOG), 'utf8'), version);
     const notes = [
         `Version ${version}, from ${tree.branch}${tree.branch === RELEASE_BRANCH ? '' : ' (allowed for this rehearsal only)'}; npm account ${account.user} (${account.role} of ${NPM_ORGANIZATION}).`,
+        ...(heldBack.length > 0 ? [heldBackNote(heldBack)] : []),
         ...(lifted.length > 0
             ? [
                   `The "private" flag was lifted for this rehearsal only, in staged copies of ${lifted.join(', ')}: each tarball above holds ` +
@@ -840,12 +855,13 @@ function rehearse(options: { allowBranch: boolean; keep: boolean }, work: string
 
 function publish(confirm: string, work: string): void {
     const environment = realEnvironment(work);
-    const packages = libraryPackages();
+    const all = libraryPackages();
+    const { released: packages, heldBack } = releasedPackages(all);
     const names = packages.map((library) => library.manifest.name);
-    const version = releaseVersion(packages.map((library) => library.manifest));
+    const version = releaseVersion(all.map((library) => library.manifest));
     const tree = readWorkingTree(
         environment,
-        packages.map((library) => path.relative(REPOSITORY_ROOT, library.dir))
+        all.map((library) => path.relative(REPOSITORY_ROOT, library.dir))
     );
     failWith(
         publishRefusals({
@@ -858,6 +874,7 @@ function publish(confirm: string, work: string): void {
         'release:publish refuses'
     );
     console.log(`Publishing ${version} from ${tree.commit} (work folder ${work}).`);
+    if (heldBack.length > 0) console.log(heldBackNote(heldBack));
     const plan = step(`Ask the registry for ${version}`, () => {
         const found = releasePlan(names, readRegistry(environment, names), version);
         if (found.pending.length === 0)

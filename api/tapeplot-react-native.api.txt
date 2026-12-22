@@ -1,0 +1,315 @@
+// The public API of @tapeplot/react-native: every export and its declaration, read from the declarations the build
+// writes, comments and private members left out. Written by `bun run api:report`; do not edit it by hand. A change
+// here is a change to what users of the package can import, to be reviewed as such (docs/api.md).
+
+// ChartClosedError: class
+class ChartClosedError extends Error {
+    constructor();
+}
+
+// ChartFont: interface
+interface ChartFont {
+    readonly family: string;
+    readonly weight: string;
+    readonly data: string;
+}
+
+// ChartInsets: interface
+interface ChartInsets {
+    readonly top: number;
+    readonly right: number;
+    readonly bottom: number;
+    readonly left: number;
+}
+
+// ChartOptions: interface
+interface ChartOptions {
+    readonly bars: readonly Bar[];
+    readonly barIntervalSeconds: number;
+    readonly timeZone: string;
+    readonly priceDecimals?: number;
+    readonly label?: string;
+    readonly instrument?: string;
+    readonly interval?: string;
+    readonly behavior?: Partial<ViewportBehavior>;
+    readonly state?: ChartState;
+}
+
+// ChartPageError: class
+class ChartPageError extends Error {
+    constructor(name: string, message: string);
+}
+
+// ChartPageLostError: class
+class ChartPageLostError extends Error {
+    constructor(message: string);
+}
+
+// ChartPicture: interface
+interface ChartPicture {
+    readonly base64: string;
+    readonly width: number;
+    readonly height: number;
+    readonly description: string;
+}
+
+// ChartReport: interface
+interface ChartReport {
+    readonly state: ChartState;
+    readonly canUndo: boolean;
+    readonly canRedo: boolean;
+    readonly tool: DrawingTool | null;
+    readonly selection: string | null;
+    readonly switches: DrawingSwitches;
+    readonly pendingStudies: readonly string[];
+}
+
+// DrawingSheet: function
+function DrawingSheet({ session, theme: choice, tools, visible, onClose }: DrawingSheetProps): ReactNode;
+
+// DrawingSheetProps: interface
+interface DrawingSheetProps extends DrawingToolbarProps {
+    visible: boolean;
+    onClose: () => void;
+}
+
+// DrawingToolbar: function
+function DrawingToolbar({ session, theme: choice, tools }: DrawingToolbarProps): ReactNode;
+
+// DrawingToolbarProps: interface
+interface DrawingToolbarProps {
+    session: TapeplotSession;
+    theme?: ThemeChoice;
+    tools?: readonly DrawingTool[];
+}
+
+// PageLook: interface
+interface PageLook {
+    readonly theme: ChartTheme;
+    readonly textScale: number;
+    readonly insets: ChartInsets;
+}
+
+// PictureOf: type
+type PictureOf = 'screen' | StoryFormatName;
+
+// pictureUri: const
+const pictureUri: (picture: ChartPicture) => string;
+
+// ProtocolError: class
+class ProtocolError extends Error {
+    readonly path: string;
+    constructor(path: string, problem: string);
+}
+
+// REPLAY_SPEEDS: const
+const REPLAY_SPEEDS: readonly number[];
+
+// ReplayReport: interface
+interface ReplayReport {
+    readonly time: PlayMs;
+    readonly playing: boolean;
+    readonly speed: number;
+    readonly chapter: number;
+    readonly caption: string;
+    readonly name: readonly string[];
+    readonly basis: string | null;
+    readonly headline: {
+        readonly text: string;
+        readonly color: string;
+    };
+    readonly facts: readonly string[];
+    readonly decision: StoryDecisionReport | null;
+    readonly readings: readonly StoryReading[];
+}
+
+// sharePicture: function
+function sharePicture(picture: ChartPicture, { title, share }?: SharePictureOptions): Promise<void>;
+
+// SharePictureOptions: interface
+interface SharePictureOptions {
+    title?: string;
+    share?: (picture: ChartPicture, title: string) => Promise<void>;
+}
+
+// StoryCaption: function
+function StoryCaption({ session, theme: choice }: StoryWordsProps): ReactNode;
+
+// StoryControls: function
+function StoryControls({ session, theme: choice, onMark }: StoryControlsProps): ReactNode;
+
+// StoryControlsProps: interface
+interface StoryControlsProps {
+    session: TapeplotSession;
+    theme?: ThemeChoice;
+    onMark?: (mark: StoryMark) => void;
+}
+
+// StoryDecisionReport: interface
+interface StoryDecisionReport {
+    readonly role: 'rule' | 'context';
+    readonly label: string;
+    readonly detail: string | null;
+    readonly lines: readonly string[];
+}
+
+// StoryMark: interface
+interface StoryMark {
+    readonly time: PlayMs;
+    readonly kind: string | null;
+    readonly title: string;
+}
+
+// StoryOptions: interface
+interface StoryOptions {
+    readonly time?: PlayMs;
+    readonly speed?: number;
+    readonly autoPlay?: boolean;
+    readonly reducedMotion?: boolean;
+}
+
+// StoryPlayer: function
+function StoryPlayer(props: StoryPlayerProps): ReactNode;
+
+// StoryPlayerProps: interface
+interface StoryPlayerProps extends Omit<TapeplotCanvasProps, 'session' | 'insets' | 'style'> {
+    story: TradeStory;
+    session?: TapeplotSession;
+    autoPlay?: boolean;
+    reducedMotion?: boolean;
+    onMark?: (mark: StoryMark) => void;
+    onError?: (error: Error) => void;
+    children?: ReactNode;
+    style?: StyleProp<ViewStyle>;
+}
+
+// StoryReading: interface
+interface StoryReading {
+    readonly title: string;
+    readonly value: string | null;
+    readonly color: string | null;
+}
+
+// StoryReport: interface
+interface StoryReport {
+    readonly duration: PlayMs;
+    readonly marks: readonly StoryMark[];
+    readonly label: string;
+}
+
+// StoryResult: function
+function StoryResult({ session, theme: choice }: StoryWordsProps): ReactNode;
+
+// StoryScrubber: function
+function StoryScrubber(props: StoryScrubberProps): ReactNode;
+
+// StoryScrubberProps: interface
+interface StoryScrubberProps {
+    duration: number;
+    time: number;
+    marks: readonly StoryMark[];
+    theme: ChartTheme;
+    onSeek: (time: number) => void;
+    onScrub?: (scrubbing: boolean) => void;
+    onMark?: (mark: StoryMark) => void;
+    valueText?: string;
+}
+
+// StoryWordsProps: interface
+interface StoryWordsProps {
+    session: TapeplotSession;
+    theme?: ThemeChoice;
+}
+
+// TapeplotCanvas: function
+function TapeplotCanvas(props: TapeplotCanvasProps): ReactNode;
+
+// TapeplotCanvasProps: interface
+interface TapeplotCanvasProps {
+    session: TapeplotSession;
+    theme?: ThemeChoice;
+    textScale?: number;
+    maxTextScale?: number;
+    insets?: Partial<ChartInsets>;
+    accessibilityLabel?: string;
+    onTouching?: (touching: boolean) => void;
+    debuggable?: boolean;
+    style?: StyleProp<ViewStyle>;
+    testID?: string;
+}
+
+// TapeplotChart: function
+function TapeplotChart(props: TapeplotChartProps): ReactNode;
+
+// TapeplotChartProps: interface
+interface TapeplotChartProps extends Omit<TapeplotCanvasProps, 'session'>, ChartOptions {
+    session?: TapeplotSession;
+    onPendingStudies?: (studies: readonly Study[], session: TapeplotSession) => void;
+    onStateChange?: (state: ChartState) => void;
+    onError?: (error: Error) => void;
+}
+
+// TapeplotSession: class
+class TapeplotSession {
+    constructor();
+    readonly snapshot: () => TapeplotSnapshot;
+    readonly subscribe: (listener: () => void) => Unsubscribe;
+    onError(listener: (error: Error) => void): Unsubscribe;
+    reportError(error: Error): void;
+    openChart(options: ChartOptions): Promise<void>;
+    openStory(story: TradeStory, options?: StoryOptions): Promise<void>;
+    close(): Promise<void>;
+    setBars(bars: readonly Bar[]): Promise<void>;
+    updateBar(bar: Bar): void;
+    bars(): readonly Bar[];
+    dispatch(command: ChartCommand | ChartAction): Promise<void>;
+    pendingStudies(): readonly Study[];
+    setStudyData(study: Study, outputs: StudyOutputs): Promise<boolean>;
+    setStudyValue(id: string, index: number, values: Readonly<Record<string, number>>): Promise<boolean>;
+    setBehavior(changes: Partial<ViewportBehavior>): Promise<void>;
+    removeSelection(): Promise<void>;
+    duplicateSelection(): Promise<void>;
+    setDrawingSwitches(switches: Partial<DrawingSwitches>): Promise<void>;
+    endTextEdit(text: string | null): Promise<void>;
+    chartState(): ChartState | null;
+    play(): Promise<void>;
+    pause(): Promise<void>;
+    seek(time: PlayMs): Promise<void>;
+    step(direction: 1 | -1): Promise<void>;
+    setSpeed(speed: number): Promise<void>;
+    setReducedMotion(reduced: boolean): Promise<void>;
+    picture(of?: PictureOf): Promise<ChartPicture>;
+    setLook(look: PageLook): Promise<void>;
+    setFonts(fonts: readonly ChartFont[]): Promise<void>;
+    reload(): void;
+    dispose(): void;
+    get isDisposed(): boolean;
+    watch(work: Promise<unknown>): void;
+}
+
+// TapeplotSnapshot: interface
+interface TapeplotSnapshot {
+    readonly status: 'loading' | 'ready' | 'restoring' | 'failed';
+    readonly showing: 'nothing' | 'chart' | 'story';
+    readonly chart: ChartReport | null;
+    readonly story: StoryReport | null;
+    readonly replay: ReplayReport | null;
+    readonly description: string;
+    readonly textEdit: {
+        readonly text: string;
+    } | null;
+    readonly touching: boolean;
+    readonly page: number;
+}
+
+// ThemeChoice: type
+type ThemeChoice = 'dark' | 'light' | 'system' | ChartTheme;
+
+// useChartTheme: function
+function useChartTheme(choice?: ThemeChoice): ChartTheme;
+
+// useTapeplotSession: function
+function useTapeplotSession(): TapeplotSession;
+
+// useTapeplotSnapshot: function
+function useTapeplotSnapshot(session: TapeplotSession): TapeplotSnapshot;

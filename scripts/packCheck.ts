@@ -2,9 +2,18 @@ import { cpSync, existsSync, mkdirSync, mkdtempSync, realpathSync, rmSync, symli
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { build as viteBuild, createServer, defaultClientConditions, type Rolldown } from 'vite';
-import { packageSurfaces, reportMismatch, unnamedTypes, unnamedTypesMessage } from './apiSurface.ts';
+import { packageSurfaces, reportMismatch, standInTypes, unnamedTypes, unnamedTypesMessage } from './apiSurface.ts';
 import { buildLibrary, sizeTable } from './buildLibrary.ts';
-import { BUN, libraryPackages, readJsonObject, REPOSITORY_ROOT, run, SOURCE_CONDITION, type LibraryPackage } from './libraryPackages.ts';
+import {
+    BUN,
+    libraryPackages,
+    readJsonObject,
+    REPOSITORY_ROOT,
+    run,
+    runsInReactNative,
+    SOURCE_CONDITION,
+    type LibraryPackage
+} from './libraryPackages.ts';
 import {
     checkManagerTree,
     developmentVersion,
@@ -19,13 +28,17 @@ import {
 import { inspectTarball, pack, step, stepAsync, tarballTable, workParent } from './packing.ts';
 
 /*
- * `bun run pack:check`: proves that the three packages, packed as they would be published, work when installed by a
+ * `bun run pack:check`: proves that the packages, packed as they would be published, work when installed by a
  * project outside this repository. It builds and packs them, inspects the tarballs, installs them with React into a
  * fresh project (offline, from Bun's cache), checks the installed declarations of every entry point against the API
  * reports in api/, type-checks a consumer under strict settings with both "bundler" and "nodenext" resolution, runs it
  * (which also proves that a package's entries share its classes), bundles an entry with Vite, and checks that the source
  * condition still points a linked install's every entry at the sources. Any failure throws with what went wrong; the
  * exit status is then 1.
+ *
+ * @tapeplot/react-native goes into a project of its own (scripts/pack-consumer-native/), beside stand-ins for React Native
+ * and the WebView, as no browser project can hold it. There its declarations are checked in the same way and its component
+ * is rendered once, to see that the chart page is in it. Running it on devices is the example app's part (examples-native/).
  *
  * `bun run pack:check:npm` (`--npm`) also installs the same tarballs into a second project with npm, offline, React
  * packed from this repository's node_modules, and runs a consumer there with plain Node. It is separate because it
@@ -41,6 +54,7 @@ import { inspectTarball, pack, step, stepAsync, tarballTable, workParent } from 
  */
 
 const TEMPLATE = path.join(import.meta.dirname, 'pack-consumer');
+const NATIVE_TEMPLATE = path.join(import.meta.dirname, 'pack-consumer-native');
 const TSC = path.join(REPOSITORY_ROOT, 'node_modules/typescript/bin/tsc');
 const keep = process.argv.includes('--keep');
 const withNpm = process.argv.includes('--npm');
@@ -53,6 +67,47 @@ function installConsumer(consumer: string, packages: readonly LibraryPackage[], 
     cpSync(TEMPLATE, consumer, { recursive: true });
     // Check the guide's optional saved document against the installed types with exactOptionalPropertyTypes.
     cpSync(path.join(REPOSITORY_ROOT, 'examples/guides/drawing-manager.tsx'), path.join(consumer, 'drawing-manager.tsx'));
+    installOffline(consumer, packages, tarballs, {});
+    for (const shared of ['react', 'react-dom']) {
+        const copies = packageCopies([path.join(consumer, 'node_modules')], shared);
+        if (copies.length !== 1)
+            throw new Error(`The outside project installed ${copies.length} copies of ${shared}: ${copies.join(', ')}`);
+    }
+    return consumer;
+}
+
+/**
+ * Writes the outside project of @tapeplot/react-native, with stand-ins for React Native and the WebView made of the
+ * declarations the package keeps (types/) and a few lines that render, and installs every tarball into it.
+ */
+function installNativeConsumer(
+    consumer: string,
+    library: LibraryPackage,
+    packages: readonly LibraryPackage[],
+    tarballs: readonly string[]
+): string {
+    cpSync(NATIVE_TEMPLATE, consumer, { recursive: true });
+    const standIns: Record<string, string> = {};
+    for (const { name, file } of standInTypes(library)) {
+        const folder = path.join(consumer, 'stand-ins', name);
+        cpSync(file, path.join(folder, 'index.d.ts'));
+        writeFileSync(
+            path.join(folder, 'package.json'),
+            `${JSON.stringify({ name, version: '99.0.0', type: 'module', main: './index.js', types: './index.d.ts' }, null, 4)}\n`
+        );
+        standIns[name] = `file:${folder}`;
+    }
+    installOffline(consumer, packages, tarballs, standIns);
+    return consumer;
+}
+
+/** Installs the tarballs into a project from Bun's cache alone, with React and whatever else is given. */
+function installOffline(
+    consumer: string,
+    packages: readonly LibraryPackage[],
+    tarballs: readonly string[],
+    others: Readonly<Record<string, string>>
+): void {
     const tarballOf = Object.fromEntries(packages.map((library, i) => [library.manifest.name, `file:${tarballs[i]}`]));
     // React and the DOM come at the versions this repository develops against, which `bun install` here has cached.
     writeFileSync(
@@ -62,7 +117,11 @@ function installConsumer(consumer: string, packages: readonly LibraryPackage[], 
                 name: 'tapeplot-pack-consumer',
                 private: true,
                 type: 'module',
-                dependencies: { ...tarballOf, ...Object.fromEntries(OUTSIDE_PACKAGES.map((name) => [name, developmentVersion(name)])) },
+                dependencies: {
+                    ...tarballOf,
+                    ...others,
+                    ...Object.fromEntries(OUTSIDE_PACKAGES.map((name) => [name, developmentVersion(name)]))
+                },
                 // A package's dependency on another (web on core) names a version, which no registry holds yet: it
                 // resolves to the packed tarball too.
                 overrides: tarballOf
@@ -84,12 +143,6 @@ function installConsumer(consumer: string, packages: readonly LibraryPackage[], 
         if (!existsSync(path.join(modules, library.manifest.name, 'dist/index.js')))
             throw new Error(`${library.manifest.name} did not install into ${modules}`);
     }
-    for (const shared of ['react', 'react-dom']) {
-        const copies = packageCopies([modules], shared);
-        if (copies.length !== 1)
-            throw new Error(`The outside project installed ${copies.length} copies of ${shared}: ${copies.join(', ')}`);
-    }
-    return consumer;
 }
 
 /** Bundles the consumer's app.tsx with Vite, as an application's production build would, and checks what went in. */
@@ -312,9 +365,11 @@ async function main(): Promise<void> {
     try {
         console.log(`Pack check in ${work}`);
         const sizes = step('Build the packages', buildLibrary);
-        const packages = libraryPackages();
-        const tarballs = step('Pack them', () => packages.map((library) => pack(library, path.join(work, 'tarballs'))));
-        step('Inspect the tarballs', () => packages.forEach((library, i) => inspectTarball(library, tarballs[i] ?? '', packages)));
+        const all = libraryPackages();
+        const allTarballs = step('Pack them', () => all.map((library) => pack(library, path.join(work, 'tarballs'))));
+        step('Inspect the tarballs', () => all.forEach((library, i) => inspectTarball(library, allTarballs[i] ?? '', all)));
+        const packages = all.filter((library) => !runsInReactNative(library));
+        const tarballs = allTarballs.filter((_, i) => packages.includes(all[i]!));
         const consumer = step('Install them into an outside project, offline', () =>
             installConsumer(path.join(work, 'consumer'), packages, tarballs)
         );
@@ -330,8 +385,19 @@ async function main(): Promise<void> {
         const said = step('Run the consumer', () => run(BUN, ['consumer.tsx'], { cwd: consumer }));
         await stepAsync('Bundle the consumer with Vite', () => bundleConsumer(consumer, packages));
         await stepAsync(`Resolve a linked install with the "${SOURCE_CONDITION}" condition`, () =>
-            checkSourceCondition(path.join(work, 'linked'), packages)
+            checkSourceCondition(path.join(work, 'linked'), all)
         );
+        const nativeSaid = all.filter(runsInReactNative).map((library) => {
+            const name = library.manifest.name;
+            const project = step(`Install ${name} into an outside project, beside stand-ins for React Native`, () =>
+                installNativeConsumer(path.join(work, `${library.folder}-consumer`), library, all, allTarballs)
+            );
+            step('  check its installed declarations against the API report', () => checkApiReports(project, [library]));
+            step('  type-check its consumer (bundler resolution)', () =>
+                run(BUN, ['check', '--no-pretty', '-p', 'tsconfig.json'], { cwd: project })
+            );
+            return step('  run its consumer', () => run(BUN, ['consumer.tsx'], { cwd: project }));
+        });
 
         let nodeSaid = '';
         if (withNpm) {
@@ -362,10 +428,10 @@ async function main(): Promise<void> {
         }
 
         console.log(
-            `\n${[said, nodeSaid, ...managersSaid]
+            `\n${[said, ...nativeSaid, nodeSaid, ...managersSaid]
                 .map((line) => line.trim())
                 .filter((line) => line !== '')
-                .join('\n')}\n\n${sizeTable(sizes)}\n\n${tarballTable(tarballs)}\n\nPack check passed.`
+                .join('\n')}\n\n${sizeTable(sizes)}\n\n${tarballTable(allTarballs)}\n\nPack check passed.`
         );
         if (keep) console.log(`Kept ${work}`);
         else rmSync(work, { recursive: true, force: true });

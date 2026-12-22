@@ -1,0 +1,34 @@
+{
+    // Checks the app, and the source of @tapeplot/react-native with it, against React Native's own types: the package itself
+    // is checked in the repository against a short list of them (packages/react-native/types/). There is no DOM library here, so
+    // code of the package that is for the page only cannot be among it unseen. It stands alone, without Expo's own base, so that
+    // the repository's lint reads it where the app is not installed.
+    "compilerOptions": {
+        "target": "ESNext",
+        "lib": ["ESNext"],
+        "module": "preserve",
+        "moduleDetection": "force",
+        "moduleResolution": "bundler",
+        "customConditions": ["react-native"],
+        "jsx": "react-jsx",
+        "esModuleInterop": true,
+        "resolveJsonModule": true,
+        "skipLibCheck": true,
+        "strict": true,
+        "noUncheckedIndexedAccess": true,
+        "allowImportingTsExtensions": true,
+        "noEmit": true,
+        "types": ["react"],
+        "paths": {
+            "@tapeplot/core": ["../packages/core/dist/index.d.ts"],
+            "@tapeplot/core/internal": ["../packages/core/dist/internal.d.ts"],
+            "@tapeplot/web": ["../packages/web/dist/index.d.ts"],
+            "@tapeplot/react-native": ["../packages/react-native/src/index.ts"],
+            "react": ["./node_modules/@types/react"],
+            "react/jsx-runtime": ["./node_modules/@types/react/jsx-runtime.d.ts"],
+            "react-native": ["./node_modules/react-native/types_generated/index.d.ts"],
+            "react-native-webview": ["./node_modules/react-native-webview/index.d.ts"]
+        }
+    },
+    "include": ["*.ts", "*.tsx", "src"]
+}

@@ -65,7 +65,13 @@ export function publishingFieldProblems(manifest: Readonly<Record<string, unknow
 }
 
 /** The library packages, in build order: each one's declarations are checked against those built before it. */
-const LIBRARY_FOLDERS = ['core', 'web', 'react'] as const;
+const LIBRARY_FOLDERS = ['core', 'web', 'react', 'react-native'] as const;
+
+/**
+ * The packages that are built, checked and packed with the others and are left out of every release, until the maintainers
+ * decide to publish them: then the folder's name goes from here, and `"private"` from its manifest (docs/releasing.md).
+ */
+const HELD_BACK: ReadonlySet<string> = new Set(['react-native']);
 
 /**
  * One entry point of a library package: `@tapeplot/core` itself, or a subpath such as `@tapeplot/core/internal`. Each
@@ -105,7 +111,12 @@ export interface LibraryPackage {
     /** The package's absolute directory. */
     dir: string;
     manifest: LibraryManifest;
+    /** Whether releases leave it out. Its manifest then says `"private": true`, so that npm refuses it too. */
+    heldBack: boolean;
 }
+
+/** Whether a package runs in React Native, where there is no page: a bundler for browsers cannot take it. */
+export const runsInReactNative = (library: LibraryPackage): boolean => 'react-native' in library.manifest.peerDependencies;
 
 /** The packages a library package's built JavaScript may import: its dependencies and peer dependencies. */
 export function importablePackages(manifest: LibraryManifest): Set<string> {
@@ -130,7 +141,13 @@ export function packageOfSpecifier(specifier: string): string {
 export function libraryPackages(): LibraryPackage[] {
     const packages = LIBRARY_FOLDERS.map((folder) => {
         const dir = path.join(REPOSITORY_ROOT, 'packages', folder);
-        return { folder, dir, manifest: readManifest(path.join(dir, 'package.json')) };
+        const file = path.join(dir, 'package.json');
+        const heldBack = HELD_BACK.has(folder);
+        if (heldBack && readJsonObject(file).private !== true)
+            throw new Error(
+                `${file} must say "private": true while its package is held back from releases (HELD_BACK in libraryPackages.ts)`
+            );
+        return { folder, dir, manifest: readManifest(file), heldBack };
     });
     for (const { manifest } of packages) {
         for (const sibling of packages) {

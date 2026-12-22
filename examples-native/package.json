@@ -1,0 +1,30 @@
+{
+    "name": "tapeplot-react-native-example",
+    "version": "0.0.0",
+    "private": true,
+    "description": "The app that runs @tapeplot/react-native on the iOS Simulator and an Android emulator.",
+    "license": "Apache-2.0",
+    "main": "index.ts",
+    "scripts": {
+        "start": "expo start --port 8094",
+        "prebuild": "expo prebuild --no-install",
+        "type-check": "tsc -p tsconfig.json"
+    },
+    "dependencies": {
+        "@expo-google-fonts/jetbrains-mono": "0.4.1",
+        "@expo-google-fonts/space-grotesk": "0.4.1",
+        "expo": "~58.1.4",
+        "expo-asset": "~58.0.21",
+        "expo-file-system": "~58.0.18",
+        "expo-haptics": "~58.0.8",
+        "expo-sharing": "~58.0.24",
+        "react": "19.3.0",
+        "react-native": "0.88.2",
+        "react-native-safe-area-context": "~5.11.1",
+        "react-native-webview": "14.0.1"
+    },
+    "devDependencies": {
+        "@types/react": "~19.3.4",
+        "typescript": "~6.0.3"
+    }
+}

@@ -1,0 +1,21 @@
+{
+    // The app's side, which runs in React Native. React Native is not installed in this repository: `types/` declares the
+    // part of it this package uses, and the example app (examples-native/) checks the built package against the real types.
+    "extends": "../tsconfig.base.json",
+    "compilerOptions": {
+        "tsBuildInfoFile": "../../node_modules/.tmp/tsconfig.react-native.tsbuildinfo",
+        // The DOM's types are for the declarations of @tapeplot/web; lint refuses the DOM's globals here (.oxlintrc.json).
+        "lib": ["ES2022", "DOM", "DOM.Iterable"],
+        "jsx": "react-jsx",
+        "types": [],
+        "paths": {
+            "@tapeplot/core": ["../core/src/index.ts"],
+            "@tapeplot/core/internal": ["../core/src/internal.ts"],
+            "@tapeplot/web": ["../web/src/index.ts"],
+            "@tapeplot/web/internal": ["../web/src/internal.ts"],
+            "react-native": ["./types/react-native.d.ts"],
+            "react-native-webview": ["./types/react-native-webview.d.ts"]
+        }
+    },
+    "include": ["src", "page"]
+}

@@ -2,7 +2,7 @@
 
 ## Installing
 
-The three packages are on the npm registry:
+The three packages are on the npm registry (`@tapeplot/react-native` is [not yet](react-native.md)):
 
 ```sh
 npm install @tapeplot/core @tapeplot/web                                  # charts without React
@@ -57,13 +57,13 @@ The table shows each built entry in 0.5.0 with the chunks it imports. It exclude
 | Entry                     | its module and chunks | gzipped  | minified  | minified and gzipped |
 | ------------------------- | --------------------- | -------- | --------- | -------------------- |
 | `@tapeplot/core`          | 361.4 KiB             | 85.8 KiB | 209.2 KiB | 67.0 KiB             |
-| `@tapeplot/core/internal` | 379.5 KiB             | 90.2 KiB | 214.5 KiB | 70.5 KiB             |
-| `@tapeplot/web`           | 328.6 KiB             | 80.9 KiB | 188.6 KiB | 63.8 KiB             |
+| `@tapeplot/core/internal` | 379.6 KiB             | 90.3 KiB | 214.7 KiB | 70.5 KiB             |
+| `@tapeplot/web`           | 328.8 KiB             | 81.0 KiB | 188.6 KiB | 63.8 KiB             |
 | `@tapeplot/web/internal`  | 225.3 KiB             | 55.9 KiB | 127.2 KiB | 44.1 KiB             |
 | `@tapeplot/react`         | 166.9 KiB             | 37.8 KiB | 89.6 KiB  | 29.0 KiB             |
 
 Your bundler keeps only what you import from each, so these are upper bounds. `@tapeplot/react` imports both internal
-entries, so a React app's bundle draws on them too. The tarballs are larger (511.5, 357.4 and 163.3 KiB packed)
+entries, so a React app's bundle draws on them too. The tarballs are larger (511.8, 357.6 and 163.3 KiB packed)
 because their source maps embed the sources.
 
 To build the packages from a checkout, or to run them from source in your app, see

@@ -286,11 +286,17 @@
                                 "message": "@tapeplot/core does not use React."
                             },
                             {
-                                "group": ["@tapeplot/web", "@tapeplot/web/**", "@tapeplot/react", "@tapeplot/react/**"],
+                                "group": [
+                                    "@tapeplot/web",
+                                    "@tapeplot/web/**",
+                                    "@tapeplot/react",
+                                    "@tapeplot/react/**",
+                                    "@tapeplot/react-native"
+                                ],
                                 "message": "@tapeplot/core is the bottom layer and imports no other Tapeplot package."
                             },
                             {
-                                "group": ["**/web/src/**", "**/react/src/**"],
+                                "group": ["**/web/src/**", "**/react/src/**", "**/react-native/src/**"],
                                 "message": "A package imports another Tapeplot package by its name, never by a path into its source."
                             }
                         ]
@@ -310,11 +316,11 @@
                                 "message": "@tapeplot/web does not use React; the React bindings are @tapeplot/react."
                             },
                             {
-                                "group": ["@tapeplot/react", "@tapeplot/react/**"],
-                                "message": "@tapeplot/web imports only @tapeplot/core; @tapeplot/react is the layer above it."
+                                "group": ["@tapeplot/react", "@tapeplot/react/**", "@tapeplot/react-native"],
+                                "message": "@tapeplot/web imports only @tapeplot/core; the bindings are the layer above it."
                             },
                             {
-                                "group": ["**/core/src/**", "**/react/src/**"],
+                                "group": ["**/core/src/**", "**/react/src/**", "**/react-native/src/**"],
                                 "message": "A package imports another Tapeplot package by its name, never by a path into its source."
                             }
                         ]
@@ -330,7 +336,91 @@
                     {
                         "patterns": [
                             {
-                                "group": ["**/core/src/**", "**/web/src/**"],
+                                "group": ["react-native", "react-native/**", "react-native-webview", "@tapeplot/react-native"],
+                                "message": "@tapeplot/react is for the browser; the React Native bindings are @tapeplot/react-native."
+                            },
+                            {
+                                "group": ["**/core/src/**", "**/web/src/**", "**/react-native/src/**"],
+                                "message": "A package imports another Tapeplot package by its name, never by a path into its source."
+                            }
+                        ]
+                    }
+                ]
+            }
+        },
+        {
+            "files": ["packages/react-native/src/**/*.{ts,tsx,mts,cts}", "packages/boundary-fixtures/react-native/**/*.{ts,tsx,mts,cts}"],
+            "rules": {
+                "no-restricted-imports": [
+                    "error",
+                    {
+                        "patterns": [
+                            {
+                                "group": ["@tapeplot/web", "@tapeplot/web/**"],
+                                "allowTypeImports": true,
+                                "message": "The app's side has no page to draw on: it takes types from @tapeplot/web, and the chart page (page/) runs it."
+                            },
+                            {
+                                "group": ["react-dom", "react-dom/**", "@tapeplot/react", "@tapeplot/react/**"],
+                                "message": "@tapeplot/react-native runs in React Native, where there is no DOM."
+                            },
+                            {
+                                "group": ["**/page/**"],
+                                "message": "The chart page's program is built into the package as a document; the app's side never imports it."
+                            },
+                            {
+                                "group": ["**/core/src/**", "**/web/src/**", "**/react/src/**"],
+                                "message": "A package imports another Tapeplot package by its name, never by a path into its source."
+                            }
+                        ]
+                    }
+                ],
+                "no-restricted-globals": [
+                    "error",
+                    "window",
+                    "document",
+                    "navigator",
+                    "location",
+                    "localStorage",
+                    "sessionStorage",
+                    "getComputedStyle",
+                    "requestAnimationFrame",
+                    "Blob",
+                    "FileReader",
+                    "Image",
+                    "Element",
+                    "HTMLElement",
+                    "ResizeObserver",
+                    "atob",
+                    "btoa"
+                ]
+            }
+        },
+        {
+            "files": [
+                "packages/react-native/page/**/*.{ts,tsx,mts,cts}",
+                "packages/boundary-fixtures/react-native-page/**/*.{ts,tsx,mts,cts}"
+            ],
+            "rules": {
+                "no-restricted-imports": [
+                    "error",
+                    {
+                        "patterns": [
+                            {
+                                "group": [
+                                    "react",
+                                    "react/**",
+                                    "react-dom",
+                                    "react-dom/**",
+                                    "react-native",
+                                    "react-native-webview",
+                                    "@tapeplot/react",
+                                    "@tapeplot/react-native"
+                                ],
+                                "message": "The chart page is @tapeplot/web alone, in a WebView: it uses neither React nor React Native."
+                            },
+                            {
+                                "group": ["**/core/src/**", "**/web/src/**", "**/react/src/**"],
                                 "message": "A package imports another Tapeplot package by its name, never by a path into its source."
                             }
                         ]

@@ -87,6 +87,9 @@ const DEFAULT_CHART_ACCESS: Readonly<ChartAccessSettings>;
 // defaultDrawingOptions: function
 function defaultDrawingOptions<T extends DrawingTool>(tool: T): DrawingOptionsByTool[T];
 
+// describeJson: function
+function describeJson(value: unknown): string;
+
 // describeView: function
 function describeView(chart: DescribedChart, words?: ChartWords): string | null;
 
@@ -157,6 +160,9 @@ function evidenceTimes(evidence: StoryEvidence): number[];
 // ExactShapeSink: type
 type ExactShapeSink = (item: ShapeItem, style: number) => void;
 
+// FieldFailure: type
+type FieldFailure = (path: string, problem: string) => Error;
+
 // fitView: function
 function fitView(barCount: number, width: number, limits: SlotWidthLimits): TimeView;
 
@@ -206,6 +212,22 @@ function joinedColumnExtent(series: ValueSeries, first: number, last: number, ou
 
 // joinedFillExtent: function
 function joinedFillExtent(series: ValueSeries, first: number, last: number, out: PriceExtent): boolean;
+
+// JsonFields: class
+class JsonFields {
+    readonly path: string;
+    constructor(value: unknown, path: string, fail: FieldFailure, documentName: string);
+    has(key: string): boolean;
+    raw(key: string): unknown;
+    at(key: string): string;
+    string(key: string): string;
+    number(key: string, check?: (value: number) => string | null): number;
+    boolean(key: string): boolean;
+    oneOf<T extends string>(key: string, options: readonly T[]): T;
+    array(key: string): unknown[];
+    optional<T>(key: string, read: (key: string) => T): T | undefined;
+    done(): void;
+}
 
 // LABEL_GAP: const
 const LABEL_GAP = 3;

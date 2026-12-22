@@ -22,6 +22,17 @@ So before 1.0:
 A change to an internal entry alone needs neither: those entries are outside the promise, and the exact pins keep
 every sibling at the version it was built with.
 
+### Packages held back
+
+`@tapeplot/react-native` is built, tested and packed with the others, and no release publishes it yet. Two things hold
+it back, and both must change to release it:
+
+- `HELD_BACK` in `scripts/libraryPackages.ts` names its folder, so both release commands leave it out and say so;
+- its manifest says `"private": true`, so npm refuses it too. The build fails if a package held back does not say so.
+
+It still takes the version of the release, as it pins its siblings to theirs. When it is to be published, take the
+folder's name out of `HELD_BACK` and the line out of the manifest, and correct what the documentation says about npm.
+
 ## Who can release
 
 Publishing needs an npm account that is a member of the `tapeplot` organization, which owns the `@tapeplot` scope,
@@ -32,8 +43,8 @@ Node even under `bun run`, which would otherwise put Bun in Node's place.
 
 ## Releasing a version
 
-1. **Set the version.** In each of the three manifests (`packages/core`, `packages/web`,
-   `packages/react`), set `version`, and every dependency on a sibling (`"@tapeplot/core": "0.4.0"`), to the
+1. **Set the version.** In each manifest (`packages/core`, `packages/web`, `packages/react` and
+   `packages/react-native`), set `version`, and every dependency on a sibling (`"@tapeplot/core": "0.4.0"`), to the
    new version. The build refuses a pin that differs from the sibling's version.
 2. **Date the changelog.** In [CHANGELOG.md](../CHANGELOG.md), head the version's entries with the version and the
    day of publication, `## 0.4.0 - 2027-03-02`, in place of `Unreleased` (`## 0.4.0 - Unreleased` or
@@ -53,7 +64,7 @@ Node even under `bun run`, which would otherwise put Bun in Node's place.
 
 - the checkout is on `main`, no tracked file differs from the commit, and no untracked file sits in a package's folder,
   where it could enter the build (`bun run release:check -- --allow-branch` rehearses on another branch);
-- the three packages have one version, a plain `MAJOR.MINOR.PATCH`, and each pins its siblings to it;
+- the packages have one version, a plain `MAJOR.MINOR.PATCH`, and each pins its siblings to it;
 - the registry has none of the three at that version;
 - npm is signed in, as a member of the `tapeplot` organization;
 - the packages build, pack and pass the tarball inspection of `bun run pack:check` (see

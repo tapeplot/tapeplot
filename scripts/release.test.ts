@@ -1,5 +1,5 @@
 import { describe, expect, test } from 'bun:test';
-import type { LibraryManifest } from './libraryPackages.ts';
+import { libraryPackages, readJsonObject, type LibraryManifest } from './libraryPackages.ts';
 import {
     asksForAuthentication,
     changelogProblems,
@@ -23,6 +23,7 @@ import {
     readRegistry,
     readWorkingTree,
     rehearsalRegistryProblems,
+    releasedPackages,
     releasePlan,
     releaseVersion,
     stagedDifferences,
@@ -50,6 +51,25 @@ const MANIFESTS = [
     manifest('@tapeplot/web', '0.1.0', { '@tapeplot/core': '0.1.0' }),
     manifest('@tapeplot/react', '0.1.0', { '@tapeplot/core': '0.1.0', '@tapeplot/web': '0.1.0' })
 ];
+
+describe('the packages of a release', () => {
+    test('leave out those held back, whose manifests npm refuses too', () => {
+        const all = libraryPackages();
+        const { released, heldBack } = releasedPackages(all);
+        expect(released.map((library) => library.manifest.name)).toEqual(ORDER);
+        expect(heldBack).toEqual(['@tapeplot/react-native']);
+        for (const library of all.filter(({ manifest: { name } }) => heldBack.includes(name)))
+            expect(readJsonObject(`${library.dir}/package.json`).private).toBe(true);
+        // None of the released ones needs one that is not on the registry.
+        for (const { manifest: released } of releasedPackages(all).released)
+            expect(Object.keys({ ...released.dependencies, ...released.peerDependencies })).not.toContain(heldBack[0]);
+    });
+
+    test('and those held back have the version of the rest', () => {
+        const all = libraryPackages().map((library) => library.manifest);
+        expect(releaseVersion(all)).toBe(all[0]!.version);
+    });
+});
 
 const ok = (stdout = ''): CommandResult => ({ status: 0, stdout, stderr: '' });
 const failed = (stderr: string, stdout = ''): CommandResult => ({ status: 1, stdout, stderr });

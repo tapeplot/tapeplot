@@ -1,0 +1,70 @@
+{
+    "name": "@tapeplot/react-native",
+    "version": "0.5.0",
+    "private": true,
+    "description": "Tapeplot charts, live data and trade-story replays in a React Native app, with native controls.",
+    "keywords": [
+        "tapeplot",
+        "chart",
+        "financial-chart",
+        "candlestick",
+        "ohlc",
+        "market-data",
+        "trading",
+        "react-native",
+        "ios",
+        "android",
+        "webview",
+        "typescript"
+    ],
+    "license": "Apache-2.0",
+    "author": "Meteoric, LLC",
+    "repository": {
+        "type": "git",
+        "url": "git+https://github.com/tapeplot/tapeplot.git",
+        "directory": "packages/react-native"
+    },
+    "homepage": "https://tapeplot.dev",
+    "bugs": {
+        "url": "https://github.com/tapeplot/tapeplot/issues"
+    },
+    "type": "module",
+    "sideEffects": false,
+    "exports": {
+        ".": {
+            "tapeplot-source": "./src/index.ts",
+            "types": "./dist/index.d.ts",
+            "default": "./dist/index.js"
+        },
+        "./package.json": "./package.json"
+    },
+    "main": "./dist/index.js",
+    "types": "./dist/index.d.ts",
+    "files": [
+        "dist",
+        "README.md",
+        "LICENSE",
+        "NOTICE"
+    ],
+    "publishConfig": {
+        "access": "public"
+    },
+    "scripts": {
+        "prepack": "bun ../../scripts/requireBuild.ts"
+    },
+    "dependencies": {
+        "@tapeplot/core": "0.5.0",
+        "@tapeplot/web": "0.5.0"
+    },
+    "peerDependencies": {
+        "react": "^19.2.0",
+        "react-native": ">=0.85.0",
+        "react-native-webview": ">=14.0.0",
+        "@types/react": "^19.2.0"
+    },
+    "peerDependenciesMeta": {
+        "@types/react": {
+            "optional": true
+        }
+    }
+}

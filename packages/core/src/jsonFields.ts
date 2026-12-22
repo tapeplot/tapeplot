@@ -5,7 +5,7 @@
  */
 
 /** Makes the error a parser throws for the field at `path`, from the problem found there. */
-type FieldFailure = (path: string, problem: string) => Error;
+export type FieldFailure = (path: string, problem: string) => Error;
 
 /** A value written short for an error message: `nothing` for a missing value, JSON cut to 40 characters otherwise. */
 export function describeJson(value: unknown): string {

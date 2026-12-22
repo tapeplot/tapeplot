@@ -8,24 +8,28 @@ playground. [CONTRIBUTING.md](../CONTRIBUTING.md) lists the checks a change must
 | `packages/core`              | `@tapeplot/core`  | Trade stories, drawings, scenes, bar storage and price-scale math. No DOM.     |
 | `packages/web`               | `@tapeplot/web`   | The canvas renderer, drawing tools, replay, export and the themes.             |
 | `packages/react`             | `@tapeplot/react` | React components and hooks, the drawing controls and the story player.         |
+| `packages/react-native`      | held back         | The chart page for a WebView, and React Native components around it.           |
 | `packages/playground`        | not published     | Demo pages, the benchmark and the pixel tests. May import every package.       |
 | `packages/site`              | not published     | The site at tapeplot.dev, built to static files from the public entries alone. |
 | `packages/boundary-fixtures` | not published     | Files that break one rule each, and the test that proves the rules fire.       |
 | `examples`                   | not published     | The code the documentation includes, compiled and run by `bun test`.           |
+| `examples-native`            | not published     | An Expo app that runs `@tapeplot/react-native`, installed on its own.          |
 
 ## Rules
 
 1. `@tapeplot/core` uses no DOM APIs. Its tsconfig has no DOM library, so `window` and `document` do not compile, and
    lint bans React and React DOM imports there.
 2. Everything drawn over the bars goes through the scene renderer (`renderScene`).
-3. No runtime dependencies. React and React DOM stay peer dependencies of `@tapeplot/react`, and no package gains
-   another dependency.
+3. No runtime dependencies. React and React DOM stay peer dependencies of `@tapeplot/react`, and React, React Native
+   and `react-native-webview` of `@tapeplot/react-native`. No package gains another dependency.
 4. The packages ship their own styles and need no CSS framework.
 
 The packages are layered:
 
 - `@tapeplot/core` imports neither `@tapeplot/web` nor `@tapeplot/react`.
 - `@tapeplot/web` imports `@tapeplot/core` and does not import `@tapeplot/react` or React.
+- `@tapeplot/react-native` has two sides. The app's (`src/`) uses no DOM and takes only types from `@tapeplot/web`. The
+  chart page's (`page/`) uses `@tapeplot/web` and no React; the build puts it in the package as a document.
 - Packages import each other only by package name, never by a path into another package's source.
 
 The examples and the site use the public entries only, never an internal entry, and the site imports no package's
@@ -105,6 +109,16 @@ Every page's data is generated. Real market data never enters the repository (se
 font, so the pages name the story's fonts after fonts macOS has (Helvetica Neue for Space Grotesk, Menlo for
 JetBrains Mono).
 
+## The React Native package
+
+React Native is not installed in this repository. `packages/react-native/types/` declares the part of it the package
+uses, and the tests run the components on a stand-in. [`examples-native`](../examples-native/README.md) has the real one:
+run its type check after changing the package, and the app itself after changing the page, the canvas or the gestures.
+Anything a system does (ending a WebView's process, a list taking a touch, a screen reader) shows only there.
+
+The messages between the two sides are in `src/protocol.ts`. Both sides are built together, so a change to a message
+needs no older form kept. Raise `PROTOCOL_VERSION` when a message changes meaning.
+
 ## Building the packages
 
 Nothing needs a build to develop. The tests, the type check, the playground, the pixel tests and the benchmark all
@@ -122,7 +136,7 @@ package's `prepack` script refuses to pack a missing build or one older than the
 
 ### Packaging checks
 
-`bun run pack:check` builds, packs the three packages and proves that a project outside the repository can use them:
+`bun run pack:check` builds, packs the packages and proves that a project outside the repository can use them:
 
 - It inspects each tarball: only `dist/`, `package.json`, `README.md`, `LICENSE` and `NOTICE`; the Apache License 2.0
   unmodified; no test, playground or source file; and no import in a built file that names a path on this machine, a
@@ -134,6 +148,8 @@ package's `prepack` script refuses to pack a missing build or one older than the
   and an error made through an internal entry found to be instances of the classes the root exports.
 - It bundles the consumer with Vite (each package from its `dist/` entry, one copy of React), and checks the
   `tapeplot-source` condition in Bun, Vite and TypeScript.
+- It installs `@tapeplot/react-native` into a project of its own beside stand-ins for React Native, type-checks a
+  consumer, and renders it once to see that the chart page is in the package.
 
 It works in a new folder under the system's temporary folder (`TAPEPLOT_PACK_DIR` names another, which must have no
 `node_modules` above it), removed after a pass unless `--keep` is given. On a fresh machine, a frozen install can lack
@@ -194,6 +210,7 @@ What each entry exports is checked in, one file per entry, in [`api/`](../api):
 - `api/tapeplot-web.api.txt`
 - `api/tapeplot-web-internal.api.txt`
 - `api/tapeplot-react.api.txt`
+- `api/tapeplot-react-native.api.txt`
 
 A report lists every export of the entry, sorted by name. Each is under a line giving its name and kind, with its
 declaration as a user's editor sees it: read from the declarations the build writes, with comments, private class

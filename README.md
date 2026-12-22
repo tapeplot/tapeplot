@@ -13,6 +13,9 @@ and trade marks on a Canvas 2D context, and it has no runtime dependencies. It c
 | `@tapeplot/web`   | The canvas renderer, drawing tools, replay, PNG and MP4 export, and the themes. |
 | `@tapeplot/react` | React components and hooks, the drawing controls and the trade-story player.    |
 
+A fourth, [`@tapeplot/react-native`](docs/react-native.md), shows the same charts and replays in iOS and Android apps. It
+is in this repository but not on npm yet.
+
 ## Features
 
 - **Charts** support [filled candles, hollow candles and OHLC bars](docs/charts.md#price-bar-styles), line, area,
@@ -78,6 +81,7 @@ chart.addLine(0, { color: darkTheme.accent, width: 1.5 }).setValues(bars.map((ba
 - [Charts and panes](docs/charts.md): the viewport, panes, series, levels, price scales, events and linked charts.
 - [Themes and styling](docs/look.md): themes, color-blind presets, fonts, and how labels are laid out.
 - [React](docs/react.md): components, feeds, hooks and Content Security Policy.
+- [React Native](docs/react-native.md): charts and replays in a native app, and what they cost there. Not on npm yet.
 - [Drawings](docs/drawings.md): the tools, the document, undo and redo, and the React controls.
 - [Saved charts and commands](docs/editor.md): a chart as JSON you can save, commands, and one undo history.
 - [Trade story format](docs/replay.md): every field of a trade story, and companion charts.

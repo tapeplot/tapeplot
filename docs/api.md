@@ -12,6 +12,9 @@ own packages. Nothing else in a package can be imported: its `exports` field nam
 | `@tapeplot/web`   | The canvas renderer, drawing tools, replay, PNG and MP4 export, and the themes. |
 | `@tapeplot/react` | React components and hooks, the drawing controls and the trade-story player.    |
 
+`@tapeplot/react-native` has one entry, its root. It is not on npm yet, and the stability promise starts with its first
+release (see [React Native](react-native.md)).
+
 Each name is exported by one package only, the one that defines it: `@tapeplot/react` does not pass on what it uses
 from `@tapeplot/web`, nor `@tapeplot/web` what it uses from `@tapeplot/core`. Every export of a root has a doc comment
 saying what it is, in what units, what it returns and when it throws.

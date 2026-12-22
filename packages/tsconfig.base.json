@@ -19,7 +19,8 @@
             "@tapeplot/core/internal": ["./core/src/internal.ts"],
             "@tapeplot/web": ["./web/src/index.ts"],
             "@tapeplot/web/internal": ["./web/src/internal.ts"],
-            "@tapeplot/react": ["./react/src/index.ts"]
+            "@tapeplot/react": ["./react/src/index.ts"],
+            "@tapeplot/react-native": ["./react-native/src/index.ts"]
         }
     }
 }

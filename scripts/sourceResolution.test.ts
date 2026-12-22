@@ -1,7 +1,7 @@
 import { describe, expect, test } from 'bun:test';
 import path from 'node:path';
 import { createServer } from 'vite';
-import { libraryPackages, REPOSITORY_ROOT } from './libraryPackages.ts';
+import { libraryPackages, REPOSITORY_ROOT, runsInReactNative } from './libraryPackages.ts';
 
 /*
  * Inside this repository the packages are used as source, with no build step: Bun (the tests, the benchmark's runner)
@@ -10,10 +10,12 @@ import { libraryPackages, REPOSITORY_ROOT } from './libraryPackages.ts';
  * fails if any of those tools ever starts reading dist/ instead, which would hide source changes behind a stale build.
  */
 
-/** Every entry point of every package (`@tapeplot/core`, `@tapeplot/core/internal`, …) and the source it is. */
-const entries = libraryPackages().flatMap((library) =>
-    library.manifest.entries.map((entry) => ({ specifier: entry.specifier, source: path.join(library.dir, `src/${entry.stem}.ts`) }))
-);
+/** Every entry point (`@tapeplot/core`, `@tapeplot/core/internal`, …) of every package a browser runs, and the source it is. */
+const entries = libraryPackages()
+    .filter((library) => !runsInReactNative(library))
+    .flatMap((library) =>
+        library.manifest.entries.map((entry) => ({ specifier: entry.specifier, source: path.join(library.dir, `src/${entry.stem}.ts`) }))
+    );
 
 /** Folders whose files import the packages by name. */
 const IMPORTERS = [
@@ -28,7 +30,19 @@ const IMPORTERS = [
     'packages/playground/fixtures'
 ];
 
+/** The folders of @tapeplot/react-native, which uses the core and the canvas renderer alone. */
+const NATIVE_IMPORTERS = ['packages/react-native/src', 'packages/react-native/page', 'packages/react-native/test/apart'];
+
 describe('the packages resolve to their sources inside the repository', () => {
+    for (const importer of NATIVE_IMPORTERS) {
+        test(`under Bun, from ${importer}`, () => {
+            const from = path.join(REPOSITORY_ROOT, importer, 'importer.ts');
+            const used = entries.filter(({ specifier }) => /^@tapeplot\/(core|web)\b/.test(specifier));
+            expect(used).toHaveLength(4);
+            for (const { specifier, source } of used) expect(Bun.resolveSync(specifier, from)).toBe(source);
+        });
+    }
+
     for (const importer of IMPORTERS) {
         test(`under Bun, from ${importer}`, () => {
             const from = path.join(REPOSITORY_ROOT, importer, 'importer.ts');
