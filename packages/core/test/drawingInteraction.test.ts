@@ -141,6 +141,8 @@ function placementPoints(tool: DrawingTool): [number, number][] {
         [40, 103],
         [30, 106]
     ];
+    // The last point again finishes a polyline.
+    if (tool === 'polyline') return [...points, points[2]!];
     return points.slice(0, PLACEMENT_POINTS[tool]);
 }
 
@@ -153,7 +155,7 @@ describe('drawings are scoped to a pane', () => {
             h.space.pane = lower;
             h.editor.arm(tool);
             h.hover(h.x(20), h.y(97));
-            const priceOnly = tool === 'anchoredVwap' || tool === 'position';
+            const priceOnly = tool === 'anchoredVwap' || tool === 'position' || tool === 'regressionChannel';
             expect(h.preview()?.pane).toBe(priceOnly ? undefined : lower);
             for (const [slot, price] of placementPoints(tool)) h.click(h.x(slot), h.y(price));
             expect(h.drawings.map((drawing) => drawing.pane)).toEqual(priceOnly ? [] : [lower]);
@@ -235,22 +237,18 @@ describe('placing each tool', () => {
             expect(h.editor.selection).toBe(drawing!.id);
             h.editor.undo();
             expect(h.drawings).toHaveLength(0);
-            if (tool === 'callout') expect(h.editor.editing).toBeNull();
+            if (tool === 'callout' || tool === 'textNote') expect(h.editor.editing).toBeNull();
         });
 
         if (PLACEMENT_POINTS[tool] >= 2) {
             test(`${tool} by press, drag, release`, () => {
                 const h = new Harness();
                 h.editor.arm(tool);
-                const [[s1, p1], [s2, p2], third] = placementPoints(tool) as [
-                    [number, number],
-                    [number, number],
-                    [number, number] | undefined
-                ];
+                const [[s1, p1], [s2, p2], ...later] = placementPoints(tool) as [[number, number], [number, number], ...[number, number][]];
                 expect(h.drag(h.x(s1), h.y(p1), h.x(s2), h.y(p2))).toBe(true);
-                if (third) {
+                for (const [slot, price] of later) {
                     expect(h.drawings).toHaveLength(0);
-                    h.click(h.x(third[0]), h.y(third[1]));
+                    h.click(h.x(slot), h.y(price));
                 }
                 expect(h.drawings).toHaveLength(1);
                 const [drawing] = h.drawings;
@@ -273,6 +271,26 @@ describe('placing each tool', () => {
         expect(h.drawings[0]!.options).toEqual({ text: 'Breakout\nheld' });
     });
 
+    test('a text note takes one point, opens its text for editing, and keeps its size as the text changes', () => {
+        const h = new Harness();
+        h.editor.arm('textNote');
+        h.click(h.x(20), h.y(97));
+        const { id } = h.drawings[0]!;
+        expect(h.editor.editing).toBe(id);
+        h.editor.commitText('Gap\nfilled');
+        h.editor.apply({ type: 'update', id, changes: { options: { size: 'large' } } });
+        h.editor.editText(id);
+        h.editor.commitText('Gap filled');
+        expect(h.drawings[0]!.options).toEqual({ text: 'Gap filled', size: 'large' });
+        // A double click opens it again.
+        expect(h.editor.editing).toBeNull();
+        const event = { type: 'doubleClick', x: h.x(20) + 8, y: h.y(97) + 6, pointer: 'mouse' } as const;
+        expect(h.editor.handle(event, h.space, (x, y, pointer) => hitTestDrawings(h.drawn(), x, y, pointer)).handled).toBe(true);
+        expect(h.editor.editing).toBe(id);
+        h.editor.cancelText();
+        expect(() => new Harness(documentOf(everyTool())).editor.editText('zone')).toThrow(/not a callout or a text note/);
+    });
+
     test('a position’s second point sets its right edge and target, with the stop at half the distance', () => {
         const h = new Harness();
         h.editor.arm('position');
@@ -290,7 +308,7 @@ describe('placing each tool', () => {
         h.editor.arm('trendLine');
         h.click(h.x(20), h.y(97));
         expect(h.key('Escape')).toBe(true);
-        expect(h.drawings).toHaveLength(11);
+        expect(h.drawings).toHaveLength(DRAWING_TOOLS.length);
         expect(h.editor.tool).toBe('trendLine');
         expect(h.key('Escape')).toBe(true);
         expect(h.editor.tool).toBeNull();
@@ -324,6 +342,259 @@ describe('placing each tool', () => {
         h.click(h.x(10), h.y(104));
         expect(h.drawings).toHaveLength(2);
         expect(h.editor.tool).toBe('horizontalLine');
+    });
+});
+
+describe('placing a polyline', () => {
+    const armed = (...points: [number, number][]): Harness => {
+        const h = new Harness();
+        h.editor.arm('polyline');
+        for (const [slot, price] of points) h.click(h.x(slot), h.y(price));
+        return h;
+    };
+    const three: [number, number][] = [
+        [20, 97],
+        [30, 103],
+        [40, 99]
+    ];
+    const anchors = three.map(([slot, price]) => at(slot, price));
+
+    test('a double click ends it at the point it is on, without adding one', () => {
+        const h = armed(...three.slice(0, 2));
+        // The first click of the pair places the point and the second, a pixel off, ends the line.
+        h.click(h.x(40), h.y(99));
+        h.click(h.x(40) + 1, h.y(99) + 1);
+        expect(h.drawings).toHaveLength(1);
+        expect(h.drawings[0]!.anchors).toEqual(anchors);
+        const event = { type: 'doubleClick', x: h.x(40) + 1, y: h.y(99) + 1, pointer: 'mouse' } as const;
+        h.editor.handle(event, h.space, () => null);
+        expect(h.drawings).toHaveLength(1);
+        expect(h.editor.tool).toBeNull();
+        expect(h.editor.selection).toBe(h.drawings[0]!.id);
+        h.editor.undo();
+        expect(h.drawings).toHaveLength(0);
+        expect(h.editor.canUndo).toBe(false);
+    });
+
+    test('a double click on a slot wider than the reach ends it wherever on the slot it lands', () => {
+        const space = testSpace({ slotWidth: 80 });
+        const editor = new DrawingEditor({});
+        editor.arm('polyline');
+        const click = (x: number, y: number): void => {
+            for (const type of ['press', 'click'] as const)
+                editor.handle({ type, x, y, pointer: 'mouse', modifiers: NO_MODIFIERS }, space, () => null);
+        };
+        click(space.slotX(2), 100);
+        for (let n = 0; n < 2; n++) click(space.slotX(5) + 30, 200);
+        expect(editor.document.drawings[0]!.anchors.map((anchor) => anchor.time)).toEqual([at(2, 0).time, at(5, 0).time]);
+    });
+
+    test('Enter ends it with the points placed, not the one under the pointer', () => {
+        const h = armed(...three);
+        h.hover(h.x(60), h.y(105));
+        expect(h.preview()!.anchors).toHaveLength(4);
+        expect(h.key('Enter')).toBe(true);
+        expect(h.drawings[0]!.anchors).toEqual(anchors);
+        // With nothing being placed, Enter is the page's.
+        expect(h.key('Enter')).toBe(false);
+        h.editor.arm('polyline');
+        expect(h.key('Enter')).toBe(false);
+        h.editor.arm('trendLine');
+        h.click(h.x(10), h.y(100));
+        expect(h.key('Enter')).toBe(false);
+    });
+
+    test('one point is no line: the point again, or Enter, changes nothing and the tool stays armed', () => {
+        const h = armed([20, 97], [20, 97]);
+        expect(h.placed()).toBe(1);
+        expect(h.key('Enter')).toBe(true);
+        expect(h.placed()).toBe(1);
+        expect(h.drawings).toHaveLength(0);
+        h.click(h.x(30), h.y(103));
+        expect(h.key('Enter')).toBe(true);
+        expect(h.drawings[0]!.anchors).toEqual(anchors.slice(0, 2));
+    });
+
+    test('near the last point nothing more is shown, so what a click there ends is what is seen', () => {
+        const h = armed(...three);
+        h.hover(h.x(50), h.y(104));
+        expect(h.preview()!.anchors).toHaveLength(4);
+        h.hover(h.x(40) + 3, h.y(99) - 3);
+        expect(h.preview()!.anchors).toEqual(anchors);
+    });
+
+    test('press, drag and let go places the next point, and a drag back to the point it began at places none', () => {
+        const h = armed(three[0]!);
+        h.drag(h.x(30), h.y(103), h.x(40), h.y(99));
+        expect(h.placed()).toBe(3);
+        h.drag(h.x(50), h.y(104), h.x(50) + 2, h.y(104));
+        expect(h.placed()).toBe(4);
+        h.key('Enter');
+        expect(h.drawings[0]!.anchors).toEqual([...anchors, at(50, 104)]);
+    });
+
+    test('Escape drops the points and then puts the tool down; keep drawing starts another', () => {
+        const h = armed(...three);
+        expect(h.key('Escape')).toBe(true);
+        expect(h.preview()).toBeNull();
+        expect(h.editor.tool).toBe('polyline');
+        h.key('Escape');
+        expect(h.editor.tool).toBeNull();
+        const kept = new Harness();
+        kept.editor.setSwitches({ keepDrawing: true });
+        kept.editor.arm('polyline');
+        for (const [slot, price] of [...three, three[2]!]) kept.click(kept.x(slot), kept.y(price));
+        expect(kept.drawings).toHaveLength(1);
+        expect(kept.editor.tool).toBe('polyline');
+        expect(kept.placed()).toBe(0);
+    });
+
+    test('Shift holds a point level with the one before it, placing and dragging', () => {
+        const h = armed([20, 97], [30, 103]);
+        h.click(h.x(40), h.y(99), SHIFT);
+        h.key('Enter');
+        expect(h.drawings[0]!.anchors[2]).toEqual(at(40, 103));
+        h.drag(h.x(20), h.y(97), h.x(15), h.y(95), { modifiers: SHIFT });
+        expect(h.drawings[0]!.anchors[0]).toEqual(at(15, 103));
+        h.drag(h.x(30), h.y(103), h.x(30), h.y(100));
+        expect(h.drawings[0]!.anchors).toEqual([at(15, 103), at(30, 100), at(40, 103)]);
+    });
+
+    test('the 500th point ends it', () => {
+        const h = new Harness();
+        h.editor.arm('polyline');
+        // Up and down between two slots far enough apart that no point is on the last.
+        for (let i = 0; i < 499; i++) h.click(h.x(i % 2 ? 60 : 20), h.y(92 + (i % 16)));
+        expect(h.placed()).toBe(499);
+        h.click(h.x(60), h.y(108));
+        expect(h.drawings[0]!.anchors).toHaveLength(500);
+        expect(h.editor.tool).toBeNull();
+    });
+
+    test('a finger ends it by lifting on the last point, and can drag onto it', () => {
+        const spot = (h: Harness, [slot, price]: [number, number]): [number, number] => [h.x(slot), h.y(price)];
+        for (const ending of ['tap', 'drag'] as const) {
+            const h = new Harness();
+            h.editor.arm('polyline');
+            h.finger([spot(h, three[0]!), spot(h, three[1]!)]);
+            expect(h.placed()).toBe(2);
+            h.finger([spot(h, three[2]!)]);
+            expect(h.placed()).toBe(3);
+            const last = spot(h, three[2]!);
+            const near: [number, number] = [last[0] + 12, last[1] - 12];
+            h.finger(ending === 'tap' ? [near] : [spot(h, [70, 95]), near], { lift: false });
+            expect(h.preview()!.anchors).toEqual(anchors);
+            h.finger(ending === 'tap' ? [near] : [spot(h, [70, 95]), near]);
+            expect(h.drawings[0]!.anchors).toEqual(anchors);
+            expect(h.editor.state.captured).toBe(false);
+        }
+    });
+
+    test('a finger on the only point changes nothing', () => {
+        const h = new Harness();
+        h.editor.arm('polyline');
+        for (let n = 0; n < 2; n++) h.finger([[h.x(20), h.y(97)]]);
+        expect(h.placed()).toBe(1);
+        expect(h.drawings).toHaveLength(0);
+    });
+});
+
+describe('moving the newer tools', () => {
+    const select = (tool: DrawingTool): Harness => {
+        const h = new Harness(documentOf([everyTool().find((drawing) => drawing.tool === tool)!]));
+        h.editor.select(tool);
+        return h;
+    };
+    const anchorsOf = (h: Harness) => h.drawings[0]!.anchors;
+
+    test('a handle moves its own point', () => {
+        for (const [tool, handle] of [
+            ['extendedLine', 1],
+            ['arrow', 0],
+            ['horizontalRay', 0],
+            ['polyline', 2],
+            ['ellipse', 1],
+            ['pitchfork', 2],
+            ['fibExtension', 2],
+            ['textNote', 0]
+        ] as const) {
+            const h = select(tool);
+            const before = structuredClone(anchorsOf(h));
+            const spot = h.drawn()[0]!.primitives.find((p) => p.kind === 'handle' && p.handle === handle)!;
+            if (spot.kind !== 'handle') throw new Error('Not a handle');
+            h.drag(spot.x, spot.y, h.x(44), h.y(99));
+            expect(anchorsOf(h)[handle], tool).toEqual(at(44, 99));
+            for (const [i, anchor] of before.entries()) if (i !== handle) expect(anchorsOf(h)[i], tool).toEqual(anchor);
+            h.editor.undo();
+            expect(anchorsOf(h)).toEqual(before);
+            h.editor.redo();
+            expect(anchorsOf(h)[handle]).toEqual(at(44, 99));
+        }
+    });
+
+    test('an ellipse’s other corners move one side of each anchor, as a zone’s do', () => {
+        const h = select('ellipse');
+        h.drag(h.x(34), h.y(96), h.x(30), h.y(98));
+        expect(anchorsOf(h)).toEqual([at(30, 92), at(48, 98)]);
+        h.drag(h.x(48), h.y(92), h.x(50), h.y(91));
+        expect(anchorsOf(h)).toEqual([at(30, 91), at(50, 98)]);
+    });
+
+    test('Shift holds an end of an extended line or an arrow level with the other', () => {
+        const h = select('arrow');
+        h.drag(h.x(82), h.y(97), h.x(88), h.y(99), { modifiers: SHIFT });
+        expect(anchorsOf(h)[1]).toEqual(at(88, 93));
+        const placed = new Harness();
+        placed.editor.arm('extendedLine');
+        placed.click(placed.x(10), placed.y(98));
+        placed.click(placed.x(30), placed.y(104), SHIFT);
+        expect(anchorsOf(placed)).toEqual([at(10, 98), at(30, 98)]);
+    });
+
+    test('a regression channel moves through time only: its body, its handles and the arrow keys', () => {
+        const h = select('regressionChannel');
+        const line = h.drawn()[0]!.primitives.filter((p) => p.kind === 'line')[1]!;
+        const middle = [(line.x1 + line.x2) / 2, (line.y1 + line.y2) / 2] as const;
+        h.drag(...middle, middle[0] + 80, middle[1] + 50);
+        expect(anchorsOf(h)).toEqual([at(30, 100), at(70, 100)]);
+        const [handle] = h.drawn()[0]!.primitives.filter((p) => p.kind === 'handle');
+        h.drag(handle!.x, handle!.y, h.x(25), h.y(92));
+        expect(anchorsOf(h)).toEqual([at(25, 100), at(70, 100)]);
+        h.key('ArrowRight');
+        expect(anchorsOf(h)).toEqual([at(26, 100), at(71, 100)]);
+        expect(h.key('ArrowUp')).toBe(true);
+        expect(anchorsOf(h)).toEqual([at(26, 100), at(71, 100)]);
+        // Up and down were no steps of undo.
+        h.editor.undo();
+        expect(anchorsOf(h)).toEqual([at(25, 100), at(70, 100)]);
+    });
+
+    test('a body drag moves every point of the others by the same slots and pixels, on a log scale too', () => {
+        for (const log of [false, true]) {
+            const space = testSpace({ log });
+            for (const tool of [
+                'extendedLine',
+                'horizontalRay',
+                'arrow',
+                'polyline',
+                'ellipse',
+                'pitchfork',
+                'fibExtension',
+                'textNote'
+            ] as const) {
+                const drawing = everyTool().find((each) => each.tool === tool)!;
+                const editor = new DrawingEditor({ document: documentOf([drawing]) });
+                const hit = () => ({ id: tool, handle: null });
+                const event = { x: 300, y: 200, pointer: 'mouse', modifiers: NO_MODIFIERS } as const;
+                editor.handle({ type: 'press', ...event }, space, hit);
+                editor.handle({ type: 'drag', phase: 'start', ...event, canceled: false }, space, hit);
+                editor.handle({ type: 'drag', phase: 'end', ...event, x: 324, y: 190, canceled: false }, space, hit);
+                for (const [i, anchor] of editor.document.drawings[0]!.anchors.entries()) {
+                    expect(anchor.time - drawing.anchors[i]!.time).toBe(3 * MINUTE);
+                    expect(space.priceY(anchor.price) - space.priceY(drawing.anchors[i]!.price)).toBeCloseTo(-10, 0);
+                }
+            }
+        }
     });
 });
 

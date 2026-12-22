@@ -64,6 +64,9 @@ The rule covers the bars, the forming bar, the price range used to fit the scale
 live result and the captions. Labels and the decision card are placed using only what the frame draws, so where they
 go tells nothing of what comes next.
 
+Drawings that are worked out from bars (a regression channel, an anchored VWAP, a position's outcome) read only the bars
+the chart holds, which in a replay end at the cursor. See [Anchors and scales](drawings.md#anchors-and-scales).
+
 The storyboard itself is the exception, on purpose. Chapter titles and times, the camera, and where the chapter badge
 goes are written with hindsight. They decide only when and where to look, never what is shown.
 

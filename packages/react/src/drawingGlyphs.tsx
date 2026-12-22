@@ -46,10 +46,23 @@ const PATHS: Readonly<Record<DrawingGlyphName, ReactNode>> = {
             {dot(3.5, 12.5)}
         </>
     ),
+    extendedLine: (
+        <>
+            <path d="M1.5 14.5l13-13" />
+            {dot(5, 11)}
+            {dot(11, 5)}
+        </>
+    ),
     horizontalLine: (
         <>
             <path d="M1.5 8h13" />
             {dot(8, 8)}
+        </>
+    ),
+    horizontalRay: (
+        <>
+            <path d="M3 8h11M11.5 5.5L14 8l-2.5 2.5" />
+            {dot(3, 8)}
         </>
     ),
     verticalLine: (
@@ -58,14 +71,46 @@ const PATHS: Readonly<Record<DrawingGlyphName, ReactNode>> = {
             {dot(8, 8)}
         </>
     ),
+    arrow: (
+        <>
+            <path d="M3 13l6.5-6.5" />
+            <path d="M13.5 2.5l-2 7-5-5z" fill="currentColor" strokeWidth={1} strokeLinejoin="round" />
+        </>
+    ),
+    polyline: (
+        <>
+            <path d="M2.5 12.5L6 5.5l4 4 3.5-6" strokeLinejoin="round" />
+            {dot(2.5, 12.5)}
+            {dot(6, 5.5)}
+            {dot(10, 9.5)}
+            {dot(13.5, 3.5)}
+        </>
+    ),
     zone: <rect x={2.5} y={4.5} width={11} height={7} rx={0.5} />,
+    ellipse: <ellipse cx={8} cy={8} rx={6} ry={4.25} />,
     parallelChannel: (
         <>
             <path d="M1.5 10.5l9-6" />
             <path d="M5.5 13.5l9-6" />
         </>
     ),
+    regressionChannel: (
+        <>
+            <path d="M1.5 8l13-6" />
+            <path d="M1.5 14l13-6" />
+            {dot(4.5, 10)}
+            {dot(8, 7)}
+            {dot(11.5, 6.5)}
+        </>
+    ),
+    pitchfork: <path d="M1.5 8h13M5.5 3v10M5.5 3h9M5.5 13h9" />,
     fibRetracement: <path d="M2 3h12M2 6.5h9M2 9.5h11M2 13h12" />,
+    fibExtension: (
+        <>
+            <path d="M1.5 13.5l3-7 2.5 4" strokeLinejoin="round" />
+            <path d="M9 10.5h5.5M9 7h5.5M9 2.5h5.5" />
+        </>
+    ),
     position: (
         <>
             <rect x={2.5} y={2.5} width={11} height={11} rx={0.5} />
@@ -80,6 +125,7 @@ const PATHS: Readonly<Record<DrawingGlyphName, ReactNode>> = {
     ),
     ruler: <path d="M2 10.5l8.5-8.5 3.5 3.5L5.5 14zM5 9.5l1.25 1.25M7 7.5l1.25 1.25M9 5.5l1.25 1.25" strokeLinejoin="round" />,
     callout: <path d="M2.5 3.5h11v7h-6l-3 3v-3h-2z" strokeLinejoin="round" />,
+    textNote: <path d="M3.5 5V3h9v2M8 3v10M6.25 13h3.5" />,
     magnet: <path d="M4 2.5v5.5a4 4 0 0 0 8 0V2.5M4 5.5h2.5M9.5 5.5H12M6.5 2.5v5.5a1.5 1.5 0 0 0 3 0V2.5" />,
     keepDrawing: (
         <>

@@ -10,6 +10,7 @@ import {
     type ChartLayout
 } from '../src/index';
 import { everyField, lineOf, paneOf, studyOf } from './chartFixtures';
+import { schemaRefusal } from './commandAgreement';
 
 const layoutOf = (...panes: ChartLayout['panes']): ChartLayout => ({ version: 1, panes });
 
@@ -141,6 +142,22 @@ describe('a chart layout', () => {
             /__proto__/
         ]
     ];
+    /** What only the chart refuses: rules between fields that a schema cannot say, and what JSON cannot hold. */
+    const beyondSchema = [
+        'a repeated pane',
+        'a repeated study',
+        'a repeated series',
+        'a reversed range',
+        'padding with no room',
+        'a band upside down',
+        'an infinite setting',
+        'a date as a setting'
+    ];
+    test('is refused by the schema of the commands for the same faults, but for those only the chart can see', () => {
+        const taken = refused.filter(([, layout]) => schemaRefusal({ type: 'replaceLayout', layout }).length === 0);
+        expect(taken.map(([what]) => what)).toEqual(beyondSchema);
+    });
+
     for (const [what, value, path, message] of refused) {
         test(`refuses ${what}, naming the field`, () => {
             let caught: unknown;
@@ -195,7 +212,10 @@ describe('a chart view and state', () => {
 
 describe('a command read from JSON', () => {
     test('names what is wrong, inside a batch too', () => {
-        const wrong = (command: unknown, message: string): void => expect(() => parseChartCommand(command)).toThrow(message);
+        const wrong = (command: unknown, message: string): void => {
+            expect(() => parseChartCommand(command)).toThrow(message);
+            expect(schemaRefusal(command)).not.toEqual([]);
+        };
         wrong({ type: 'explode' }, 'command.type must be one of addPane');
         wrong({ type: 'addStudy', study: studyOf('a') }, 'takes either a pane or a newPane');
         wrong({ type: 'addStudy', study: studyOf('a'), pane: 'main', newPane: {} }, 'takes either a pane or a newPane');

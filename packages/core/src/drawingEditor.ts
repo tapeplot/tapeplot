@@ -1,7 +1,8 @@
 import { applyDrawingCommand, type DrawingCommand } from './drawingCommands';
 import {
     EMPTY_DRAWING_DOCUMENT,
-    MAX_CALLOUT_TEXT,
+    MAX_DRAWING_TEXT,
+    isTextDrawing,
     parseDrawingDocument,
     type Drawing,
     type DrawingDocument,
@@ -167,7 +168,7 @@ export class DrawingEditor {
         if (owner && this.controlled)
             throw new Error('These drawings are controlled by a host that passes their document, so they cannot have an owner');
         this.owner?.release();
-        // A draft, selection or callout edit belongs to the old owner, even if the new one reuses its ids.
+        // A draft, selection or text edit belongs to the old owner, even if the new one reuses its ids.
         if ((owner || this.owner) && this.interaction !== IDLE_STATE) this.setInteraction(IDLE_STATE);
         this.history.clear();
         this.pending = [];
@@ -335,29 +336,29 @@ export class DrawingEditor {
         return this.interaction;
     }
 
-    /** The callout whose text is being edited, or null. */
+    /** The callout or text note whose text is being edited, or null. */
     get editing(): string | null {
         return this.interaction.editing;
     }
 
-    /** Starts editing a callout's text. Throws for an id that is not a callout. */
+    /** Starts editing a callout's or a text note's text. Throws for an id that is neither. */
     editText(id: string): void {
         const drawing = this.find(id);
-        if (!drawing || drawing.tool !== 'callout') throw new Error(`"${id}" is not a callout in the document`);
+        if (!drawing || !isTextDrawing(drawing)) throw new Error(`"${id}" is not a callout or a text note in the document`);
         this.setInteraction({ ...this.interaction, selection: id, editing: id });
     }
 
     /**
      * Ends editing with new text, as one step of history. Text that is blank or unchanged changes nothing; text longer
-     * than a callout holds is cut to it.
+     * than a drawing holds is cut to it.
      */
     commitText(text: string): void {
         const id = this.interaction.editing;
-        if (id === null) throw new Error('No callout is being edited');
+        if (id === null) throw new Error('No text is being edited');
         this.setInteraction({ ...this.interaction, editing: null });
         const drawing = this.find(id);
-        if (!drawing || drawing.tool !== 'callout') return;
-        const next = text.slice(0, MAX_CALLOUT_TEXT);
+        if (!drawing || !isTextDrawing(drawing)) return;
+        const next = text.slice(0, MAX_DRAWING_TEXT);
         if (next.trim() === '' || next === drawing.options.text) return;
         this.apply({ type: 'update', id, changes: { options: { text: next } } });
     }

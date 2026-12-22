@@ -24,7 +24,7 @@ is in this repository but not on npm yet.
 - **Sharing**: a copy of a story for a link, with size and money removed, and optionally the strategy, rules and prices.
 - **Blind play**: a story played up to the decision with the trade hidden, until the viewer makes a call.
 - **Export**: a story as a PNG still or an H.264 MP4 clip, on the page or in a worker.
-- **Drawing tools** include eleven tools on price charts and nine on [indicator panes](docs/drawings.md#indicator-panes).
+- **Drawing tools** include twenty tools on price charts and seventeen on [indicator panes](docs/drawings.md#indicator-panes).
   The React [drawing manager](docs/react.md#drawing-manager) lists drawings by pane and shares the chart's undo and redo history.
 - **React**: components for charts, panes and series, and live updates that skip React rendering.
 - **Screen readers**: every chart has a name, a description of what is in view, and keyboard read-out of bars.

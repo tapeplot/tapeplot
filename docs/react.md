@@ -113,6 +113,7 @@ on each pane. Select a row to select that drawing on the chart, or select it aga
 move it one place toward the front or back of its pane. A lock prevents dragging. Hiding a drawing keeps it in the
 document, and the panel's eye switch hides the whole chart's drawings without changing those individual choices.
 Use Up and Down to move between drawings and Left and Right to move between a drawing's controls.
+Each pane's drawings stand under its `id`; give `paneName` to head them with a name of your own.
 
 The panel shares the chart's undo and redo history. With `<EditorChart>`, this includes changes to the rest of the
 chart. Set `readOnly` for a list that follows the selection and offers no controls. This applies only to the panel.

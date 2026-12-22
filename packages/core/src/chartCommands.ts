@@ -103,7 +103,8 @@ export interface ChartContents {
     readonly drawings: DrawingDocument;
 }
 
-type CommandType = ChartCommand['type'] | ChartAction['type'];
+/** The `type` of any command or action. */
+export type ChartCommandType = ChartCommand['type'] | ChartAction['type'];
 
 const COMMAND = 'a chart command';
 
@@ -121,7 +122,8 @@ const LAYOUT_TYPES: readonly LayoutCommand['type'][] = [
     'replaceLayout'
 ];
 const ACTION_TYPES: readonly ChartAction['type'][] = ['undo', 'redo', 'setView', 'selectDrawing', 'armTool', 'showCrosshair'];
-const TYPES: readonly CommandType[] = [...LAYOUT_TYPES, 'drawings', 'batch', ...ACTION_TYPES];
+/** Every type `parseChartCommand` reads. */
+export const CHART_COMMAND_TYPES: readonly ChartCommandType[] = [...LAYOUT_TYPES, 'drawings', 'batch', ...ACTION_TYPES];
 
 /** Whether a message is an action rather than a command. */
 export const isAction = (message: ChartCommand | ChartAction): message is ChartAction =>
@@ -225,7 +227,7 @@ function readAction(fields: StateFields, type: ChartAction['type']): ChartAction
 
 const isOneOf = <T extends string>(types: readonly T[], type: string): type is T => types.includes(type as T);
 
-function readMessage(value: unknown, path: string, types: readonly CommandType[]): ChartCommand | ChartAction {
+function readMessage(value: unknown, path: string, types: readonly ChartCommandType[]): ChartCommand | ChartAction {
     const fields = new StateFields(value, path, COMMAND);
     const type = fields.oneOf('type', types);
     const read = (): ChartCommand | ChartAction => {
@@ -235,7 +237,9 @@ function readMessage(value: unknown, path: string, types: readonly CommandType[]
             const at = fields.at('command');
             return { type, command: readingDrawings('command', at, () => parseDrawingCommand(fields.raw('command'))) };
         }
-        const commands = fields.list('commands', CHART_LAYOUT_LIMITS.batch, (command, at) => readMessage(command, at, BATCHED));
+        const commands = fields.list('commands', CHART_LAYOUT_LIMITS.batch, (command, at) =>
+            readMessage(command, at, BATCHED_COMMAND_TYPES)
+        );
         return { type: 'batch', commands: commands as BatchCommand['commands'] };
     };
     const message = read();
@@ -244,7 +248,7 @@ function readMessage(value: unknown, path: string, types: readonly CommandType[]
 }
 
 /** What a batch holds: changes, and no batch of its own. */
-const BATCHED: readonly CommandType[] = [...LAYOUT_TYPES, 'drawings'];
+export const BATCHED_COMMAND_TYPES: readonly ChartCommandType[] = [...LAYOUT_TYPES, 'drawings'];
 
 /**
  * Checks a command or an action read from JSON, as an agent or a remote control sends one, and returns it typed; throws a
@@ -252,7 +256,7 @@ const BATCHED: readonly CommandType[] = [...LAYOUT_TYPES, 'drawings'];
  * against what they change. `ChartEditor.dispatch` makes all of these checks itself.
  */
 export function parseChartCommand(value: unknown): ChartCommand | ChartAction {
-    return readMessage(value, 'command', TYPES);
+    return readMessage(value, 'command', CHART_COMMAND_TYPES);
 }
 
 function without<T>(items: readonly T[], index: number): T[] {

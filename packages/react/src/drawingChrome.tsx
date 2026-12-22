@@ -128,6 +128,40 @@ export function controlsFrame(theme: ChartTheme, fontFamily: string, vertical: b
     };
 }
 
+/** How deep the shade is that shows a scrolling group goes on past its edge, in CSS pixels. */
+const SCROLL_SHADE = 18;
+
+/**
+ * The style of a group of controls in a frame that may be shorter than it: the group shrinks to the room there is and
+ * scrolls along its direction with no scroll bar, and a shade at an edge shows that more buttons lie past it. Each shade
+ * is under a cover that scrolls with the buttons, so it shows only at an edge with something past it, and a group that
+ * fits has none.
+ */
+export function scrollingControls(theme: ChartTheme, vertical: boolean): CSSProperties {
+    const [start, end] = vertical ? ['top', 'bottom'] : ['left', 'right'];
+    const shade = (edge: string): string => `linear-gradient(to ${edge}, transparent, ${theme.chipLine})`;
+    const cover = (edge: string): string => `linear-gradient(to ${edge}, transparent, ${theme.panel} 50%)`;
+    const size = (depth: number): string => (vertical ? `100% ${depth}px` : `${depth}px 100%`);
+    return {
+        display: 'flex',
+        flexDirection: vertical ? 'column' : 'row',
+        alignItems: 'center',
+        gap: DRAWING_CHROME.gap,
+        minWidth: 0,
+        minHeight: 0,
+        overscrollBehavior: 'contain',
+        scrollbarWidth: 'none',
+        ...(vertical ? { overflowY: 'auto' } : { overflowX: 'auto' }),
+        background: [
+            `${cover(start)} ${start} / ${size(2 * SCROLL_SHADE)} no-repeat local`,
+            `${cover(end)} ${end} / ${size(2 * SCROLL_SHADE)} no-repeat local`,
+            `${shade(start)} ${start} / ${size(SCROLL_SHADE)} no-repeat scroll`,
+            `${shade(end)} ${end} / ${size(SCROLL_SHADE)} no-repeat scroll`,
+            theme.panel
+        ].join(', ')
+    };
+}
+
 interface IconButtonProps {
     glyph: DrawingGlyphName;
     /** The button's name, read out and shown as its tooltip. */
@@ -164,11 +198,11 @@ export function IconButton({ glyph, label, shortcut, pressed, disabled, danger, 
     );
 }
 
-/** A thin line between groups of buttons, across the direction they run in. */
-export function Separator({ vertical }: { vertical: boolean }): ReactNode {
+/** A thin line between groups of buttons, across the direction they run in: a button long, or `full` for the groups' whole height. */
+export function Separator({ vertical, full = false }: { vertical: boolean; full?: boolean }): ReactNode {
     const style: CSSProperties = vertical
         ? { width: DRAWING_CHROME.button - 8, height: 1, margin: `${DRAWING_CHROME.groupGap / 2}px 0` }
-        : { width: 1, height: DRAWING_CHROME.button - 8, margin: `0 ${DRAWING_CHROME.groupGap / 2}px` };
+        : { width: 1, height: full ? 'auto' : DRAWING_CHROME.button - 8, margin: `0 ${DRAWING_CHROME.groupGap / 2}px` };
     return <div role="separator" aria-orientation={vertical ? 'horizontal' : 'vertical'} style={style} />;
 }
 

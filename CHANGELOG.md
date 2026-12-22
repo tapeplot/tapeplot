@@ -8,12 +8,41 @@ and each such change is listed here (see [docs/api.md](docs/api.md)).
 
 ### Added
 
+- Nine drawing tools, which makes twenty: extended line, horizontal ray, arrow, polyline, ellipse, regression channel,
+  Andrews pitchfork, Fibonacci extension and text note. `DrawingTool` and `Drawing` have a member for each, and the new
+  option types are `ExtendedLineOptions`, `HorizontalRayOptions`, `ArrowOptions`, `PolylineOptions`, `EllipseOptions`,
+  `RegressionChannelOptions`, `PitchforkOptions` and `TextNoteOptions`. See [Drawings](docs/drawings.md).
+- A polyline takes up to 500 points. A double click, Enter, or a click or tap on its last point finishes it.
+- A regression channel fits its line and bands to the bars the chart holds, so in a replay it never uses a bar after the
+  cursor.
+- The toolbar has buttons for a regression channel's deviations and a text note's size.
+- `<DrawingManager>` takes `paneName`, the heading of each pane's drawings, for panes whose ids are not names.
+- `chartCommandSchema()` in `@tapeplot/core` gives the JSON Schema (draft 2020-12) of every chart command and action, with
+  a description of each field, to generate a form, a client or a remote control from. `chartCommandToolSchema()` gives it
+  in the shape a tool for an AI agent needs. Both take a list of command types to describe only some.
+  `JsonSchema`, `ChartCommandToolSchema` and `ChartCommandType` are their types. An app that imports neither function
+  carries none of it. See [A schema for agents and remote controls](docs/editor.md#a-schema-for-agents-and-remote-controls).
 - `@tapeplot/react-native` shows charts and trade-story replays in a React Native app, with native controls, companion
   charts and blind play ([React Native](docs/react-native.md)). It is in the repository but not on npm: releases leave
   it out for now.
 
+Drawings saved by 0.5 load unchanged and the document stays version 1. Readers of 0.5 and earlier refuse a whole document
+that holds one of the new tools, with an error that names it. Upgrade every reader before saving them.
+
+### Changed
+
+- The rail at the left ends above the time axis, with the floating toolbar too, and its tools scroll when the chart is
+  too short for all the buttons. A shade shows that there is more past an edge. Magnet, keep drawing, hide all and remove
+  all do not scroll: they stay in view under the tools, or beside them in a short chart. Beside docked controls, a rail
+  along the top is one row whose tools scroll sideways instead of wrapping.
+- `drawingToolAllowed` returns false for a regression channel on an indicator pane, as for position and anchored VWAP.
+- `DrawingTextEditRequest`, `<CalloutEditor>` and the toolbar's Edit text serve text notes as well as callouts.
+- Code that switches over every `DrawingTool`, or keeps a `Record<DrawingTool, ...>`, needs the nine new tools.
+
 ### Fixed
 
+- The selected drawing's toolbar is hidden while a tool is armed. The floating one covered part of the chart, and a click
+  there did not place the point.
 - A drawing or a pan ends where the finger or the mouse was released, even when the browser reported no movement there
   first. Drawings could end short in an Android WebView with slow frames.
 

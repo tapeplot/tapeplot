@@ -11,6 +11,7 @@ import {
     type DrawingTool
 } from '../src/index';
 import { defaultDrawingOptions } from '../src/drawingDocument';
+import { RegressionFit } from '../src/regressionFit';
 import { anchorSlot, slotOpenTime } from '../src/drawingAnchors';
 import type { GeometryInput } from '../src/drawingGeometry';
 
@@ -138,6 +139,14 @@ export function geometryInput(space: DrawingSpace & { series: BarSeries }): Geom
                 vwap.setAnchor(anchorBar);
                 vwap.sync(space.series);
                 return vwap;
+            },
+            regression: (_drawing, from, to) => {
+                const fit = new RegressionFit();
+                // The middle of the pane is at the middle price of a linear scale, and below it on a log one.
+                const middle = space.yToPrice(space.height / 2);
+                const log = Math.abs(middle - (space.yToPrice(0) + space.yToPrice(space.height)) / 2) > 1e-9;
+                fit.sync(space.series, from, to, log);
+                return fit;
             }
         }
     };
@@ -151,6 +160,8 @@ export function everyTool(): Drawing[] {
     const make = (tool: DrawingTool, anchors: DrawingAnchor[]): Drawing => createDrawing(tool, tool, anchors, MINUTE);
     const callout = make('callout', [at(60, 96), at(64, 106)]);
     const withText = { ...callout, options: { ...defaultDrawingOptions('callout'), text: 'Breakout\nsecond line' } } as Drawing;
+    const textNote = make('textNote', [at(85, 108)]);
+    const note = { ...textNote, options: { ...defaultDrawingOptions('textNote'), text: 'Range\nhigh' } } as Drawing;
     return [
         make('trendLine', [at(5, 95), at(30, 105)]),
         make('ray', [at(10, 92), at(20, 94)]),
@@ -162,7 +173,16 @@ export function everyTool(): Drawing[] {
         make('position', [at(30, 100), at(60, 98), at(60, 104)]),
         make('anchoredVwap', [at(15, 100)]),
         make('ruler', [at(70, 97), at(90, 103)]),
-        withText
+        withText,
+        make('extendedLine', [at(55, 97), at(75, 99)]),
+        make('horizontalRay', [at(62, 94)]),
+        make('arrow', [at(72, 93), at(82, 97)]),
+        make('polyline', [at(8, 104), at(16, 107), at(24, 103), at(32, 108)]),
+        make('ellipse', [at(34, 92), at(48, 96)]),
+        make('regressionChannel', [at(20, 100), at(60, 100)]),
+        make('pitchfork', [at(50, 95), at(58, 101), at(62, 97)]),
+        make('fibExtension', [at(55, 95), at(65, 101), at(70, 98)]),
+        note
     ];
 }
 

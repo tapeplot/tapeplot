@@ -44,22 +44,6 @@ const BLIND_WORDS: {
     readonly unavailable: 'This trade cannot be played blind: its replay shows nothing before the trade was decided.';
 };
 
-// CALLOUT_TEXT_LAYOUT: const
-const CALLOUT_TEXT_LAYOUT: {
-    readonly fontSize: number;
-    readonly lineHeight: number;
-    readonly padX: 8;
-    readonly padY: 6;
-};
-
-// calloutBox: function
-function calloutBox(drawn: DrawnDrawing): {
-    left: number;
-    top: number;
-    width: number;
-    height: number;
-} | null;
-
 // carryIndex: function
 function carryIndex(index: number, from: TimeMapping, to: TimeMapping): number | null;
 
@@ -153,6 +137,7 @@ interface DrawingSources {
     bars: BarSeries | null;
     lastSlot: number;
     vwap(drawing: DrawingOf<'anchoredVwap'>, anchorBar: number): AnchoredVwap | null;
+    regression(drawing: DrawingOf<'regressionChannel'>, from: number, to: number): RegressionFit | null;
     lastPriceBand?: {
         top: number;
         bottom: number;
@@ -166,6 +151,26 @@ interface DrawingText {
     time(time: UnixSeconds): string;
     measure: MeasureText;
 }
+
+// drawingTextBox: function
+function drawingTextBox(drawn: DrawnDrawing): {
+    left: number;
+    top: number;
+    width: number;
+    height: number;
+} | null;
+
+// DrawingTextLayout: interface
+interface DrawingTextLayout {
+    size: TextSize;
+    fontSize: number;
+    lineHeight: number;
+    padX: number;
+    padY: number;
+}
+
+// drawingTextLayout: function
+function drawingTextLayout(drawing: TextDrawing): DrawingTextLayout;
 
 // evidenceKnownFrom: function
 function evidenceKnownFrom(evidence: StoryEvidence, times: ArrayLike<number>, interval: number): UnixSeconds;
@@ -222,6 +227,9 @@ const isArrow: (shape: MarkerShape) => boolean;
 
 // isNumberedDrawingId: const
 const isNumberedDrawingId: (id: string) => boolean;
+
+// isTextDrawing: const
+const isTextDrawing: (drawing: Drawing) => drawing is TextDrawing;
 
 // joinedColumnExtent: function
 function joinedColumnExtent(series: ValueSeries, first: number, last: number, out: PriceExtent): boolean;
@@ -323,8 +331,8 @@ function markerSizes(lane: MarkerLane, slotWidth: number): MarkerSizes;
 // markerY: function
 function markerY(lane: MarkerLane, i: number, geometry: SceneGeometry, bars: BarReference, sizes?: MarkerSizes): number;
 
-// MAX_CALLOUT_TEXT: const
-const MAX_CALLOUT_TEXT = 2000;
+// MAX_DRAWING_TEXT: const
+const MAX_DRAWING_TEXT = 2000;
 
 // MEASURE_ID: const
 const MEASURE_ID = "__measure";
@@ -424,6 +432,13 @@ function rangeView(range: BarRange, width: number, limits: SlotWidthLimits): Tim
 
 // ratioText: function
 function ratioText(ratio: number): string;
+
+// RegressionFit: class
+class RegressionFit {
+    sync(bars: BarSeries, from: number, to: number, log: boolean): void;
+    get lastBar(): number;
+    price(slot: number, deviations?: number): number;
+}
 
 // resizeView: const
 const resizeView: (view: TimeView, oldWidth: number, newWidth: number) => TimeView;
@@ -587,6 +602,12 @@ const storyValueText: (value: number) => string;
 
 // TEXT_FONT_SIZES: const
 const TEXT_FONT_SIZES: Readonly<Record<TextSize, number>>;
+
+// TEXT_NOTE_SIZES: const
+const TEXT_NOTE_SIZES: readonly TextSize[];
+
+// TextDrawing: type
+type TextDrawing = DrawingOf<'callout'> | DrawingOf<'textNote'>;
 
 // textHoldsNumeral: function
 function textHoldsNumeral(text: StoryText): boolean;

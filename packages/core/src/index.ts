@@ -6,8 +6,19 @@ export { DEFAULT_BEHAVIOR } from './behavior';
 export type { BarStyle, LastPriceChange, LastPriceDisplay, ViewportBehavior } from './behavior';
 export { ZoneClock } from './calendar';
 export type { LocalTime } from './calendar';
+export { chartCommandSchema, chartCommandToolSchema } from './chartCommandSchema';
+export type { ChartCommandToolSchema } from './chartCommandSchema';
 export { parseChartCommand } from './chartCommands';
-export type { BatchCommand, ChartAction, ChartChanges, ChartCommand, DrawingsCommand, LayoutCommand, StudyPlace } from './chartCommands';
+export type {
+    BatchCommand,
+    ChartAction,
+    ChartChanges,
+    ChartCommand,
+    ChartCommandType,
+    DrawingsCommand,
+    LayoutCommand,
+    StudyPlace
+} from './chartCommands';
 export { describeBar, describeChart } from './chartDescription';
 export type { ChartAccessSettings, ChartDescription, DescribedChart } from './chartDescription';
 export { ChartEditor } from './chartEditor';
@@ -52,6 +63,7 @@ export {
 } from './drawingDocument';
 export type {
     AnchoredVwapOptions,
+    ArrowOptions,
     CalloutOptions,
     Drawing,
     DrawingAnchor,
@@ -64,13 +76,20 @@ export type {
     DrawingPane,
     DrawingStyle,
     DrawingTool,
+    EllipseOptions,
+    ExtendedLineOptions,
     FibonacciLevel,
     FibonacciOptions,
     HorizontalLineOptions,
+    HorizontalRayOptions,
     ParallelChannelOptions,
+    PitchforkOptions,
+    PolylineOptions,
     PositionOptions,
     RayOptions,
+    RegressionChannelOptions,
     RulerOptions,
+    TextNoteOptions,
     TrendLineOptions,
     VerticalLineOptions,
     ZoneOptions
@@ -102,6 +121,7 @@ export type {
     Modifiers
 } from './drawingInteraction';
 export type { LinearTimeAxis } from './markerColumns';
+export type { JsonSchema } from './jsonSchema';
 export type { BarExtent, MarkerSizes, SceneGeometry } from './markerPlacement';
 export type { PriceExtent } from './minMaxPyramid';
 export type { PaneContents, PaneSeries, SeriesScale } from './paneStack';

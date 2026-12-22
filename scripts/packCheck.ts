@@ -65,8 +65,9 @@ const work = mkdtempSync(path.join(workParent(), 'tapeplot-pack-check-'));
 /** Writes the outside project, installs the tarballs and React into it, and returns its folder. */
 function installConsumer(consumer: string, packages: readonly LibraryPackage[], tarballs: readonly string[]): string {
     cpSync(TEMPLATE, consumer, { recursive: true });
-    // Check the guide's optional saved document against the installed types with exactOptionalPropertyTypes.
-    cpSync(path.join(REPOSITORY_ROOT, 'examples/guides/drawing-manager.tsx'), path.join(consumer, 'drawing-manager.tsx'));
+    // Check the guides' optional saved document and tool definition against the installed types with exactOptionalPropertyTypes.
+    for (const guide of ['drawing-manager.tsx', 'agent-tool.ts'])
+        cpSync(path.join(REPOSITORY_ROOT, 'examples/guides', guide), path.join(consumer, guide));
     installOffline(consumer, packages, tarballs, {});
     for (const shared of ['react', 'react-dom']) {
         const copies = packageCopies([path.join(consumer, 'node_modules')], shared);
@@ -159,6 +160,10 @@ async function bundleConsumer(consumer: string, packages: readonly LibraryPackag
     const outsideConsumer = modules.filter((id) => path.isAbsolute(id) && !id.startsWith(consumer + path.sep));
     if (outsideConsumer.length > 0)
         throw new Error(`Vite bundled files from outside the consumer: ${outsideConsumer.slice(0, 5).join(', ')}`);
+    // The app asks for no schema of the commands, which is long, so none of it may be in the bundle.
+    const code = outputs.flatMap((bundle) => bundle.output.map((chunk) => (chunk.type === 'chunk' ? chunk.code : '')));
+    if (code.some((text) => text.includes('json-schema.org')))
+        throw new Error('The bundle holds the JSON Schema of the chart commands, which the app does not import');
     // The app imports the root entries; a package may import another's internal entry (web imports the core's). So each
     // package is bundled from its dist/index.js, and from nothing but its entries and their shared chunks.
     for (const library of packages) {

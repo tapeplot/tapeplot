@@ -1,9 +1,11 @@
 import type { DrawingCommand } from './drawingCommands';
 import {
     DRAWING_ANCHOR_COUNTS,
+    MAX_POLYLINE_ANCHORS,
     defaultDrawingOptions,
     defaultDrawingStyle,
     drawingToolAllowed,
+    isTextDrawing,
     type Drawing,
     type DrawingAnchor,
     type DrawingDocument,
@@ -11,7 +13,7 @@ import {
     type DrawingTool
 } from './drawingDocument';
 import type { DrawingProjection } from './drawingGeometry';
-import type { DrawingHit, PointerKind } from './drawingHitTest';
+import { HANDLE_RADIUS, type DrawingHit, type PointerKind } from './drawingHitTest';
 import type { UnixSeconds } from './types';
 import { deepFreeze } from './deepFreeze';
 
@@ -83,19 +85,31 @@ export const FINGER_TAP_SLOP = 10;
 /** A finger that lifts nearer than this to where it landed tapped, so nobody gets a tiny line they did not mean. */
 export const FINGER_LINE_MIN = 16;
 
-/** How many points a pointer places for each tool; a tool's other anchors are worked out from them (`placementAnchors`). */
+/**
+ * How many points a pointer places for each tool; a tool's other anchors are worked out from them (`placementAnchors`).
+ * A polyline takes this many at most and is finished sooner by its last point again or Enter (see `endsPolyline`).
+ */
 export const PLACEMENT_POINTS: Readonly<Record<DrawingTool, number>> = {
     trendLine: 2,
     ray: 2,
+    extendedLine: 2,
     horizontalLine: 1,
+    horizontalRay: 1,
     verticalLine: 1,
+    arrow: 2,
+    polyline: MAX_POLYLINE_ANCHORS,
     zone: 2,
+    ellipse: 2,
     parallelChannel: 3,
+    regressionChannel: 2,
+    pitchfork: 3,
     fibRetracement: 2,
+    fibExtension: 3,
     position: 2,
     anchoredVwap: 1,
     ruler: 2,
-    callout: 2
+    callout: 2,
+    textNote: 1
 };
 
 /** The id of the drawing shown while a tool places its points, and of the quick measure. Neither is ever in a document. */
@@ -157,7 +171,7 @@ export interface InteractionState {
     gesture: Gesture;
     /** Whether the current press belongs to the drawings, so its drag and click do not reach the chart. */
     captured: boolean;
-    /** The callout whose text is being edited. */
+    /** The callout or text note whose text is being edited. */
     editing: string | null;
 }
 
@@ -279,7 +293,7 @@ export function locatePoint(space: DrawingSpace, x: number, y: number, magnet: b
 }
 
 /** The tools whose second point is the far end of a line, which Shift holds level with the first. */
-const LINE_TOOLS: ReadonlySet<DrawingTool> = new Set(['trendLine', 'ray', 'ruler', 'parallelChannel']);
+const LINE_TOOLS: ReadonlySet<DrawingTool> = new Set(['trendLine', 'ray', 'extendedLine', 'arrow', 'ruler', 'parallelChannel']);
 
 /** Each anchor on the chart as it is now: its slot, and the open time of that slot. */
 function locatedAnchors(drawing: Drawing, space: DrawingSpace): LocatedPoint[] {
@@ -311,11 +325,11 @@ const atSlot = (space: DrawingSpace, point: LocatedPoint, slot: number): Located
  * the last one. A position's second point sets its right edge and its target; its stop starts on the other side of the
  * entry at half the target's distance in pixels, so its reward to risk starts at 2. A second point on or left of the
  * entry's slot puts the edge a few bars right of it; one within 4 pixels of the entry price puts the target 40 pixels
- * above it.
+ * above it. A polyline has an anchor for each point and no others.
  */
 function placementAnchors(tool: DrawingTool, points: readonly LocatedPoint[], space: DrawingSpace): DrawingAnchor[] {
     if (points.length === 0) throw new Error('A placement needs at least one point');
-    const count = DRAWING_ANCHOR_COUNTS[tool];
+    const count = tool === 'polyline' ? points.length : DRAWING_ANCHOR_COUNTS[tool];
     if (tool === 'position') {
         const entry = points[0]!;
         const far = points[1] ?? entry;
@@ -380,23 +394,57 @@ export function measureDrawing(state: InteractionState, space: DrawingSpace): Dr
     };
 }
 
-/** The point being placed, held level with the first point when Shift is down and the tool draws a line. */
+/**
+ * The point being placed, held level with the first point when Shift is down and the tool draws a line, and with the
+ * point before it for a polyline.
+ */
 function constrainPlacement(tool: DrawingTool, points: readonly LocatedPoint[], point: LocatedPoint, shift: boolean): LocatedPoint {
-    if (shift && points.length === 1 && LINE_TOOLS.has(tool)) return { ...point, price: points[0]!.price };
-    return point;
+    if (!shift || points.length === 0) return point;
+    if (tool === 'polyline') return { ...point, price: points[points.length - 1]!.price };
+    return points.length === 1 && LINE_TOOLS.has(tool) ? { ...point, price: points[0]!.price } : point;
+}
+
+/**
+ * Whether a pointer that picked `point` is on the last point of the polyline being placed, which finishes it: on the
+ * same slot and as near in height as a handle is found, or that near the last point itself.
+ */
+function endsPolyline(
+    tool: DrawingTool,
+    points: readonly LocatedPoint[],
+    at: { x: number; y: number; pointer: PointerKind },
+    point: LocatedPoint,
+    space: DrawingSpace
+): boolean {
+    const last = points[points.length - 1];
+    if (tool !== 'polyline' || !last) return false;
+    const reach = HANDLE_RADIUS[at.pointer];
+    const y = space.priceY(last.price);
+    if (point.slot === last.slot && (point.price === last.price || Math.abs(space.priceY(point.price) - y) <= reach)) return true;
+    return Math.hypot(at.x - space.slotX(last.slot), at.y - y) <= reach;
+}
+
+/** A polyline finished with the points it has. With one point there is no line yet, and the placement goes on as it was. */
+function endPolyline(state: InteractionState, points: readonly LocatedPoint[], context: StepContext, space: DrawingSpace): StepResult {
+    if (points.length >= DRAWING_ANCHOR_COUNTS.polyline) return finishPlacement(state, 'polyline', points, context, space);
+    return result(
+        { ...state, gesture: { kind: 'placing', pane: paneOf(space), points: [...points], preview: null, pressed: false, finger: null } },
+        true
+    );
 }
 
 /**
  * A drawing's anchors after its handle `handle` is dragged to `point`, all at the chart's interval. What each handle
  * does:
- * - two-point lines, Fibonacci, ruler, callout: 0 and 1 move the first and second anchor;
- * - horizontal line: its price; vertical line: its time; anchored VWAP: its bar;
- * - zone: 0 and 1 the corners at the anchors, 2 and 3 the other two corners;
+ * - two-point lines, ruler, callout, Fibonacci, pitchfork, polyline: each moves the anchor of its number;
+ * - horizontal line: its price; vertical line: its time; anchored VWAP: its bar; horizontal ray, text note: its anchor;
+ * - regression channel: 0 and 1 the bars its span starts and ends at;
+ * - zone, ellipse: 0 and 1 the corners at the anchors, 2 and 3 the other two corners;
  * - channel: 0 and 1 the ends of the base line (the parallel line keeps passing through the third anchor), 2 the third
  *   anchor, so the offset;
  * - position: 0 the entry (its price stays between stop and target), 1 the stop and 2 the target (each stays on its
  *   side of the entry), 3 the right edge (kept right of the entry).
- * With `shift`, an end of a line (trend line, ray, ruler, channel base) is held level with its other end.
+ * With `shift`, an end of a line (trend line, ray, extended line, arrow, ruler, channel base) is held level with its other
+ * end, and a point of a polyline with the one before it (the first with the second).
  */
 export function moveDrawingHandle(
     drawing: Drawing,
@@ -412,6 +460,8 @@ export function moveDrawingHandle(
     switch (drawing.tool) {
         case 'trendLine':
         case 'ray':
+        case 'extendedLine':
+        case 'arrow':
         case 'ruler':
         case 'fibRetracement':
         case 'callout':
@@ -432,9 +482,26 @@ export function moveDrawingHandle(
             set(0, { ...point, price: points[0]!.price });
             break;
         case 'anchoredVwap':
+        case 'horizontalRay':
+        case 'textNote':
             set(0, point);
             break;
-        case 'zone': {
+        case 'fibExtension':
+        case 'pitchfork':
+        case 'polyline': {
+            if (!points[handle]) throw new Error(`A ${drawing.tool} of ${points.length} points has no handle ${handle}`);
+            const level = shift && drawing.tool === 'polyline';
+            set(handle, level ? { ...point, price: points[handle === 0 ? 1 : handle - 1]!.price } : point);
+            break;
+        }
+        case 'regressionChannel': {
+            const end = points[handle];
+            if (!end) throw new Error(`A regression channel has no handle ${handle}`);
+            set(handle, { ...point, price: end.price });
+            break;
+        }
+        case 'zone':
+        case 'ellipse': {
             const [a, b] = points as [LocatedPoint, LocatedPoint];
             // Corner 2 is at the first anchor's time and the second's price; corner 3 the other way round.
             if (handle === 0) set(0, point);
@@ -445,7 +512,7 @@ export function moveDrawingHandle(
             } else if (handle === 3) {
                 set(1, { slot: point.slot, time: point.time, price: b.price });
                 set(0, { ...a, price: point.price });
-            } else throw new Error(`A zone has no handle ${handle}`);
+            } else throw new Error(`A ${drawing.tool} has no handle ${handle}`);
             break;
         }
         case 'position': {
@@ -478,12 +545,13 @@ export function moveDrawingHandle(
 
 /**
  * A drawing's anchors moved `slots` slots and `dy` pixels down, all at the chart's interval. Each price moves by the
- * pixels on the pane's scale, so the drawing keeps its shape on screen on a log scale too.
+ * pixels on the pane's scale, so the drawing keeps its shape on screen on a log scale too. A regression channel moves only
+ * through time: its height is its bars'.
  */
 function moveDrawingBody(drawing: Drawing, slots: number, dy: number, space: DrawingSpace): DrawingAnchor[] {
     return locatedAnchors(drawing, space).map((point) => ({
         time: space.slotTime(point.slot + slots),
-        price: dy === 0 ? point.price : priceBelow(space, point.price, dy)
+        price: dy === 0 || drawing.tool === 'regressionChannel' ? point.price : priceBelow(space, point.price, dy)
     }));
 }
 
@@ -524,7 +592,7 @@ const result = (
 function finishPlacement(
     state: InteractionState,
     tool: DrawingTool,
-    points: LocatedPoint[],
+    points: readonly LocatedPoint[],
     context: StepContext,
     space: DrawingSpace
 ): StepResult {
@@ -547,7 +615,7 @@ function finishPlacement(
         selection: id,
         hot: null,
         gesture: keep ? placingNothing() : { kind: 'none' },
-        editing: tool === 'callout' ? id : state.editing
+        editing: isTextDrawing(drawing) ? id : state.editing
     };
     return result(next, true, { type: 'add', drawing });
 }
@@ -581,16 +649,18 @@ function pressFinger(
     x: number,
     y: number,
     at: LocatedPoint,
-    shift: boolean
+    shift: boolean,
+    space: DrawingSpace
 ): StepResult {
     const gesture = state.gesture.kind === 'placing' ? state.gesture : placingNothing();
     const landed = constrainPlacement(tool, gesture.points, at, shift);
+    const ends = endsPolyline(tool, gesture.points, { x, y, pointer: 'touch' }, landed, space);
     return result(
         {
             ...state,
             hot: null,
             captured: true,
-            gesture: { ...gesture, pane, preview: landed, pressed: false, finger: { x, y, landed, drawing: false } }
+            gesture: { ...gesture, pane, preview: ends ? null : landed, pressed: false, finger: { x, y, landed, drawing: false } }
         },
         true
     );
@@ -607,10 +677,14 @@ function moveFinger(
     finger: FingerPlacement,
     event: { x: number; y: number },
     at: LocatedPoint,
-    shift: boolean
+    shift: boolean,
+    space: DrawingSpace
 ): InteractionState {
-    if (!startsShape(tool, gesture.points))
-        return { ...state, gesture: { ...gesture, preview: constrainPlacement(tool, gesture.points, at, shift) } };
+    if (!startsShape(tool, gesture.points)) {
+        const point = constrainPlacement(tool, gesture.points, at, shift);
+        const ends = endsPolyline(tool, gesture.points, { x: event.x, y: event.y, pointer: 'touch' }, point, space);
+        return { ...state, gesture: { ...gesture, preview: ends ? null : point } };
+    }
     const drawing = finger.drawing || Math.hypot(event.x - finger.x, event.y - finger.y) >= FINGER_TAP_SLOP;
     if (!drawing) return state;
     return {
@@ -621,7 +695,8 @@ function moveFinger(
 
 /**
  * The finger lifted, which places what it showed: the point under it, or, for the first press of a tool with several
- * points, the point where it landed and, when it was dragged at least `FINGER_LINE_MIN` away, the one under it too.
+ * points, the point where it landed and, when it was dragged at least `FINGER_LINE_MIN` away, the one under it too. On a
+ * polyline's last point it finishes the line.
  */
 function liftFinger(
     state: InteractionState,
@@ -637,6 +712,8 @@ function liftFinger(
     const first = startsShape(tool, gesture.points);
     const drew = first && Math.hypot(event.x - finger.x, event.y - finger.y) >= FINGER_LINE_MIN;
     const placed = first ? finger.landed : constrainPlacement(tool, gesture.points, at, shift);
+    if (endsPolyline(tool, gesture.points, { x: event.x, y: event.y, pointer: 'touch' }, placed, space))
+        return endPolyline({ ...state, captured: false }, gesture.points, context, space);
     const one = placePoint(state, tool, placed, false, context, space);
     return drew ? placePoint(one.state, tool, constrainPlacement(tool, [placed], at, shift), false, context, space) : one;
 }
@@ -656,8 +733,8 @@ function onKey(state: InteractionState, key: string, modifiers: Modifiers, conte
     const { document, space } = context;
     const command = modifiers.ctrl || modifiers.meta;
     const lower = key.length === 1 ? key.toLowerCase() : key;
+    const { gesture } = state;
     if (key === 'Escape') {
-        const { gesture } = state;
         if (gesture.kind === 'dragging') return result({ ...state, gesture: { kind: 'held' } }, true);
         if (gesture.kind === 'measuring') return result({ ...state, gesture: { kind: 'none' }, captured: false }, true);
         if (gesture.kind === 'placing' && (gesture.points.length > 0 || gesture.finger))
@@ -672,6 +749,18 @@ function onKey(state: InteractionState, key: string, modifiers: Modifiers, conte
     }
     if (modifiers.ctrl && !modifiers.meta && !modifiers.alt && !modifiers.shift && lower === 'y')
         return context.canRedo ? result(state, true, null, 'redo') : result(state, false);
+    if (
+        key === 'Enter' &&
+        !command &&
+        !modifiers.alt &&
+        state.tool === 'polyline' &&
+        gesture.kind === 'placing' &&
+        gesture.points.length > 0
+    ) {
+        // While a press is down the next point is still being placed, and the press ends it.
+        if (gesture.pressed || gesture.finger || !space || (gesture.pane ?? 'price') !== paneOf(space)) return result(state, true);
+        return endPolyline(state, gesture.points, context, space);
+    }
     const selected = byId(document, state.selection);
     if (command && !modifiers.alt && !modifiers.shift && lower === 'd') {
         if (!selected || !space || selected.pane !== paneOf(space)) return result(state, false);
@@ -690,7 +779,8 @@ function onKey(state: InteractionState, key: string, modifiers: Modifiers, conte
         if (selected.locked) return result(state, true);
         const factor = modifiers.shift ? NUDGE_SHIFT_FACTOR : 1;
         const horizontal = key === 'ArrowLeft' ? -factor : key === 'ArrowRight' ? factor : 0;
-        const vertical = key === 'ArrowUp' ? factor : key === 'ArrowDown' ? -factor : 0;
+        // A regression channel's height is its bars', so there is nothing to nudge up or down.
+        const vertical = selected.tool === 'regressionChannel' ? 0 : key === 'ArrowUp' ? factor : key === 'ArrowDown' ? -factor : 0;
         const step = 10 ** -space.priceDecimals;
         const anchors = locatedAnchors(selected, space).map((point) => ({
             time: space.slotTime(point.slot + horizontal),
@@ -742,19 +832,10 @@ export function stepDrawings(state: InteractionState, event: InteractionEvent, c
                     return result({ ...state, gesture: placingNothing() }, false);
                 }
                 if (gesture.points.length === 0 && event.pointer === 'touch') return result(state, false);
-                const point = locatePoint(space, event.x, event.y, settings.magnet !== inverts(event.modifiers));
-                return result(
-                    {
-                        ...state,
-                        hot: null,
-                        gesture: {
-                            ...gesture,
-                            pane: paneOf(space),
-                            preview: constrainPlacement(tool, gesture.points, point, event.modifiers.shift)
-                        }
-                    },
-                    false
-                );
+                const located = locatePoint(space, event.x, event.y, settings.magnet !== inverts(event.modifiers));
+                const point = constrainPlacement(tool, gesture.points, located, event.modifiers.shift);
+                const preview = endsPolyline(tool, gesture.points, event, point, space) ? null : point;
+                return result({ ...state, hot: null, gesture: { ...gesture, pane: paneOf(space), preview } }, false);
             }
             if (gesture.kind !== 'none' && gesture.kind !== 'measuring') return result(state, false);
             const hit = hitInPane(context, event);
@@ -769,9 +850,11 @@ export function stepDrawings(state: InteractionState, event: InteractionEvent, c
                 if (!space || !canPlace(gesture, tool, paneOf(space))) return result(cleared, false);
                 const point = locatePoint(space, event.x, event.y, settings.magnet !== inverts(event.modifiers));
                 if (event.pointer === 'touch')
-                    return pressFinger(cleared, tool, paneOf(space), event.x, event.y, point, event.modifiers.shift);
+                    return pressFinger(cleared, tool, paneOf(space), event.x, event.y, point, event.modifiers.shift, space);
                 const placing = cleared.gesture.kind === 'placing' ? cleared.gesture : null;
                 const constrained = placing ? constrainPlacement(tool, placing.points, point, event.modifiers.shift) : point;
+                if (placing && endsPolyline(tool, placing.points, event, constrained, space))
+                    return endPolyline({ ...cleared, captured: true }, placing.points, context, space);
                 return placePoint(cleared, tool, constrained, true, context, space);
             }
             const hit = hitInPane(context, event);
@@ -819,9 +902,12 @@ export function stepDrawings(state: InteractionState, event: InteractionEvent, c
                 if (finger)
                     return ending
                         ? liftFinger(state, tool, gesture, finger, event, at, shift, context, space)
-                        : result(moveFinger(state, tool, gesture, finger, event, at, shift), true);
+                        : result(moveFinger(state, tool, gesture, finger, event, at, shift, space), true);
                 const point = constrainPlacement(tool, gesture.points, at, shift);
-                if (!ending) return result({ ...state, gesture: { ...gesture, preview: point } }, true);
+                // A drag that comes back to the polyline's last point, which its press placed, adds nothing.
+                const back = endsPolyline(tool, gesture.points, event, point, space);
+                if (!ending) return result({ ...state, gesture: { ...gesture, preview: back ? null : point } }, true);
+                if (back) return result({ ...state, gesture: { ...gesture, preview: null, pressed: false }, captured: false }, true);
                 const placed = placePoint({ ...state, gesture: { ...gesture, pressed: false } }, tool, point, false, context, space);
                 return { ...placed, state: { ...placed.state, captured: false } };
             }
@@ -902,7 +988,7 @@ export function stepDrawings(state: InteractionState, event: InteractionEvent, c
             const hit = hitInPane(context, event);
             if (!hit) return result(state, false);
             const drawing = byId(document, hit.id);
-            if (drawing && drawing.tool === 'callout' && !drawing.locked)
+            if (drawing && isTextDrawing(drawing) && !drawing.locked)
                 return result({ ...state, selection: drawing.id, editing: drawing.id }, true);
             return result(state, true);
         }

@@ -76,6 +76,21 @@ describe('the drawing manager', () => {
         await view.unmount();
     });
 
+    test('heads each pane with the name the host gives it', async () => {
+        const drawings = new ChartDrawings({ document: documentOf(line, indicator) });
+        const view = await mount(
+            <DrawingManager
+                drawings={drawings}
+                theme={darkTheme}
+                paneName={(pane) => (pane === 'price' ? 'Kurs' : `Relative strength (${pane})`)}
+            />
+        );
+        const headings = [...view.container.querySelectorAll('ol')].map((list) => list.getAttribute('aria-label'));
+        expect(headings).toEqual(['Kurs', 'Relative strength (pane:RSI 14)']);
+        expect(view.container.textContent).toContain('Relative strength (pane:RSI 14)');
+        await view.unmount();
+    });
+
     test('moves one place within the pane even with an interleaved document, and undo restores the exact order', async () => {
         const original = documentOf(line, indicator, note);
         const drawings = new ChartDrawings({ document: original });
@@ -116,6 +131,28 @@ describe('the drawing manager', () => {
         expect(parseFloat(title.style.minWidth)).toBe(0);
         expect(title.querySelector('span:last-child > span:last-child')!.style.textOverflow).toBe('ellipsis');
         expect(view.container.querySelector('strong')!.style.overflowWrap).toBe('anywhere');
+        await view.unmount();
+    });
+
+    test('names the newer tools by what sets each apart: its price, its time or its text', async () => {
+        const make = (tool: 'horizontalRay' | 'regressionChannel' | 'textNote', count: number) =>
+            createDrawing(
+                tool,
+                tool,
+                Array.from({ length: count }, (_, i) => ({ time: bars[5 + i]!.time, price: 105 })),
+                60
+            );
+        const drawings = new ChartDrawings({
+            document: documentOf(make('horizontalRay', 1), make('regressionChannel', 2), make('textNote', 1))
+        });
+        const view = await mount(<DrawingManager drawings={drawings} theme={darkTheme} />);
+        const titles = rows(view.container).map((row) => select(row).textContent);
+        expect(titles.some((title) => /^Text note.*Note$/.test(title ?? ''))).toBe(true);
+        expect(titles.some((title) => /^Horizontal ray.*105/.test(title ?? ''))).toBe(true);
+        // Its price means nothing, so it goes by its time.
+        const channel = titles.find((title) => title?.startsWith('Regression channel'));
+        expect(channel).toBeDefined();
+        expect(channel).not.toContain('105');
         await view.unmount();
     });
 

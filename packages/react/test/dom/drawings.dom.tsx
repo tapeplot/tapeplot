@@ -46,21 +46,33 @@ describe('the drawing rail', () => {
             'Pointer',
             'Trend line',
             'Ray',
+            'Extended line',
             'Horizontal line',
+            'Horizontal ray',
             'Vertical line',
+            'Arrow',
+            'Polyline',
             'Zone',
+            'Ellipse',
             'Parallel channel',
+            'Regression channel',
+            'Andrews pitchfork',
             'Fibonacci retracement',
+            'Fibonacci extension',
             'Position',
             'Anchored VWAP',
             'Ruler',
             'Callout',
+            'Text note',
             'Magnet',
             'Keep drawing',
             'Hide all drawings',
             'Remove all drawings'
         ]);
-        expect(DRAWING_TOOLS).toHaveLength(11);
+        expect(DRAWING_TOOLS).toHaveLength(20);
+        // Every glyph is its own: no two tools look the same.
+        const glyphs = Array.from(rail.querySelectorAll('button svg')).map((svg) => svg.innerHTML);
+        expect(new Set(glyphs).size).toBe(names.length);
         expect(button(rail, 'Trend line').title).toBe('Trend line (T)');
         expect(button(rail, 'Pointer').getAttribute('aria-pressed')).toBe('true');
         await view.unmount();
@@ -240,6 +252,34 @@ describe("the selected drawing's toolbar", () => {
 });
 
 describe('the callout editor', () => {
+    test('opens for a text note too, named after it and set in the size of its text', async () => {
+        const textNote = createDrawing('textNote', 'text', [{ time: bars[5]!.time, price: 104 }], 60);
+        const large = { ...textNote, options: { text: 'Gap', size: 'large' as const } };
+        const fontSizes: number[] = [];
+        for (const drawing of [textNote, large]) {
+            const factory = fakeFactory();
+            const view = await mount(
+                <Chart {...baseProps} bars={bars} createViewport={factory.create}>
+                    <MainPane />
+                    <DrawingTools defaultDocument={documentOf(drawing)} />
+                </Chart>
+            );
+            const viewport = only(factory);
+            await drawn(viewport, { left: 120, top: 80, width: 70, height: 26 });
+            await outside(() => viewport.drawings.editText('text'));
+            const area = view.container.querySelector<HTMLTextAreaElement>('[data-tapeplot-callout-editor]');
+            if (!area) throw new Error('No editor');
+            expect(area.getAttribute('aria-label')).toBe('Text note text');
+            fontSizes.push(parseFloat(area.style.fontSize));
+            await outside(() => {
+                area.dispatchEvent(new window.KeyboardEvent('keydown', { key: 'Escape', bubbles: true }));
+            });
+            expect(viewport.drawings.document.drawings[0]).toEqual(drawing);
+            await view.unmount();
+        }
+        expect(fontSizes[1]!).toBeGreaterThan(fontSizes[0]!);
+    });
+
     test('opens over the callout with its text; Escape keeps the text, Cmd/Ctrl+Enter commits, and keys never reach the chart', async () => {
         const factory = fakeFactory();
         const view = await mount(

@@ -24,8 +24,19 @@ const POINTS: Readonly<Record<DrawingTool, number>> = {
     position: 2,
     anchoredVwap: 1,
     ruler: 2,
-    callout: 2
+    callout: 2,
+    extendedLine: 2,
+    horizontalRay: 1,
+    arrow: 2,
+    polyline: 3,
+    ellipse: 2,
+    regressionChannel: 2,
+    pitchfork: 3,
+    fibExtension: 3,
+    textNote: 1
 };
+/** The tools whose names begin with a proper noun, which keeps its capital in a sentence. */
+const PROPER_NAMES: readonly DrawingTool[] = ['fibRetracement', 'fibExtension', 'pitchfork'];
 /** A drawing of `tool` with the anchors it needs, its id the tool's name. */
 const drawingOf = (tool: DrawingTool): Drawing =>
     createDrawing(
@@ -64,11 +75,14 @@ function pointerMedia(): { set: (coarse: boolean) => Promise<void> } {
 }
 
 const { prototype } = window.HTMLElement;
-const ownWidth = Object.getOwnPropertyDescriptor(prototype, 'clientWidth');
+const OWN_SIZES = (['clientWidth', 'clientHeight'] as const).map(
+    (side) => [side, Object.getOwnPropertyDescriptor(prototype, side)] as const
+);
 
-/** Gives every element this width, as a laid-out chart has, and tells the page its window changed size. */
-function chartWidth(width: number): Promise<void> {
+/** Gives every element this size, as a laid-out chart has, and tells the page its window changed size. */
+function chartSize(width: number, height = 0): Promise<void> {
     Object.defineProperty(prototype, 'clientWidth', { configurable: true, get: () => width });
+    Object.defineProperty(prototype, 'clientHeight', { configurable: true, get: () => height });
     return outside(() => {
         window.dispatchEvent(new window.Event('resize'));
     });
@@ -76,8 +90,10 @@ function chartWidth(width: number): Promise<void> {
 
 afterEach(() => {
     Reflect.deleteProperty(globalThis, 'matchMedia');
-    if (ownWidth) Object.defineProperty(prototype, 'clientWidth', ownWidth);
-    else Reflect.deleteProperty(prototype, 'clientWidth');
+    for (const [side, own] of OWN_SIZES) {
+        if (own) Object.defineProperty(prototype, side, own);
+        else Reflect.deleteProperty(prototype, side);
+    }
 });
 
 interface Shown {
@@ -135,7 +151,7 @@ const press = (element: Element, key: string): Promise<void> =>
 describe("the toolbar's layout", () => {
     test('auto floats on a wide chart under a mouse, and docks as the primary pointer becomes a finger', async () => {
         const pointer = pointerMedia();
-        await chartWidth(800);
+        await chartSize(800);
         const shown = await showSelected('trendLine', {});
         expect(layoutOf(shown)).toBe('floating');
         await pointer.set(true);
@@ -146,25 +162,25 @@ describe("the toolbar's layout", () => {
     });
 
     test('auto docks on a chart narrower than dockedBelow, and follows its width', async () => {
-        await chartWidth(DRAWING_CHROME.dockedBelow);
+        await chartSize(DRAWING_CHROME.dockedBelow);
         const shown = await showSelected('trendLine', {});
         expect(layoutOf(shown)).toBe('floating');
-        await chartWidth(DRAWING_CHROME.dockedBelow - 1);
+        await chartSize(DRAWING_CHROME.dockedBelow - 1);
         expect(layoutOf(shown)).toBe('docked');
-        await chartWidth(DRAWING_CHROME.dockedBelow);
+        await chartSize(DRAWING_CHROME.dockedBelow);
         expect(layoutOf(shown)).toBe('floating');
         await shown.view.unmount();
     });
 
     test('a layout given is kept whatever the pointer and the width', async () => {
         const pointer = pointerMedia();
-        await chartWidth(320);
+        await chartSize(320);
         const floating = await showSelected('trendLine', { layout: 'floating' });
         await pointer.set(true);
         expect(layoutOf(floating)).toBe('floating');
         await floating.view.unmount();
         await pointer.set(false);
-        await chartWidth(1200);
+        await chartSize(1200);
         const docked = await showSelected('trendLine', { layout: 'docked' });
         expect(layoutOf(docked)).toBe('docked');
         await docked.view.unmount();
@@ -305,6 +321,76 @@ describe('the docked toolbar', () => {
         await ruler.view.unmount();
     });
 
+    test('the newer tools have their own controls: deviations, inner lines, levels and a size', async () => {
+        const pressed = (panel: HTMLElement, name: string): string | null => button(panel, name).getAttribute('aria-pressed');
+        const open = async (tool: DrawingTool): Promise<{ shown: Shown; panel: HTMLElement; groups: (string | null)[] }> => {
+            const shown = await showSelected(tool);
+            await click(button(barOf(shown), 'Style'));
+            const panel = panelOf(shown);
+            if (!panel) throw new Error('Style opened no panel');
+            const groups = Array.from(panel.querySelectorAll('[role="group"]')).map((group) => group.getAttribute('aria-label'));
+            return { shown, panel, groups };
+        };
+        const channel = await open('regressionChannel');
+        expect(channel.groups).toEqual(['Color', 'Width', 'Line', 'Deviations', 'Options']);
+        expect(pressed(channel.panel, '2 standard deviations')).toBe('true');
+        await click(button(channel.panel, '1 standard deviation'));
+        await click(button(channel.panel, 'Extend right'));
+        expect(channel.shown.viewport.drawings.selectedDrawing?.options).toEqual({ deviations: 1, extendLeft: false, extendRight: true });
+        await channel.shown.view.unmount();
+
+        const fork = await open('pitchfork');
+        await click(button(fork.panel, 'Inner lines'));
+        expect(fork.shown.viewport.drawings.selectedDrawing?.options).toEqual({ innerLines: true });
+        await fork.shown.view.unmount();
+
+        const extension = await open('fibExtension');
+        expect(extension.groups).toContain('Levels');
+        await click(button(extension.panel, 'Level 1.618'));
+        await click(button(extension.panel, 'Log price steps'));
+        const drawing = extension.shown.viewport.drawings.selectedDrawing;
+        if (drawing?.tool !== 'fibExtension') throw new Error('The extension is not selected');
+        expect(drawing.options.levels.find((level) => level.ratio === 1.618)?.visible).toBe(false);
+        expect(drawing.options.spacing).toBe('logPrice');
+        await extension.shown.view.unmount();
+
+        // A note has no line to style, and its text is edited from the row.
+        const note = await open('textNote');
+        expect(note.groups).toEqual(['Color', 'Size']);
+        await click(button(note.panel, 'Size: large'));
+        expect(note.shown.viewport.drawings.selectedDrawing?.options).toEqual({ text: 'Note', size: 'large' });
+        await click(button(barOf(note.shown), 'Edit text'));
+        expect(note.shown.viewport.drawings.editing).toBe('textNote');
+        await note.shown.view.unmount();
+
+        for (const [tool, name, options] of [
+            ['extendedLine', 'Show the change', { measure: true }],
+            ['arrow', 'Show the change', { measure: true }],
+            ['horizontalRay', 'Price on the axis', { axisLabel: false }]
+        ] as const) {
+            const line = await open(tool);
+            await click(button(line.panel, name));
+            expect(line.shown.viewport.drawings.selectedDrawing?.options).toEqual(options);
+            await line.shown.view.unmount();
+        }
+        for (const tool of ['polyline', 'ellipse'] as const) {
+            const plain = await open(tool);
+            expect(plain.groups).toEqual(['Color', 'Width', 'Line']);
+            await plain.shown.view.unmount();
+        }
+    });
+
+    test('the floating toolbar has the same controls in its row', async () => {
+        const shown = await showSelected('textNote', { layout: 'floating' });
+        const bar = barOf(shown);
+        const names = Array.from(bar.querySelectorAll('button')).map((element) => element.getAttribute('aria-label'));
+        expect(names).toEqual(expect.arrayContaining(['Size: small', 'Size: medium', 'Size: large', 'Edit text']));
+        expect(names).not.toContain('Width 2');
+        await click(button(bar, 'Size: small'));
+        expect(shown.viewport.drawings.selectedDrawing?.options).toEqual({ text: 'Note', size: 'small' });
+        await shown.view.unmount();
+    });
+
     test('the panel closes with its button, with Escape, with Done and as the selection changes', async () => {
         const shown = await showSelected('trendLine');
         const { drawings } = shown.viewport;
@@ -396,11 +482,13 @@ describe('the prompt', () => {
     test('has an instruction for every point of every tool, and calls each tool by its own name', () => {
         for (const tool of DRAWING_TOOLS) {
             for (let placed = 0; placed < POINTS[tool]; placed++) expect(promptText(tool, placed)).toMatch(/^(Drag|Tap) .*[a-zA-Z]$/);
-            expect(() => promptText(tool, POINTS[tool])).toThrow('points to place');
+            // A polyline goes on until it is finished.
+            if (tool === 'polyline') expect(promptText(tool, 40)).toBe('Tap the next point, or the last one again to finish');
+            else expect(() => promptText(tool, POINTS[tool])).toThrow('points to place');
             if (tool === 'horizontalLine' || tool === 'verticalLine') continue;
             // The name within a sentence: lower case but for a proper noun and an acronym.
             const name = DRAWING_TOOL_NAMES[tool];
-            expect(promptText(tool, 0)).toContain(tool === 'fibRetracement' ? name : name[0]!.toLowerCase() + name.slice(1));
+            expect(promptText(tool, 0)).toContain(PROPER_NAMES.includes(tool) ? name : name[0]!.toLowerCase() + name.slice(1));
         }
         expect(promptText('horizontalLine', 0)).toBe('Tap where the line goes');
         expect(promptText('parallelChannel', 2)).toBe('Tap to set the width');
@@ -447,6 +535,18 @@ describe('the prompt', () => {
         await shown.view.unmount();
     });
 
+    test('without it, either layout of the toolbar still leaves the chart to the armed tool', async () => {
+        for (const props of [{ layout: 'floating' }, { layout: 'docked', prompt: false }] as const) {
+            const shown = await showSelected('trendLine', props);
+            expect(layoutOf(shown)).toBe(props.layout);
+            await outside(() => shown.viewport.drawings.arm('ray'));
+            expect([layoutOf(shown), shown.viewport.drawings.selection]).toEqual([null, 'trendLine']);
+            await outside(() => shown.viewport.drawings.arm(null));
+            expect(layoutOf(shown)).toBe(props.layout);
+            await shown.view.unmount();
+        }
+    });
+
     test('is not shown with the floating layout, when turned off, or while a callout is written', async () => {
         for (const props of [{ layout: 'floating' }, { layout: 'docked', prompt: false }] as const) {
             const shown = await show(props);
@@ -463,17 +563,96 @@ describe('the prompt', () => {
     });
 });
 
-describe('the rail beside docked controls', () => {
-    test('ends above their row at the side of the chart, and is as it was with the floating layout', async () => {
-        for (const [layout, limited] of [
-            ['docked', true],
-            ['floating', false]
-        ] as const) {
+describe('the rail', () => {
+    const railOf = ({ view }: Shown): HTMLElement => {
+        const rail = view.container.querySelector<HTMLElement>('[data-tapeplot-controls="rail"]');
+        if (!rail) throw new Error('No rail');
+        return rail;
+    };
+    /** The part of the rail that holds the pointer and the tools, and the part that holds the switches. */
+    const partsOf = (rail: HTMLElement): { tools: HTMLElement; switches: HTMLElement } => {
+        const parts = [button(rail, 'Pointer').parentElement, button(rail, 'Magnet').parentElement];
+        const [tools, switches] = parts;
+        if (!tools || !switches || tools === switches) throw new Error('The rail does not have its switches apart from its tools');
+        return { tools, switches };
+    };
+
+    test('at the side it ends above the docked row, or above the time axis with the floating layout, and only its tools scroll', async () => {
+        const heights: string[] = [];
+        for (const layout of ['docked', 'floating'] as const) {
             const shown = await show({ layout });
-            const rail = shown.view.container.querySelector<HTMLElement>('[data-tapeplot-controls="rail"]');
-            if (!rail) throw new Error('No rail');
-            expect(rail.style.overflowY === 'auto', layout).toBe(limited);
+            const rail = railOf(shown);
+            const { tools, switches } = partsOf(rail);
+            expect([tools.style.overflowY, switches.style.overflowY, rail.style.overflowY], layout).toEqual(['auto', '', '']);
+            expect([tools.childElementCount, switches.childElementCount], layout).toEqual([1 + DRAWING_TOOLS.length, 4]);
+            heights.push(rail.style.maxHeight);
             await shown.view.unmount();
         }
+        expect(heights[0]).toContain('100% - 76px');
+        expect(heights[1]).toContain('100% - 42px');
+    });
+
+    test('its switches stand beside the tools in a chart too short to have three tools above them', async () => {
+        // A rail of seven buttons, the separator and the frame, and the room the chart takes above and below the rail.
+        for (const [layout, coarse, least] of [
+            ['floating', false, 225 + 42],
+            ['docked', false, 225 + 76],
+            ['docked', true, 309 + 76]
+        ] as const) {
+            const media = pointerMedia();
+            await media.set(coarse);
+            const shown = await show({ layout });
+            for (const [height, direction] of [
+                [least, 'column'],
+                [least - 1, 'row'],
+                [least, 'column']
+            ] as const) {
+                await chartSize(700, height);
+                expect(railOf(shown).style.flexDirection, `${layout} ${height}`).toBe(direction);
+                expect(partsOf(railOf(shown)).tools.style.overflowY).toBe('auto');
+            }
+            await shown.view.unmount();
+        }
+    });
+
+    test('along the top its tools are one scrolling row beside docked controls, and wrap with the floating layout', async () => {
+        for (const [layout, overflow, wrap] of [
+            ['docked', 'auto', 'nowrap'],
+            ['floating', '', 'wrap']
+        ] as const) {
+            const shown = await show({ layout, rail: 'top' });
+            const rail = railOf(shown);
+            const { tools, switches } = partsOf(rail);
+            expect([tools.style.overflowX, rail.style.flexWrap, switches.style.overflowX], layout).toEqual([overflow, wrap, '']);
+            await shown.view.unmount();
+        }
+    });
+
+    test('a mouse wheel scrolls the row along the top, and is left to the page where the row fits', async () => {
+        const shown = await show({ layout: 'docked', rail: 'top' });
+        const { tools } = partsOf(railOf(shown));
+        const turn = (init: WheelEventInit): boolean => {
+            // The page's own event reads no modifier key.
+            const event = Object.assign(new window.WheelEvent('wheel', { bubbles: true, cancelable: true }), init);
+            tools.dispatchEvent(event as unknown as Event);
+            return event.defaultPrevented;
+        };
+        expect([turn({ deltaY: 50 }), tools.scrollLeft]).toEqual([false, 0]);
+        Object.defineProperty(tools, 'scrollWidth', { configurable: true, value: tools.clientWidth + 500 });
+        expect([turn({ deltaY: 50 }), tools.scrollLeft]).toEqual([true, 50]);
+        // Firefox may count lines.
+        expect([turn({ deltaY: 2, deltaMode: 1 }), tools.scrollLeft]).toEqual([true, 50 + 2 * DRAWING_CHROME.button]);
+        // Moved sideways, a trackpad scrolls the row by itself; with Ctrl the wheel zooms the page.
+        expect([turn({ deltaX: 30, deltaY: 5 }), turn({ deltaY: 50, ctrlKey: true })]).toEqual([false, false]);
+        await shown.view.unmount();
+    });
+
+    test('asks to remove every drawing among the switches', async () => {
+        const shown = await show({ layout: 'docked', defaultDocument: documentOf('ray') });
+        const { switches } = partsOf(railOf(shown));
+        await click(button(switches, 'Remove all drawings'));
+        await click(button(switches, 'Remove all 1 drawings'));
+        expect(shown.viewport.drawings.document.drawings).toEqual([]);
+        await shown.view.unmount();
     });
 });

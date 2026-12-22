@@ -1,9 +1,10 @@
 import type { AnchoredVwap } from './anchoredVwap';
 import type { BarSeries } from './barSeries';
-import type { Drawing, DrawingAnchor, DrawingColor, DrawingOf, DrawingTool } from './drawingDocument';
+import { isTextDrawing, type Drawing, type DrawingAnchor, type DrawingColor, type DrawingOf, type TextDrawing } from './drawingDocument';
 import { formatDuration } from './duration';
 import { positionOutcome, rewardToRisk, type PositionOutcome } from './positionOutcome';
 import type { PriceChangeText } from './priceChange';
+import type { RegressionFit } from './regressionFit';
 import {
     SCENE_LABEL_PAD_X,
     SCENE_LABEL_PAD_Y,
@@ -39,7 +40,7 @@ export interface LinePrimitive {
     dash: readonly number[] | null;
 }
 
-/** A line through many points, as an anchored VWAP is drawn. */
+/** A line through many points, as an anchored VWAP, a polyline and an ellipse are drawn. */
 export interface PathPrimitive {
     kind: 'path';
     xs: number[];
@@ -78,7 +79,7 @@ export interface TextPrimitive {
     lineHeight: number;
     /**
      * Whether the label may be left out where it would cover another drawing's label (see `layOutDrawingLabels`). A
-     * callout's box never is.
+     * callout's box and a text note never are.
      */
     optional: boolean;
 }
@@ -88,7 +89,7 @@ export interface HandlePrimitive {
     kind: 'handle';
     x: number;
     y: number;
-    /** Which of the tool's handles it is (see `drawingHandles`). */
+    /** Which of the drawing's handles it is: its index, from 0. What dragging each one does is in `moveDrawingHandle`. */
     handle: number;
 }
 
@@ -173,7 +174,7 @@ export interface DrawingLook {
     chipLine: string;
 }
 
-/** What some tools read besides their anchors: the bars, and an anchored VWAP's running sums. */
+/** What some tools read besides their anchors: the bars, an anchored VWAP's running sums and a regression channel's fit. */
 export interface DrawingSources {
     /** The chart's bars; null on a chart set from times. */
     bars: BarSeries | null;
@@ -181,6 +182,11 @@ export interface DrawingSources {
     lastSlot: number;
     /** The running sums of an anchored VWAP drawing, synced with the bars; null where there are no bars. */
     vwap(drawing: DrawingOf<'anchoredVwap'>, anchorBar: number): AnchoredVwap | null;
+    /**
+     * The line fitted to the closes of bars `from` to `to` for a regression channel, in logarithms where the pane's scale is
+     * logarithmic, synced with the bars; null where there are no bars.
+     */
+    regression(drawing: DrawingOf<'regressionChannel'>, from: number, to: number): RegressionFit | null;
     /**
      * The rows the last-price tag takes on the price axis beside the pane's right edge, in the pane's CSS pixels, which
      * a label at the pane's right end keeps clear of; null or left out where there is no last-price tag.
@@ -209,18 +215,33 @@ const DRAWING_LABEL_PAD_X = 5;
 const DRAWING_LABEL_PAD_Y = 3;
 const LABEL_OFFSET = 6;
 const LINE_GAP = 4;
-/** A callout's box: its padding, and its text's size. */
-const CALLOUT_PAD_X = 8;
-const CALLOUT_PAD_Y = 6;
+/** The padding of a callout's outlined box and of a text note's, which has no outline, and the size of a callout's text. */
+const TEXT_PADS = /* @__PURE__ */ deepFreeze({ callout: { padX: 8, padY: 6 }, textNote: { padX: 4, padY: 2 } } as const);
 const CALLOUT_TEXT: TextSize = 'medium';
 
-/** How a callout's text is set in its box, in CSS pixels, so an editor over the box can set it the same way. */
-export const CALLOUT_TEXT_LAYOUT = /* @__PURE__ */ deepFreeze({
-    fontSize: TEXT_FONT_SIZES[CALLOUT_TEXT],
-    lineHeight: TEXT_FONT_SIZES[CALLOUT_TEXT] + LINE_GAP,
-    padX: CALLOUT_PAD_X,
-    padY: CALLOUT_PAD_Y
-} as const);
+/** How the text a person writes is set in its box: the text's size, and lengths in CSS pixels. */
+export interface DrawingTextLayout {
+    size: TextSize;
+    fontSize: number;
+    lineHeight: number;
+    padX: number;
+    padY: number;
+}
+
+/** How a callout's or a text note's text is set in its box, so an editor over the box can set it the same way. */
+export function drawingTextLayout(drawing: TextDrawing): DrawingTextLayout {
+    const size = drawing.tool === 'textNote' ? drawing.options.size : CALLOUT_TEXT;
+    return { size, fontSize: TEXT_FONT_SIZES[size], lineHeight: TEXT_FONT_SIZES[size] + LINE_GAP, ...TEXT_PADS[drawing.tool] };
+}
+
+/** An arrow's head, in CSS pixels: its length and half its breadth, each growing with the line's width. */
+const ARROW_LENGTH = 7;
+const ARROW_LENGTH_PER_WIDTH = 3;
+const ARROW_HALF = 3;
+const ARROW_HALF_PER_WIDTH = 1.5;
+/** An ellipse is drawn as a closed path of this many sides at least and at most, more the larger it is. */
+const ELLIPSE_MIN_SIDES = 24;
+const ELLIPSE_MAX_SIDES = 720;
 /** How far in from the pane's edge a handle of a line that spans the pane sits when its anchor is out of view. */
 const HANDLE_EDGE_INSET = 12;
 /** A Fibonacci level's label and an anchored VWAP's are written in the small label size. */
@@ -228,21 +249,6 @@ const FIB_LABEL_SIZE: TextSize = 'small';
 const VWAP_LABEL_SIZE: TextSize = 'small';
 /** The space between a label on a background and the line it belongs to, in CSS pixels. */
 const GROUNDED_LABEL_GAP = 2;
-
-/** Each tool's handles, by index: what dragging each one does is in `moveDrawingHandle`. */
-export const DRAWING_HANDLE_COUNTS: Readonly<Record<DrawingTool, number>> = {
-    trendLine: 2,
-    ray: 2,
-    horizontalLine: 1,
-    verticalLine: 1,
-    zone: 4,
-    parallelChannel: 3,
-    fibRetracement: 2,
-    position: 4,
-    anchoredVwap: 1,
-    ruler: 2,
-    callout: 2
-};
 
 /** A placed anchor: its slot and its point in the pane. */
 interface Placed {
@@ -393,6 +399,32 @@ export function clipLine(
     return [x1 + low * dx, y1 + low * dy, x1 + high * dx, y1 + high * dy];
 }
 
+/** The part of a convex shape inside the box from (0, 0) to (width, height); no points when none is. Sutherland and Hodgman's clip. */
+function clipConvex(xs: readonly number[], ys: readonly number[], width: number, height: number): { xs: number[]; ys: number[] } {
+    let shape = { xs: xs.slice(), ys: ys.slice() };
+    const inside: ((x: number, y: number) => number)[] = [(x) => x, (x) => width - x, (_x, y) => y, (_x, y) => height - y];
+    for (const depth of inside) {
+        const kept = { xs: [] as number[], ys: [] as number[] };
+        for (let i = 0; i < shape.xs.length; i++) {
+            const j = (i + 1) % shape.xs.length;
+            const [x1, y1, x2, y2] = [shape.xs[i]!, shape.ys[i]!, shape.xs[j]!, shape.ys[j]!];
+            const from = depth(x1, y1);
+            const to = depth(x2, y2);
+            if (from >= 0) {
+                kept.xs.push(x1);
+                kept.ys.push(y1);
+            }
+            if (from >= 0 !== to >= 0) {
+                const t = from / (from - to);
+                kept.xs.push(x1 + t * (x2 - x1));
+                kept.ys.push(y1 + t * (y2 - y1));
+            }
+        }
+        shape = kept;
+    }
+    return shape;
+}
+
 /** The line's color, width and dash as drawn, one pixel wider while hot. */
 function stroke(
     drawing: Drawing,
@@ -448,32 +480,32 @@ export function drawingGeometry(drawing: Drawing, input: GeometryInput, showing:
     let outcome: PositionOutcome | null = null;
     switch (drawing.tool) {
         case 'trendLine':
-        case 'ray': {
+        case 'ray':
+        case 'extendedLine':
+        case 'arrow': {
             if (!placeable(placed)) return null;
             const [a, b] = placed as [Placed, Placed];
-            const ray = drawing.tool === 'ray';
-            const options = drawing.tool === 'trendLine' ? drawing.options : null;
-            // Extending runs the line on past its left end, its right end, or, for a ray, past its second anchor.
             const leftFirst = a.x <= b.x;
-            const backward = ray ? false : leftFirst ? options!.extendLeft : options!.extendRight;
-            const forward = ray ? true : leftFirst ? options!.extendRight : options!.extendLeft;
+            const [backward, forward] = runsOn(drawing, leftFirst);
             const runsLeft = (leftFirst && backward) || (!leftFirst && forward) || a.slot === b.slot;
             const runsRight = (leftFirst && forward) || (!leftFirst && backward) || a.slot === b.slot;
             if (!spansView(a.slot, b.slot, input.projection, runsLeft, runsRight)) return null;
             const { color, width, dash } = stroke(drawing, input, showing);
+            const head = drawing.tool === 'arrow' ? arrowHead(a, b, width) : null;
+            const end = head ? head.base : b;
             const clipped = clipLine(
                 a.x,
                 a.y,
-                b.x,
-                b.y,
+                end.x,
+                end.y,
                 backward ? -Infinity : 0,
                 forward ? Infinity : 1,
                 input.projection.width,
                 input.projection.height
             );
             if (clipped) builder.line(clipped[0], clipped[1], clipped[2], clipped[3], color, width, dash);
-            const measure = drawing.tool === 'trendLine' ? drawing.options.measure : drawing.options.measure;
-            if (measure) {
+            if (head) builder.fill(head.xs, head.ys, color);
+            if (drawing.options.measure) {
                 const label = chipLabel([measureLines(a, b, drawing.anchors[0]!, drawing.anchors[1]!, input)], input, input.look.text);
                 label.left = b.x + LABEL_OFFSET;
                 label.top = b.y - label.height / 2;
@@ -498,6 +530,17 @@ export function drawingGeometry(drawing: Drawing, input: GeometryInput, showing:
             if (showing.selected) builder.handle(Math.max(HANDLE_EDGE_INSET, Math.min(paneWidth - HANDLE_EDGE_INSET, a.x)), a.y, 0);
             break;
         }
+        case 'horizontalRay': {
+            const [a] = placed as [Placed];
+            const { width: paneWidth, height } = input.projection;
+            if (!Number.isFinite(a.y) || a.y < -drawing.style.width || a.y > height + drawing.style.width || a.x > paneWidth) return null;
+            const { color, width, dash } = stroke(drawing, input, showing);
+            builder.line(Math.max(0, a.x), a.y, paneWidth, a.y, color, width, dash);
+            if (drawing.options.axisLabel)
+                priceChip = { price: drawing.anchors[0]!.price, text: input.text.price(drawing.anchors[0]!.price), color };
+            if (showing.selected) builder.handle(a.x, a.y, 0);
+            break;
+        }
         case 'verticalLine': {
             const [a] = placed as [Placed];
             const { width: paneWidth, height } = input.projection;
@@ -507,6 +550,28 @@ export function drawingGeometry(drawing: Drawing, input: GeometryInput, showing:
             if (drawing.options.axisLabel) timeChip = { x: a.x, text: input.text.time(drawing.anchors[0]!.time), color };
             const y = Number.isFinite(a.y) ? a.y : height / 2;
             if (showing.selected) builder.handle(a.x, Math.max(HANDLE_EDGE_INSET, Math.min(height - HANDLE_EDGE_INSET, y)), 0);
+            break;
+        }
+        case 'polyline': {
+            if (!placeable(placed)) return null;
+            const slots = placed.map((point) => point.slot);
+            if (!spansView(Math.min(...slots), Math.max(...slots), input.projection, false, false)) return null;
+            const { color, width, dash } = stroke(drawing, input, showing);
+            builder.path(
+                placed.map((point) => point.x),
+                placed.map((point) => point.y),
+                color,
+                width,
+                dash
+            );
+            if (showing.selected) for (const [i, point] of placed.entries()) builder.handle(point.x, point.y, i);
+            break;
+        }
+        case 'ellipse': {
+            if (!placeable(placed)) return null;
+            const [a, b] = placed as [Placed, Placed];
+            if (!spansView(a.slot, b.slot, input.projection, false, false)) return null;
+            ellipse(drawing, a, b, input, showing, builder);
             break;
         }
         case 'zone':
@@ -527,11 +592,22 @@ export function drawingGeometry(drawing: Drawing, input: GeometryInput, showing:
             channel(drawing, placed, input, showing, builder);
             break;
         }
-        case 'fibRetracement': {
-            if (!placeable(placed)) return null;
+        case 'regressionChannel': {
             const [a, b] = placed as [Placed, Placed];
-            if (!spansView(a.slot, b.slot, input.projection, false, drawing.options.extendRight)) return null;
-            fibonacci(drawing, a, b, input, showing, builder);
+            regressionChannel(drawing, a, b, input, showing, builder);
+            break;
+        }
+        case 'pitchfork': {
+            if (!placeable(placed)) return null;
+            pitchfork(drawing, placed, input, showing, builder);
+            break;
+        }
+        case 'fibRetracement':
+        case 'fibExtension': {
+            if (!placeable(placed)) return null;
+            const slots = placed.map((point) => point.slot);
+            if (!spansView(Math.min(...slots), Math.max(...slots), input.projection, false, drawing.options.extendRight)) return null;
+            fibonacci(drawing, placed, input, showing, builder);
             break;
         }
         case 'position': {
@@ -552,10 +628,86 @@ export function drawingGeometry(drawing: Drawing, input: GeometryInput, showing:
             callout(drawing, placed, input, showing, builder);
             break;
         }
+        case 'textNote': {
+            if (!placeable(placed)) return null;
+            textNote(drawing, placed[0]!, input, showing, builder);
+            break;
+        }
     }
     if (builder.primitives.length === 0 && !priceChip && !timeChip) return null;
     const { left, top, right, bottom } = builder;
     return { id: drawing.id, drawing, primitives: builder.primitives, priceChip, timeChip, left, top, right, bottom, outcome };
+}
+
+/** Whether a straight line runs on to the pane's edge behind its first anchor, and past its second. */
+function runsOn(
+    drawing: DrawingOf<'trendLine'> | DrawingOf<'ray'> | DrawingOf<'extendedLine'> | DrawingOf<'arrow'>,
+    leftFirst: boolean
+): [backward: boolean, forward: boolean] {
+    switch (drawing.tool) {
+        case 'trendLine': {
+            const { extendLeft, extendRight } = drawing.options;
+            return leftFirst ? [extendLeft, extendRight] : [extendRight, extendLeft];
+        }
+        case 'ray':
+            return [false, true];
+        case 'extendedLine':
+            return [true, true];
+        case 'arrow':
+            return [false, false];
+    }
+}
+
+/**
+ * The head of an arrow from `a` to `b` drawn with a line `width` wide: a triangle whose tip is at `b`, and the middle of
+ * its base, where the line stops. An arrow shorter than its head has a smaller one; one with no length has none.
+ */
+function arrowHead(a: Placed, b: Placed, width: number): { xs: number[]; ys: number[]; base: { x: number; y: number } } | null {
+    const length = Math.hypot(b.x - a.x, b.y - a.y);
+    if (length === 0) return null;
+    const full = ARROW_LENGTH + ARROW_LENGTH_PER_WIDTH * width;
+    const long = Math.min(full, length);
+    const half = ((ARROW_HALF + ARROW_HALF_PER_WIDTH * width) * long) / full;
+    const [dx, dy] = [(b.x - a.x) / length, (b.y - a.y) / length];
+    const base = { x: b.x - dx * long, y: b.y - dy * long };
+    return { xs: [b.x, base.x - dy * half, base.x + dy * half], ys: [b.y, base.y + dx * half, base.y - dx * half], base };
+}
+
+/**
+ * An ellipse that touches the four sides of the box between its two anchors, filled and outlined. It is an ellipse on
+ * screen on any scale. Its handles are the corners of the box, as a zone's are.
+ */
+function ellipse(
+    drawing: DrawingOf<'ellipse'>,
+    a: Placed,
+    b: Placed,
+    input: GeometryInput,
+    showing: DrawingShowing,
+    builder: Builder
+): void {
+    const { color, width, dash } = stroke(drawing, input, showing);
+    const [cx, cy, rx, ry] = [(a.x + b.x) / 2, (a.y + b.y) / 2, Math.abs(b.x - a.x) / 2, Math.abs(b.y - a.y) / 2];
+    // Enough sides that none strays a tenth of a pixel from the curve, up to the most.
+    const sides = Math.max(ELLIPSE_MIN_SIDES, Math.min(ELLIPSE_MAX_SIDES, Math.ceil(Math.PI * Math.sqrt(5 * Math.max(rx, ry)))));
+    const xs: number[] = [];
+    const ys: number[] = [];
+    for (let i = 0; i < sides; i++) {
+        const angle = (2 * Math.PI * i) / sides;
+        xs.push(cx + rx * Math.cos(angle));
+        ys.push(cy + ry * Math.sin(angle));
+    }
+    if (drawing.style.fill > 0) builder.fill(xs, ys, input.look.tint(color, drawing.style.fill));
+    // One side past the start, so the outline's corners join there as everywhere else.
+    builder.path([...xs, xs[0]!, xs[1]!], [...ys, ys[0]!, ys[1]!], color, width, dash);
+    if (showing.selected) boxHandles(builder, a, b);
+}
+
+/** Handles at the corners of the box between two anchors: 0 and 1 at the anchors, 2 and 3 at the other two. */
+function boxHandles(builder: Builder, a: Placed, b: Placed): void {
+    builder.handle(a.x, a.y, 0);
+    builder.handle(b.x, b.y, 1);
+    builder.handle(a.x, b.y, 2);
+    builder.handle(b.x, a.y, 3);
 }
 
 /** The four corners of the box between two points, clockwise from the first. */
@@ -628,13 +780,11 @@ function zoneOrRuler(
         keepInside(label, projection.width, projection.height);
         builder.text(label);
     }
-    if (showing.selected) {
+    if (!showing.selected) return;
+    if (drawing.tool === 'zone') boxHandles(builder, a, b);
+    else {
         builder.handle(a.x, a.y, 0);
         builder.handle(b.x, b.y, 1);
-        if (drawing.tool === 'zone') {
-            builder.handle(a.x, b.y, 2);
-            builder.handle(b.x, a.y, 3);
-        }
     }
 }
 
@@ -702,6 +852,117 @@ function channel(
     }
 }
 
+/**
+ * A regression channel: the line that best fits the closes of the bars between its two anchors' times (see
+ * `RegressionFit`), dashed, a parallel line `deviations` standard deviations to either side, and the space between
+ * filled. The anchors' prices are not read. Only bars that are loaded are fitted, so the channel ends at the last bar
+ * there is, which during a replay is the bar at the cursor; one whose first bar is not loaded, or that starts after the
+ * last one, is not drawn. One bar alone has a level line across it. Its handles sit on the line, at its ends.
+ */
+function regressionChannel(
+    drawing: DrawingOf<'regressionChannel'>,
+    a: Placed,
+    b: Placed,
+    input: GeometryInput,
+    showing: DrawingShowing,
+    builder: Builder
+): void {
+    const { projection, sources, look } = input;
+    const { deviations, extendLeft, extendRight } = drawing.options;
+    const from = Math.round(Math.min(a.slot, b.slot));
+    const to = Math.round(Math.max(a.slot, b.slot));
+    // Out of view by the slots alone, before anything is fitted.
+    if (from < 0 || from > sources.lastSlot || !spansView(from, Math.min(to, sources.lastSlot), projection, extendLeft, extendRight))
+        return;
+    const fit = sources.regression(drawing, from, to);
+    if (!fit || fit.lastBar < from) return;
+    const last = fit.lastBar;
+    const { color, width, dash } = stroke(drawing, input, showing);
+    const [start, end] = last === from ? [from - 0.5, from + 0.5] : [from, last];
+    const [x1, x2] = [projection.slotX(start), projection.slotX(end)];
+    const yAt = (slot: number, away: number): number => projection.priceY(fit.price(slot, away));
+    const levels = [deviations, 0, -deviations].map((away) => ({ away, y1: yAt(start, away), y2: yAt(end, away) }));
+    if (!levels.every(({ y1, y2 }) => Number.isFinite(y1) && Number.isFinite(y2))) return;
+    const [t0, t1] = [extendLeft ? -Infinity : 0, extendRight ? Infinity : 1];
+    if (drawing.style.fill > 0) {
+        const span = clipLine(x1, 0, x2, 0, t0, t1, projection.width, 1);
+        if (span) {
+            const [upper, , lower] = levels as [(typeof levels)[0], (typeof levels)[0], (typeof levels)[0]];
+            const along = ({ y1, y2 }: { y1: number; y2: number }, x: number): number => y1 + ((y2 - y1) * (x - x1)) / (x2 - x1);
+            const shape = clipConvex(
+                [span[0], span[2], span[2], span[0]],
+                [along(upper, span[0]), along(upper, span[2]), along(lower, span[2]), along(lower, span[0])],
+                projection.width,
+                projection.height
+            );
+            if (shape.xs.length > 0) builder.fill(shape.xs, shape.ys, look.tint(color, drawing.style.fill));
+        }
+    }
+    const dashed = resolveDash('dashed', drawing.style.width, `Drawing ${drawing.id}`);
+    for (const { away, y1, y2 } of levels) {
+        const line = clipLine(x1, y1, x2, y2, t0, t1, projection.width, projection.height);
+        if (line) builder.line(...line, color, away === 0 ? drawing.style.width : width, away === 0 ? dashed : dash);
+    }
+    if (showing.selected) {
+        // An anchor past the last bar has its handle at the end of the line, where the channel stops.
+        for (const [handle, anchor] of [a, b].entries()) {
+            const slot = Math.min(last, Math.round(anchor.slot));
+            builder.handle(projection.slotX(slot), yAt(slot, 0), handle);
+        }
+    }
+}
+
+/**
+ * Andrews' pitchfork: a median line from the first anchor through the middle of the other two, a line parallel to it
+ * from each of those, all to the pane's edge, a line joining the two, and the space between the outer lines filled.
+ * `innerLines` adds a dashed line halfway between the median and each side. The middle is taken on screen, so on a log
+ * scale the median still runs halfway between the sides. With the first anchor on that middle the lines have no
+ * direction, and only the joining line is drawn.
+ */
+function pitchfork(
+    drawing: DrawingOf<'pitchfork'>,
+    placed: readonly Placed[],
+    input: GeometryInput,
+    showing: DrawingShowing,
+    builder: Builder
+): void {
+    const [a, b, c] = placed as [Placed, Placed, Placed];
+    const { projection, look } = input;
+    const { width: paneWidth, height } = projection;
+    const middle = { x: (b.x + c.x) / 2, y: (b.y + c.y) / 2 };
+    const [dx, dy] = [middle.x - a.x, middle.y - a.y];
+    if (!spansView(Math.min(a.slot, b.slot, c.slot), Math.max(a.slot, b.slot, c.slot), projection, dx < 0, dx > 0)) return;
+    const { color, width, dash } = stroke(drawing, input, showing);
+    const run = (from: { x: number; y: number }, lineWidth: number, pattern: readonly number[] | null): void => {
+        const line = clipLine(from.x, from.y, from.x + dx, from.y + dy, 0, Infinity, paneWidth, height);
+        if (line) builder.line(...line, color, lineWidth, pattern);
+    };
+    const length = Math.hypot(dx, dy);
+    if (length > 0) {
+        if (drawing.style.fill > 0) {
+            // Far enough along to leave the pane from wherever the outer lines start.
+            const reach = (paneWidth + height + Math.hypot(b.x, b.y) + Math.hypot(c.x, c.y)) / length;
+            const shape = clipConvex(
+                [b.x, b.x + dx * reach, c.x + dx * reach, c.x],
+                [b.y, b.y + dy * reach, c.y + dy * reach, c.y],
+                paneWidth,
+                height
+            );
+            if (shape.xs.length > 0) builder.fill(shape.xs, shape.ys, look.tint(color, drawing.style.fill));
+        }
+        run(a, width, dash);
+        run(b, width, dash);
+        run(c, width, dash);
+        if (drawing.options.innerLines) {
+            const dashed = resolveDash('dashed', drawing.style.width, `Drawing ${drawing.id}`);
+            for (const side of [b, c]) run({ x: (side.x + middle.x) / 2, y: (side.y + middle.y) / 2 }, drawing.style.width, dashed);
+        }
+    }
+    const joining = clipLine(b.x, b.y, c.x, c.y, 0, 1, paneWidth, height);
+    if (joining) builder.line(...joining, color, width, dash);
+    if (showing.selected) for (const [i, point] of placed.entries()) builder.handle(point.x, point.y, i);
+}
+
 /** A ratio written short: `0`, `0.236`, `0.5`, `1.618`. */
 export function ratioText(ratio: number): string {
     return String(Math.round(ratio * 1000) / 1000);
@@ -715,9 +976,27 @@ export function fibonacciPrice(start: number, end: number, ratio: number, spacin
 }
 
 /**
+ * The price of an extension level: `ratio` of the move from `start` to `end`, laid off from the price the move pulled
+ * back to.
+ */
+export function fibonacciExtensionPrice(
+    start: number,
+    end: number,
+    pullback: number,
+    ratio: number,
+    spacing: 'price' | 'logPrice'
+): number {
+    if (spacing === 'price') return pullback + (end - start) * ratio;
+    if (!(start > 0 && end > 0 && pullback > 0)) return Number.NaN;
+    return Math.exp(Math.log(pullback) + (Math.log(end) - Math.log(start)) * ratio);
+}
+
+/**
  * A Fibonacci retracement: a line across the two anchors' slots at each visible level, from the second anchor's price
- * (level 0) back towards the first's (level 1). A level whose price cannot be placed on the scale (at or below zero on
- * a log scale) is not drawn. With a fill, alternate bands between levels are tinted.
+ * (level 0) back towards the first's (level 1). A Fibonacci extension: the same levels laid off from its third anchor,
+ * the pullback (level 0), by the move from the first anchor to the second (level 1 is a move as long), across the
+ * slots of the second and third. A level whose price cannot be placed on the scale (at or below zero on a log scale) is
+ * not drawn. With a fill, alternate bands between levels are tinted.
  *
  * With `labels`, each level's label is one piece on a background, "ratio  price". It sits left of the levels' left end,
  * centered on its line, when the whole label fits inside the pane there; otherwise just inside the left end, above its
@@ -725,36 +1004,31 @@ export function fibonacciPrice(start: number, end: number, ratio: number, spacin
  * label already kept (or lie wholly outside the pane) is left out, so no two ever overlap.
  */
 function fibonacci(
-    drawing: DrawingOf<'fibRetracement'>,
-    a: Placed,
-    b: Placed,
+    drawing: DrawingOf<'fibRetracement'> | DrawingOf<'fibExtension'>,
+    placed: readonly Placed[],
     input: GeometryInput,
     showing: DrawingShowing,
     builder: Builder
 ): void {
     const { look, projection, text } = input;
     const { color, width, dash } = stroke(drawing, input, showing);
-    const [start, end] = drawing.anchors as [DrawingAnchor, DrawingAnchor];
     const { levels, extendRight, labels, spacing } = drawing.options;
-    const left = Math.min(a.x, b.x);
-    const right = extendRight ? projection.width : Math.max(a.x, b.x);
+    const priceAt = levelPrices(drawing);
+    // Across the last two anchors: a retracement's only two, an extension's move's end and pullback.
+    const [p, q] = placed.slice(-2) as [Placed, Placed];
+    const left = Math.min(p.x, q.x);
+    const right = extendRight ? projection.width : Math.max(p.x, q.x);
     const x1 = Math.max(0, left);
     const x2 = Math.min(projection.width, right);
-    // The diagonal between the anchors, faint and dashed, shows which way the move went.
-    const diagonal = clipLine(a.x, a.y, b.x, b.y, 0, 1, projection.width, projection.height);
-    if (diagonal)
-        builder.line(
-            diagonal[0],
-            diagonal[1],
-            diagonal[2],
-            diagonal[3],
-            look.tint(color, 0.5),
-            1,
-            resolveDash('dashed', 1, `Drawing ${drawing.id}`)
-        );
+    // The diagonal from each anchor to the next, faint and dashed, shows which way the move went.
+    for (let i = 1; i < placed.length; i++) {
+        const [from, to] = [placed[i - 1]!, placed[i]!];
+        const diagonal = clipLine(from.x, from.y, to.x, to.y, 0, 1, projection.width, projection.height);
+        if (diagonal) builder.line(...diagonal, look.tint(color, 0.5), 1, resolveDash('dashed', 1, `Drawing ${drawing.id}`));
+    }
     const shown = levels
         .filter((level) => level.visible)
-        .map((level) => ({ ratio: level.ratio, price: fibonacciPrice(start.price, end.price, level.ratio, spacing) }))
+        .map((level) => ({ ratio: level.ratio, price: priceAt(level.ratio, spacing) }))
         .map((level) => ({ ...level, y: projection.priceY(level.price) }))
         .filter((level) => Number.isFinite(level.y));
     if (drawing.style.fill > 0 && x2 > x1) {
@@ -797,10 +1071,20 @@ function fibonacci(
             builder.text(label);
         }
     }
-    if (showing.selected) {
-        builder.handle(a.x, a.y, 0);
-        builder.handle(b.x, b.y, 1);
+    if (showing.selected) for (const [i, point] of placed.entries()) builder.handle(point.x, point.y, i);
+}
+
+/** The price of a retracement's or an extension's level. */
+function levelPrices(
+    drawing: DrawingOf<'fibRetracement'> | DrawingOf<'fibExtension'>
+): (ratio: number, spacing: 'price' | 'logPrice') => number {
+    const prices = drawing.anchors.map((anchor) => anchor.price);
+    if (drawing.tool === 'fibRetracement') {
+        const [start, end] = prices as [number, number];
+        return (ratio, spacing) => fibonacciPrice(start, end, ratio, spacing);
     }
+    const [start, end, pullback] = prices as [number, number, number];
+    return (ratio, spacing) => fibonacciExtensionPrice(start, end, pullback, ratio, spacing);
 }
 
 /** The order levels' labels are placed in: the move's ends (0 and 1) before the rest. */
@@ -1040,18 +1324,8 @@ function callout(
     builder: Builder
 ): void {
     const [point, corner] = placed as [Placed, Placed];
-    const { look, text } = input;
     const { color, width, dash } = stroke(drawing, input, showing);
-    const box = textBox(drawing.options.text.split('\n'), CALLOUT_TEXT, 'regular', text.measure, {
-        ink: look.text,
-        background: look.bg,
-        border: color,
-        padX: CALLOUT_PAD_X,
-        padY: CALLOUT_PAD_Y,
-        optional: false
-    });
-    box.left = corner.x;
-    box.top = corner.y;
+    const box = writtenBox(drawing, corner, input, input.look.text, color);
     const nearX = Math.max(box.left, Math.min(box.left + box.width, point.x));
     const nearY = Math.max(box.top, Math.min(box.top + box.height, point.y));
     if (nearX !== point.x || nearY !== point.y) builder.line(point.x, point.y, nearX, nearY, color, width, dash);
@@ -1062,9 +1336,32 @@ function callout(
     }
 }
 
-/** The box of a callout's text in pane pixels, for an editor placed over it; null when the drawing is not drawn. */
-export function calloutBox(drawn: DrawnDrawing): { left: number; top: number; width: number; height: number } | null {
-    if (drawn.drawing.tool !== 'callout') return null;
+/** The box of the text a person wrote, its top-left corner at `corner`, sized to the text. It never yields to other labels. */
+function writtenBox(drawing: TextDrawing, corner: Placed, input: GeometryInput, ink: string, border: string | null): TextPrimitive {
+    const { size, padX, padY } = drawingTextLayout(drawing);
+    const style = { ink, background: input.look.bg, border, padX, padY, optional: false };
+    const box = textBox(drawing.options.text.split('\n'), size, 'regular', input.text.measure, style);
+    box.left = corner.x;
+    box.top = corner.y;
+    return box;
+}
+
+/**
+ * A text note: its text in the drawing's color on the pane's background, with no outline and no pointer, its top-left
+ * corner at the anchor. While it is hot it has an outline, so it reads as the one a press would take.
+ */
+function textNote(drawing: DrawingOf<'textNote'>, corner: Placed, input: GeometryInput, showing: DrawingShowing, builder: Builder): void {
+    const { look, projection } = input;
+    const { color } = stroke(drawing, input, showing);
+    const box = writtenBox(drawing, corner, input, look.ink(drawing.style.color), showing.hot ? color : null);
+    if (box.left > projection.width || box.left + box.width < 0 || box.top > projection.height || box.top + box.height < 0) return;
+    builder.text(box);
+    if (showing.selected) builder.handle(box.left, box.top, 0);
+}
+
+/** The box of a callout's or a text note's text in pane pixels, for an editor placed over it; null when it is not drawn. */
+export function drawingTextBox(drawn: DrawnDrawing): { left: number; top: number; width: number; height: number } | null {
+    if (!isTextDrawing(drawn.drawing)) return null;
     for (const primitive of drawn.primitives) {
         if (primitive.kind === 'text' && !primitive.optional)
             return { left: primitive.left, top: primitive.top, width: primitive.width, height: primitive.height };
@@ -1075,7 +1372,7 @@ export function calloutBox(drawn: DrawnDrawing): { left: number; top: number; wi
 /**
  * Keeps the labels of a frame's drawings clear of each other: going through the drawings in the order given (the
  * selected one first, then from the top of the drawing order down), a label that may be left out is removed where it
- * would cover a label kept before it. A callout's box is always kept and so keeps labels off it. The drawings'
+ * would cover a label kept before it. A callout's box and a text note are always kept and so keep labels off them. The drawings'
  * primitives are changed in place, so what is drawn and hit is what is kept.
  */
 export function layOutDrawingLabels(drawn: readonly DrawnDrawing[]): void {

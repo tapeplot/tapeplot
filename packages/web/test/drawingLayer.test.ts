@@ -418,6 +418,149 @@ describe('the drawing layer hands gestures to the drawings first', () => {
     });
 });
 
+describe('a regression channel on a chart', () => {
+    const channel = createDrawing(
+        'regressionChannel',
+        'fit',
+        [
+            { time: bars[20]!.time, price: 100 },
+            { time: bars[60]!.time, price: 100 }
+        ],
+        MINUTE
+    );
+    const showing = (upTo: number, document = { version: 1 as const, drawings: [channel] }) => {
+        const h = harness();
+        h.panes.setBars(bars.slice(0, upTo));
+        h.panes.fit({ from: 0, to: 99 });
+        h.drawings.setDocument(document);
+        return h;
+    };
+    const linesOf = (h: ReturnType<typeof harness>) => h.layer.compose()?.drawn[0]?.primitives.filter((p) => p.kind === 'line') ?? [];
+
+    test('is fitted to the bars the chart holds, so in a replay it ends at the cursor and grows with it', () => {
+        const h = showing(41);
+        expect(linesOf(h).map((line) => line.x2)).toEqual([200, 200, 200]);
+        h.panes.updateBar(bars[41]!);
+        h.panes.fit({ from: 0, to: 99 });
+        const grown = linesOf(h);
+        expect(grown.map((line) => line.x2)).toEqual([205, 205, 205]);
+        // The same as a chart that has only ever held those bars, whatever is still to come.
+        expect(grown).toEqual(linesOf(showing(42)));
+        // Before its first bar is played there is nothing to draw.
+        expect(linesOf(showing(20))).toEqual([]);
+    });
+
+    test('going back in a replay forgets the bars taken away', () => {
+        const h = showing(61);
+        const all = linesOf(h);
+        h.panes.setBars(bars.slice(0, 41));
+        h.panes.fit({ from: 0, to: 99 });
+        expect(linesOf(h)).toEqual(linesOf(showing(41)));
+        h.panes.setBars(bars.slice(0, 61));
+        h.panes.fit({ from: 0, to: 99 });
+        expect(linesOf(h)).toEqual(all);
+    });
+
+    test('is placed by two clicks through time and selected by its lines', () => {
+        const h = harness();
+        h.drawings.arm('regressionChannel');
+        h.click(h.point(20, 99.6));
+        h.click(h.point(60, 100.4));
+        const placed = h.drawings.document.drawings[0]!;
+        expect(placed.anchors.map((anchor) => anchor.time)).toEqual([bars[20]!.time, bars[60]!.time]);
+        h.layer.compose();
+        h.drawings.select(null);
+        const [, middle] = linesOf(h);
+        h.click({ x: (middle!.x1 + middle!.x2) / 2, y: (middle!.y1 + middle!.y2) / 2 });
+        expect(h.drawings.selection).toBe(placed.id);
+    });
+
+    test('belongs to the price pane', () => {
+        const h = harness();
+        h.addPane('rsi');
+        h.drawings.arm('regressionChannel');
+        for (const x of [100, 200]) h.click({ x, y: 340 });
+        expect(h.drawings.document.drawings).toHaveLength(0);
+    });
+});
+
+describe('the newer tools on every price scale', () => {
+    const price = { time: bars[20]!.time, price: 99.4 };
+    const next = { time: bars[40]!.time, price: 100.6 };
+    const last = { time: bars[50]!.time, price: 99.8 };
+    const drawings = (
+        [
+            ['extendedLine', 2],
+            ['horizontalRay', 1],
+            ['arrow', 2],
+            ['polyline', 3],
+            ['ellipse', 2],
+            ['regressionChannel', 2],
+            ['pitchfork', 3],
+            ['fibExtension', 3],
+            ['textNote', 1]
+        ] as const
+    ).map(([tool, count]) => createDrawing(tool, tool, [price, next, last].slice(0, count), MINUTE));
+
+    test('each is drawn on a linear, a log and a percent scale, and a percent scale draws as the linear one', () => {
+        const drawn = (mode: 'linear' | 'log' | 'percent') => {
+            const h = harness();
+            h.panes.setScaleOptions(0, { mode });
+            h.panes.fit({ from: 0, to: 99 });
+            h.drawings.setDocument({ version: 1, drawings });
+            const shown = h.layer.compose()?.drawn ?? [];
+            expect(shown.map(({ id }) => id)).toEqual(drawings.map(({ id }) => id));
+            return shown.map(({ primitives }) => primitives);
+        };
+        const linear = drawn('linear');
+        expect(drawn('log')).not.toEqual(linear);
+        // The same places on the screen; only the axis is written in percent.
+        const places = (shown: ReturnType<typeof drawn>) => shown.map((primitives) => primitives.filter((p) => p.kind !== 'text'));
+        expect(places(drawn('percent'))).toEqual(places(linear));
+    });
+});
+
+describe('a polyline and a text note on a chart', () => {
+    test('Enter finishes a polyline on the pane it is being drawn on, wherever the pointer is', () => {
+        const h = harness();
+        h.addPane('rsi');
+        h.drawings.arm('polyline');
+        h.click({ x: 100, y: 331 });
+        h.click({ x: 200, y: 351 });
+        h.handlers.hover(h.point(50, 100), mouse);
+        expect(h.handlers.rawKey!({ key: 'Enter', modifiers: NO_KEYS })).toBe(true);
+        const [line] = h.drawings.document.drawings;
+        expect(line).toMatchObject({ tool: 'polyline', pane: 'pane:rsi' });
+        expect(line!.anchors.map((anchor) => anchor.price)).toEqual([70, 50]);
+        // Finished, Enter is the chart's again.
+        expect(h.handlers.rawKey!({ key: 'Enter', modifiers: NO_KEYS })).toBe(false);
+    });
+
+    test('a double click finishes a polyline and never reaches the chart as a click', () => {
+        const h = harness();
+        h.drawings.arm('polyline');
+        h.click(h.point(20, 100));
+        h.click(h.point(40, 100.5));
+        h.click(h.point(40, 100.5));
+        h.handlers.doubleClick(h.point(40, 100.5), mouse);
+        expect(h.drawings.document.drawings.map((drawing) => drawing.anchors.length)).toEqual([2]);
+        expect(h.reached).not.toContain('click');
+    });
+
+    test('a text note asks for its editor over its own text', () => {
+        const h = harness();
+        h.drawings.arm('textNote');
+        h.click(h.point(40, 100));
+        h.layer.compose();
+        const request = h.drawings.textEditRequest()!;
+        expect(request.text).toBe('Note');
+        expect(request.box.left).toBe(200);
+        expect(request.box.top).toBeCloseTo(h.point(40, 100).y);
+        h.drawings.commitText('Held');
+        expect(h.drawings.document.drawings[0]!.options).toEqual({ text: 'Held', size: 'medium' });
+    });
+});
+
 describe('a finger on the drawings', () => {
     const line = createDrawing('horizontalLine', 'line', [{ time: bars[50]!.time, price: 100 }], MINUTE);
 

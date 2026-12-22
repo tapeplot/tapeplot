@@ -1,5 +1,5 @@
 import type { DrawingTool } from '@tapeplot/core';
-import { DRAWING_TOOLS, DRAWING_TOOL_NAMES, MAX_CALLOUT_TEXT } from '@tapeplot/core/internal';
+import { DRAWING_TOOLS, DRAWING_TOOL_NAMES, MAX_DRAWING_TEXT } from '@tapeplot/core/internal';
 import type { ChartTheme } from '@tapeplot/web';
 import { useState, type ReactNode } from 'react';
 import { KeyboardAvoidingView, Modal, Platform, Pressable, ScrollView, Text, TextInput, View } from 'react-native';
@@ -179,7 +179,7 @@ function CalloutPrompt({ session, theme, text }: { session: TapeplotSession; the
                     <TextInput
                         autoFocus
                         multiline
-                        maxLength={MAX_CALLOUT_TEXT}
+                        maxLength={MAX_DRAWING_TEXT}
                         value={typed}
                         accessibilityLabel="Callout text"
                         placeholder="Callout text"

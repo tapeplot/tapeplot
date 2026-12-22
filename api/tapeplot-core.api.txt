@@ -26,6 +26,11 @@ interface AreaStyle extends LineSeriesStyle {
     };
 }
 
+// ArrowOptions: interface
+interface ArrowOptions {
+    measure: boolean;
+}
+
 // AxisMode: type
 type AxisMode = 'bars' | 'times';
 
@@ -200,6 +205,24 @@ type ChartColorName = DrawingColorName | 'green' | 'orchid' | 'up' | 'down' | 'p
 
 // ChartCommand: type
 type ChartCommand = LayoutCommand | DrawingsCommand | BatchCommand;
+
+// chartCommandSchema: function
+function chartCommandSchema(types?: readonly ChartCommandType[]): JsonSchema;
+
+// ChartCommandToolSchema: type
+type ChartCommandToolSchema = JsonSchema & {
+    type: 'object';
+    properties: {
+        command: JsonSchema;
+    };
+    required: string[];
+};
+
+// chartCommandToolSchema: function
+function chartCommandToolSchema(types?: readonly ChartCommandType[]): ChartCommandToolSchema;
+
+// ChartCommandType: type
+type ChartCommandType = ChartCommand['type'] | ChartAction['type'];
 
 // ChartDescription: interface
 interface ChartDescription {
@@ -631,15 +654,24 @@ interface DrawingOf<T extends DrawingTool> {
 interface DrawingOptionsByTool {
     trendLine: TrendLineOptions;
     ray: RayOptions;
+    extendedLine: ExtendedLineOptions;
     horizontalLine: HorizontalLineOptions;
+    horizontalRay: HorizontalRayOptions;
     verticalLine: VerticalLineOptions;
+    arrow: ArrowOptions;
+    polyline: PolylineOptions;
     zone: ZoneOptions;
+    ellipse: EllipseOptions;
     parallelChannel: ParallelChannelOptions;
+    regressionChannel: RegressionChannelOptions;
+    pitchfork: PitchforkOptions;
     fibRetracement: FibonacciOptions;
+    fibExtension: FibonacciOptions;
     position: PositionOptions;
     anchoredVwap: AnchoredVwapOptions;
     ruler: RulerOptions;
     callout: CalloutOptions;
+    textNote: TextNoteOptions;
 }
 
 // DrawingOwner: interface
@@ -718,7 +750,7 @@ interface DrawingTimeChip {
 }
 
 // DrawingTool: type
-type DrawingTool = 'trendLine' | 'ray' | 'horizontalLine' | 'verticalLine' | 'zone' | 'parallelChannel' | 'fibRetracement' | 'position' | 'anchoredVwap' | 'ruler' | 'callout';
+type DrawingTool = 'trendLine' | 'ray' | 'extendedLine' | 'horizontalLine' | 'horizontalRay' | 'verticalLine' | 'arrow' | 'polyline' | 'zone' | 'ellipse' | 'parallelChannel' | 'regressionChannel' | 'pitchfork' | 'fibRetracement' | 'fibExtension' | 'position' | 'anchoredVwap' | 'ruler' | 'callout' | 'textNote';
 
 // drawingToolAllowed: function
 function drawingToolAllowed(tool: DrawingTool, pane: DrawingPane): boolean;
@@ -736,6 +768,9 @@ interface DrawnDrawing {
     bottom: number;
     outcome: PositionOutcome | null;
 }
+
+// EllipseOptions: type
+type EllipseOptions = Record<string, never>;
 
 // EMPTY_CHART_LAYOUT: const
 const EMPTY_CHART_LAYOUT: ChartLayout;
@@ -769,6 +804,11 @@ type EvidenceRole = 'rule' | 'context';
 
 // ExecutionKind: type
 type ExecutionKind = 'entry' | 'scaleIn' | 'partialExit' | 'exit' | 'stop';
+
+// ExtendedLineOptions: interface
+interface ExtendedLineOptions {
+    measure: boolean;
+}
 
 // ExtentLevel: interface
 interface ExtentLevel {
@@ -947,6 +987,11 @@ interface HorizontalLineOptions {
     axisLabel: boolean;
 }
 
+// HorizontalRayOptions: interface
+interface HorizontalRayOptions {
+    axisLabel: boolean;
+}
+
 // INDEX_BASE: const
 const INDEX_BASE = 100;
 
@@ -1035,6 +1080,41 @@ interface ItemHover {
     pane: PaneIndex;
     item: string;
 }
+
+// JsonSchema: type
+type JsonSchema = {
+    $schema?: string;
+    $ref?: string;
+    $defs?: {
+        [name: string]: JsonSchema;
+    };
+    title?: string;
+    description?: string;
+    type?: 'array' | 'boolean' | 'integer' | 'null' | 'number' | 'object' | 'string';
+    enum?: (boolean | number | string)[];
+    anyOf?: JsonSchema[];
+    not?: JsonSchema;
+    if?: JsonSchema;
+    then?: JsonSchema;
+    properties?: {
+        [name: string]: JsonSchema;
+    };
+    required?: string[];
+    additionalProperties?: boolean | JsonSchema;
+    propertyNames?: JsonSchema;
+    dependentRequired?: {
+        [name: string]: string[];
+    };
+    items?: JsonSchema;
+    minItems?: number;
+    maxItems?: number;
+    minLength?: number;
+    maxLength?: number;
+    pattern?: string;
+    minimum?: number;
+    exclusiveMinimum?: number;
+    maximum?: number;
+};
 
 // JsonValue: type
 type JsonValue = null | boolean | number | string | readonly JsonValue[] | {
@@ -1443,6 +1523,11 @@ interface PatternEvidence<Text extends StoryText = StoryText> extends EvidenceCo
 // PercentBase: type
 type PercentBase = 'pane' | 'own';
 
+// PitchforkOptions: interface
+interface PitchforkOptions {
+    innerLines: boolean;
+}
+
 // PlayMs: type
 type PlayMs = number;
 
@@ -1474,6 +1559,9 @@ interface PolygonItem {
 interface PolygonLane extends PricedLane<PolygonItem> {
     readonly dashes: readonly (readonly number[] | null)[];
 }
+
+// PolylineOptions: type
+type PolylineOptions = Record<string, never>;
 
 // PositionOptions: interface
 interface PositionOptions {
@@ -1677,6 +1765,13 @@ interface RegimeEvidence<Text extends StoryText = StoryText> extends EvidenceCom
     from: UnixSeconds;
     to?: UnixSeconds;
     state: Text;
+}
+
+// RegressionChannelOptions: interface
+interface RegressionChannelOptions {
+    deviations: number;
+    extendLeft: boolean;
+    extendRight: boolean;
 }
 
 // REPLAY_SESSION_SPEED: const
@@ -2587,6 +2682,12 @@ interface TextItem extends SceneLabel {
 // TextLane: interface
 interface TextLane extends PricedLane<TextItem> {
     readonly ranks: Int32Array;
+}
+
+// TextNoteOptions: interface
+interface TextNoteOptions {
+    text: string;
+    size: TextSize;
 }
 
 // TextPlace: interface

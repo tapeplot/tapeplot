@@ -218,7 +218,7 @@ export function addDrawingTools(viewport: CanvasViewportHandle, toolbar: HTMLEle
 }
 ```
 
-`@tapeplot/react` includes a [rail of all eleven tools, a toolbar and a callout editor](drawings.md#the-controls-in-react).
+`@tapeplot/react` includes a [rail of all twenty tools, a toolbar and a callout editor](drawings.md#the-controls-in-react).
 Use the [drawing manager](react.md#drawing-manager) to list, hide, lock or reorder drawings by pane.
 
 ## 4. A trade story from bars and fills

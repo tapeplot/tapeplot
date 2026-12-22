@@ -212,6 +212,86 @@ A command that leaves everything as it was is not a step of undo.
 
 Commands and actions are plain JSON, so they can come from an agent, a test or another window. `dispatch` checks them in
 full. `parseChartCommand` checks one without a chart, all but the fields in `changes`, which depend on what they change.
+[A JSON Schema](#a-schema-for-agents-and-remote-controls) describes them all to whoever sends them.
+
+## A schema for agents and remote controls
+
+`chartCommandSchema()` is the JSON Schema (draft 2020-12) of every command and action, with a description of each field and
+its unit. Generate a form, a client in another language or a tool for an AI agent from it. It is an ordinary object:
+write it with `JSON.stringify`, or change it, since each call makes a new one.
+
+`chartCommandToolSchema()` is the same in the shape a tool for a language model needs. Formats for tools commonly want an
+object at the top, with no choice between schemas there, so the command is in the one field of an object: `{ command }`.
+
+<!-- example: examples/guides/agent-tool.ts -->
+
+```ts
+import { chartCommandToolSchema, ChartStateError, parseChartCommand, type ChartEditor } from '@tapeplot/core';
+
+/** A tool that lets a language model change a chart. Services differ in what they call these three fields. */
+export const changeChart = {
+    name: 'change_chart',
+    description:
+        'Makes one change to the price chart the user is looking at. To make several at once, use a batch. ' +
+        'A study needs a source this app can work out: "average", with params {"length": 20} for 20 bars, or "volume", ' +
+        'with params {}. Both give one output, named "value".',
+    // Only what this app wants a model to do. Leave the list out for every command.
+    inputSchema: chartCommandToolSchema(['addStudy', 'updateStudy', 'removeStudy', 'drawings', 'batch', 'setView'])
+};
+
+/** Carries out a call of the tool, and returns what to tell the model. */
+export function callChangeChart(editor: ChartEditor, input: { readonly command?: unknown }): string {
+    try {
+        // Checked again here, since a model may not keep to a schema and the schema cannot say everything.
+        editor.dispatch(parseChartCommand(input.command));
+    } catch (error) {
+        if (!(error instanceof ChartStateError)) throw error;
+        return `Nothing was changed: ${error.message}`; // names the field, so the model can mend it
+    }
+    return `Done. The chart now holds ${JSON.stringify({ layout: editor.layout, drawings: editor.drawings })}`;
+}
+```
+
+Both take a list of command types, for a tool that may do less and a shorter schema. A `batch` then holds only those too.
+The whole tool schema is about 80,000 characters, most of it for drawings and studies, and a model reads all of it.
+
+- **Say which studies your app has.** The schema cannot know your `source` names, `params` and outputs, so put them in the
+  description of the tool, and refuse others with `checkStudy`.
+- **Strict modes.** Some services can hold a model to a schema exactly, and then take only part of JSON Schema. This one
+  needs more: `params` and `priceRanges` are objects with names of your choosing, fields can be left out, and numbers have
+  limits. Use the ordinary mode and hand the message of a `ChartStateError` back to the model, as above.
+- **Other errors.** `undo` and `redo` with nothing to take back, and `selectDrawing`, `armTool` and `showCrosshair` with no
+  chart on screen, throw a plain `Error`.
+
+An app that imports neither function carries none of the schema.
+
+### What the schema does not check
+
+What the schema refuses, `dispatch` refuses, with one exception: in `changes`, `dispatch` passes over null for a field that
+is not there to take off. The schema takes a little more than `dispatch` does. JSON Schema has no way to say these rules,
+which the descriptions give in words where they concern one field:
+
+- `max` is above `min`, `to` is after `from`, and the `bottom` of a band is more than its `top`.
+- The `above` and `below` of a scale's `padding` add up to less than 1.
+- No two panes, studies, series of a study, levels of a study or drawings have the same `id`, and no two levels of a
+  Fibonacci retracement or extension the same `ratio`.
+- A layout holds at most 128 studies over all its panes.
+- `params` is at most 10,000 characters as JSON, is nested at most 16 deep and has no field named `__proto__` at any depth.
+- The stop and the target of a position have the same time and lie on opposite sides of its entry.
+- Lengths of text are counted as JavaScript counts them, so an emoji is two characters or more. A schema counts it as fewer.
+- A number too large for JavaScript, such as `1e400`, is refused.
+
+These depend on the chart, so only `dispatch` can check them, and `parseChartCommand` does not:
+
+- The pane, study, series or drawing a command names is there, and an `index` or `paneIndex` is a place there is.
+- `changes` has only fields that the kind of series or the drawing tool has, and what they make is valid as a whole.
+
+`chartCommandToolSchema()` also leaves these to the descriptions, since many formats for tools do not take the keywords
+they need. `chartCommandSchema()` checks them:
+
+- `percentBase` is not set with `band`, and `belowBase` needs `base`.
+- The `title` of a `lastValue` needs `tag` to be true, and `titlePlacement: 'tag'` needs `axisLabel` to be true.
+- No id, output or pane is named `__proto__`.
 
 ## Drawing an editor without React
 

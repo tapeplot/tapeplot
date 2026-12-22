@@ -109,11 +109,12 @@ function watchPointer(listener: () => void): () => void {
 
 const pointerIsCoarse = (): boolean => typeof matchMedia === 'function' && matchMedia(COARSE_POINTER).matches;
 
-/** Whether `layout` puts the controls along the chart's bottom edge now, for a chart that is `narrow` or not. */
-export function useDocked(layout: DrawingToolbarLayout, narrow: boolean): boolean {
-    const coarse = useSyncExternalStore(watchPointer, pointerIsCoarse, () => false);
-    return layout === 'auto' ? coarse || narrow : layout === 'docked';
-}
+/** Whether the primary pointer is a finger, which the controls' buttons are larger for. */
+export const useCoarsePointer = (): boolean => useSyncExternalStore(watchPointer, pointerIsCoarse, () => false);
+
+/** Whether `layout` puts the controls along the chart's bottom edge, for a chart that is `narrow` and a pointer that is `coarse` or not. */
+export const isDocked = (layout: DrawingToolbarLayout, narrow: boolean, coarse: boolean): boolean =>
+    layout === 'auto' ? coarse || narrow : layout === 'docked';
 
 /**
  * The part of the window's safe area (a phone's home indicator or notch) that lies over the box at one edge, as a CSS
@@ -148,7 +149,7 @@ export function useDockAtTop(drawings: ChartDrawings | null, { safeTop, safeBott
 }
 
 /** The height of the chart's time axis, which a docked row lies over. */
-const TIME_AXIS_HEIGHT = 26;
+export const TIME_AXIS_HEIGHT = 26;
 
 /**
  * The place along the chart's edge that the docked toolbar and the prompt share. It covers the chart without

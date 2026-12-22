@@ -1,4 +1,5 @@
 import { describeJson, JsonFields, wholeSeconds } from './jsonFields';
+import type { TextSize } from './sceneStyle';
 import type { UnixSeconds } from './types';
 import { deepFreeze } from './deepFreeze';
 
@@ -14,60 +15,105 @@ import { deepFreeze } from './deepFreeze';
 export type DrawingTool =
     | 'trendLine'
     | 'ray'
+    | 'extendedLine'
     | 'horizontalLine'
+    | 'horizontalRay'
     | 'verticalLine'
+    | 'arrow'
+    | 'polyline'
     | 'zone'
+    | 'ellipse'
     | 'parallelChannel'
+    | 'regressionChannel'
+    | 'pitchfork'
     | 'fibRetracement'
+    | 'fibExtension'
     | 'position'
     | 'anchoredVwap'
     | 'ruler'
-    | 'callout';
+    | 'callout'
+    | 'textNote';
 
 /** Every tool, in the order a tool rail offers them. */
 export const DRAWING_TOOLS: readonly DrawingTool[] = /* @__PURE__ */ deepFreeze([
     'trendLine',
     'ray',
+    'extendedLine',
     'horizontalLine',
+    'horizontalRay',
     'verticalLine',
+    'arrow',
+    'polyline',
     'zone',
+    'ellipse',
     'parallelChannel',
+    'regressionChannel',
+    'pitchfork',
     'fibRetracement',
+    'fibExtension',
     'position',
     'anchoredVwap',
     'ruler',
-    'callout'
+    'callout',
+    'textNote'
 ]);
 
 /** Each tool's name in words, for buttons and screen readers. */
 export const DRAWING_TOOL_NAMES: Readonly<Record<DrawingTool, string>> = /* @__PURE__ */ deepFreeze({
     trendLine: 'Trend line',
     ray: 'Ray',
+    extendedLine: 'Extended line',
     horizontalLine: 'Horizontal line',
+    horizontalRay: 'Horizontal ray',
     verticalLine: 'Vertical line',
+    arrow: 'Arrow',
+    polyline: 'Polyline',
     zone: 'Zone',
+    ellipse: 'Ellipse',
     parallelChannel: 'Parallel channel',
+    regressionChannel: 'Regression channel',
+    pitchfork: 'Andrews pitchfork',
     fibRetracement: 'Fibonacci retracement',
+    fibExtension: 'Fibonacci extension',
     position: 'Position',
     anchoredVwap: 'Anchored VWAP',
     ruler: 'Ruler',
-    callout: 'Callout'
+    callout: 'Callout',
+    textNote: 'Text note'
 });
 
-/** How many anchors each tool's drawing has. */
+/** How many anchors each tool's drawing has. A polyline has at least its count, and at most `MAX_POLYLINE_ANCHORS`. */
 export const DRAWING_ANCHOR_COUNTS: Readonly<Record<DrawingTool, number>> = {
     trendLine: 2,
     ray: 2,
+    extendedLine: 2,
     horizontalLine: 1,
+    horizontalRay: 1,
     verticalLine: 1,
+    arrow: 2,
+    polyline: 2,
     zone: 2,
+    ellipse: 2,
     parallelChannel: 3,
+    regressionChannel: 2,
+    pitchfork: 3,
     fibRetracement: 2,
+    fibExtension: 3,
     position: 3,
     anchoredVwap: 1,
     ruler: 2,
-    callout: 2
+    callout: 2,
+    textNote: 1
 };
+
+/** The most points a polyline may have. Placing the last of them finishes it. */
+export const MAX_POLYLINE_ANCHORS = 500;
+
+/** The fewest and the most anchors a tool's drawing may have, one number for every tool but the polyline. */
+export function drawingAnchorLimits(tool: DrawingTool): { readonly least: number; readonly most: number } {
+    const least = DRAWING_ANCHOR_COUNTS[tool];
+    return { least, most: tool === 'polyline' ? MAX_POLYLINE_ANCHORS : least };
+}
 
 /**
  * A point of a drawing in data space: the open time of the slot it is on, in whole Unix seconds (a time past the last
@@ -105,7 +151,7 @@ export interface DrawingStyle {
     /** The width of its lines in CSS pixels: 1, 2, 3 or 4. */
     width: number;
     dash: DrawingDash;
-    /** The strength of its fills, from 0 (none) to 1 (solid), for tools that fill: zone, channel, Fibonacci bands, position, ruler. */
+    /** The strength of its fills, from 0 (none) to 1 (solid), for tools that fill: zone, ellipse, channels, pitchfork, Fibonacci bands, position, ruler. */
     fill: number;
 }
 
@@ -121,8 +167,18 @@ export interface RayOptions {
     measure: boolean;
 }
 
+/** An extended line runs through its two anchors to the pane's edge both ways. */
+export interface ExtendedLineOptions {
+    measure: boolean;
+}
+
 /** `axisLabel` shows the line's price in a chip on the price axis. */
 export interface HorizontalLineOptions {
+    axisLabel: boolean;
+}
+
+/** A horizontal ray runs from its anchor to the pane's right edge. `axisLabel` shows its price in a chip on the price axis. */
+export interface HorizontalRayOptions {
     axisLabel: boolean;
 }
 
@@ -131,10 +187,21 @@ export interface VerticalLineOptions {
     axisLabel: boolean;
 }
 
+/** An arrow points from its first anchor to its second. `measure` labels its end as a trend line's does. */
+export interface ArrowOptions {
+    measure: boolean;
+}
+
+/** A polyline has no options. */
+export type PolylineOptions = Record<string, never>;
+
 /** `extendRight` runs the zone on to the pane's right edge. */
 export interface ZoneOptions {
     extendRight: boolean;
 }
+
+/** An ellipse has no options. */
+export type EllipseOptions = Record<string, never>;
 
 /** `midline` draws a dashed line halfway between the two sides. */
 export interface ParallelChannelOptions {
@@ -143,14 +210,29 @@ export interface ParallelChannelOptions {
     midline: boolean;
 }
 
-/** One level of a Fibonacci retracement: the ratio of the move, and whether it is drawn. */
+/**
+ * `deviations` is how many standard deviations of the closes from the fitted line each side stands from it, above 0 and
+ * at most 10.
+ */
+export interface RegressionChannelOptions {
+    deviations: number;
+    extendLeft: boolean;
+    extendRight: boolean;
+}
+
+/** `innerLines` draws a dashed line halfway between the median line and each side. */
+export interface PitchforkOptions {
+    innerLines: boolean;
+}
+
+/** One level of a Fibonacci retracement or extension: the ratio of the move, and whether it is drawn. */
 export interface FibonacciLevel {
     ratio: number;
     visible: boolean;
 }
 
 /**
- * The levels of a Fibonacci retracement, kept in the drawing; `labels` writes each level's ratio and price; `spacing`
+ * The levels of a Fibonacci retracement or extension, kept in the drawing; `labels` writes each level's ratio and price; `spacing`
  * says how a level's price is worked out: `price` (the default) in equal steps of price, `logPrice` in equal steps of
  * the price's logarithm, which is how the levels fall evenly on a log scale.
  */
@@ -163,6 +245,9 @@ export interface FibonacciOptions {
 
 /** The default levels of a retracement. */
 export const FIBONACCI_LEVELS: readonly number[] = [0, 0.236, 0.382, 0.5, 0.618, 0.786, 1];
+
+/** The default levels of an extension. */
+export const FIBONACCI_EXTENSION_LEVELS: readonly number[] = [0, 0.382, 0.618, 1, 1.272, 1.618, 2.618];
 
 /** `outcome` reads the bars after the entry and says what happened (see `positionOutcome`). */
 export interface PositionOptions {
@@ -182,19 +267,37 @@ export interface CalloutOptions {
     text: string;
 }
 
+/** A text note's text, one or more lines and not blank, and its size. */
+export interface TextNoteOptions {
+    text: string;
+    size: TextSize;
+}
+
+/** The sizes a text note can take. */
+export const TEXT_NOTE_SIZES: readonly TextSize[] = /* @__PURE__ */ deepFreeze(['small', 'medium', 'large']);
+
 /** The options of each tool's drawing. */
 export interface DrawingOptionsByTool {
     trendLine: TrendLineOptions;
     ray: RayOptions;
+    extendedLine: ExtendedLineOptions;
     horizontalLine: HorizontalLineOptions;
+    horizontalRay: HorizontalRayOptions;
     verticalLine: VerticalLineOptions;
+    arrow: ArrowOptions;
+    polyline: PolylineOptions;
     zone: ZoneOptions;
+    ellipse: EllipseOptions;
     parallelChannel: ParallelChannelOptions;
+    regressionChannel: RegressionChannelOptions;
+    pitchfork: PitchforkOptions;
     fibRetracement: FibonacciOptions;
+    fibExtension: FibonacciOptions;
     position: PositionOptions;
     anchoredVwap: AnchoredVwapOptions;
     ruler: RulerOptions;
     callout: CalloutOptions;
+    textNote: TextNoteOptions;
 }
 
 /** The main price pane or a named lower pane. Use `indicatorPane(id)` for the latter. */
@@ -220,6 +323,11 @@ export interface DrawingOf<T extends DrawingTool> {
 
 /** Any drawing. */
 export type Drawing = { [T in DrawingTool]: DrawingOf<T> }[DrawingTool];
+
+/** The drawings whose text a person writes: a callout and a text note. */
+export type TextDrawing = DrawingOf<'callout'> | DrawingOf<'textNote'>;
+
+export const isTextDrawing = (drawing: Drawing): drawing is TextDrawing => drawing.tool === 'callout' || drawing.tool === 'textNote';
 
 /** The document a host saves. */
 export interface DrawingDocument {
@@ -250,11 +358,15 @@ class Fields extends JsonFields {
     }
 }
 
-/** The longest id and callout text a drawing may have, in characters. */
-const MAX_ID_LENGTH = 128;
-export const MAX_CALLOUT_TEXT = 2000;
-/** The most levels a retracement may have. */
-const MAX_FIBONACCI_LEVELS = 24;
+/** The longest id and text a drawing may have, in characters. */
+export const MAX_ID_LENGTH = 128;
+export const MAX_DRAWING_TEXT = 2000;
+/** The most standard deviations a regression channel's sides may stand from its line. */
+export const MAX_DEVIATIONS = 10;
+/** The most levels a retracement or an extension may have. */
+export const MAX_FIBONACCI_LEVELS = 24;
+/** How a retracement's or an extension's levels may be spaced; see `FibonacciOptions`. */
+export const FIBONACCI_SPACINGS: readonly FibonacciOptions['spacing'][] = ['price', 'logPrice'];
 
 /**
  * The drawing address for a lower pane, independent of its position. Throws a `DrawingDocumentError` for a
@@ -280,16 +392,19 @@ function readPane(value: unknown, path: string): DrawingPane {
     throw failure(path, `must be "price" or "pane:<id>", got ${describeJson(value)}`);
 }
 
-/** Positions and anchored VWAP use the price bars themselves. Other tools use the selected pane's own scale. */
+/** Positions, anchored VWAP and regression channels use the price bars themselves. Other tools use the selected pane's own scale. */
 export function drawingToolAllowed(tool: DrawingTool, pane: DrawingPane): boolean {
-    return pane === 'price' || (tool !== 'position' && tool !== 'anchoredVwap');
+    return pane === 'price' || (tool !== 'position' && tool !== 'anchoredVwap' && tool !== 'regressionChannel');
 }
 
 const positiveWholeSeconds = (value: number): string | null => (value > 0 ? wholeSeconds(value) : `must be above 0, got ${value}`);
 
+/** A color written as six-digit hex. */
+export const HEX_COLOR = /^#[0-9a-fA-F]{6}$/;
+
 /** Whether a value is a color a drawing can take: a named color or six-digit hex. */
 function isDrawingColor(value: unknown): value is DrawingColor {
-    return typeof value === 'string' && (DRAWING_COLOR_NAMES.includes(value as DrawingColorName) || /^#[0-9A-Fa-f]{6}$/.test(value));
+    return typeof value === 'string' && (DRAWING_COLOR_NAMES.includes(value as DrawingColorName) || HEX_COLOR.test(value));
 }
 
 function readStyle(value: unknown, path: string): DrawingStyle {
@@ -311,9 +426,10 @@ function readStyle(value: unknown, path: string): DrawingStyle {
 }
 
 function readAnchors(value: unknown, path: string, tool: DrawingTool): DrawingAnchor[] {
-    const count = DRAWING_ANCHOR_COUNTS[tool];
-    if (!Array.isArray(value) || value.length !== count) {
-        throw failure(path, `must be ${count === 1 ? 'one anchor' : `${count} anchors`} for a ${tool}, got ${describeJson(value)}`);
+    const { least, most } = drawingAnchorLimits(tool);
+    if (!Array.isArray(value) || value.length < least || value.length > most) {
+        const wanted = most > least ? `${least} to ${most} anchors` : least === 1 ? 'one anchor' : `${least} anchors`;
+        throw failure(path, `must be ${wanted} for a ${tool}, got ${describeJson(value)}`);
     }
     return value.map((entry: unknown, i) => {
         const fields = new Fields(entry, `${path}[${i}]`);
@@ -340,12 +456,12 @@ function readLevels(value: unknown, path: string): FibonacciLevel[] {
     });
 }
 
-function readCalloutText(fields: Fields): string {
+function readText(fields: Fields): string {
     const text = fields.raw('text');
-    if (typeof text !== 'string' || text.trim() === '' || text.length > MAX_CALLOUT_TEXT) {
+    if (typeof text !== 'string' || text.trim() === '' || text.length > MAX_DRAWING_TEXT) {
         throw failure(
             fields.at('text'),
-            `must be text that is not blank, at most ${MAX_CALLOUT_TEXT} characters, got ${describeJson(text)}`
+            `must be text that is not blank, at most ${MAX_DRAWING_TEXT} characters, got ${describeJson(text)}`
         );
     }
     return text;
@@ -363,8 +479,11 @@ function readOptions<T extends DrawingTool>(tool: T, value: unknown, path: strin
                     measure: fields.boolean('measure')
                 };
             case 'ray':
+            case 'extendedLine':
+            case 'arrow':
                 return { measure: fields.boolean('measure') };
             case 'horizontalLine':
+            case 'horizontalRay':
             case 'verticalLine':
                 return { axisLabel: fields.boolean('axisLabel') };
             case 'zone':
@@ -375,21 +494,36 @@ function readOptions<T extends DrawingTool>(tool: T, value: unknown, path: strin
                     extendRight: fields.boolean('extendRight'),
                     midline: fields.boolean('midline')
                 };
+            case 'regressionChannel':
+                return {
+                    deviations: fields.number('deviations', (count) =>
+                        count > 0 && count <= MAX_DEVIATIONS ? null : `must be above 0 and at most ${MAX_DEVIATIONS}, got ${count}`
+                    ),
+                    extendLeft: fields.boolean('extendLeft'),
+                    extendRight: fields.boolean('extendRight')
+                };
+            case 'pitchfork':
+                return { innerLines: fields.boolean('innerLines') };
             case 'fibRetracement':
+            case 'fibExtension':
                 return {
                     levels: readLevels(fields.raw('levels'), fields.at('levels')),
                     extendRight: fields.boolean('extendRight'),
                     labels: fields.boolean('labels'),
-                    spacing: fields.oneOf('spacing', ['price', 'logPrice'] as const)
+                    spacing: fields.oneOf('spacing', FIBONACCI_SPACINGS)
                 };
             case 'position':
                 return { outcome: fields.boolean('outcome') };
             case 'anchoredVwap':
                 return { label: fields.boolean('label') };
             case 'ruler':
+            case 'polyline':
+            case 'ellipse':
                 return {};
             case 'callout':
-                return { text: readCalloutText(fields) };
+                return { text: readText(fields) };
+            case 'textNote':
+                return { text: readText(fields), size: fields.oneOf('size', TEXT_NOTE_SIZES) };
         }
         throw failure(path, `belongs to an unknown tool ${describeJson(tool)}`);
     };
@@ -482,15 +616,24 @@ export function defaultDrawingStyle(tool: DrawingTool): DrawingStyle {
 const DEFAULT_FILLS: Readonly<Record<DrawingTool, number>> = {
     trendLine: 0,
     ray: 0,
+    extendedLine: 0,
     horizontalLine: 0,
+    horizontalRay: 0,
     verticalLine: 0,
+    arrow: 0,
+    polyline: 0,
     zone: 0.12,
+    ellipse: 0.12,
     parallelChannel: 0.08,
+    regressionChannel: 0.08,
+    pitchfork: 0.08,
     fibRetracement: 0,
+    fibExtension: 0,
     position: 0.14,
     anchoredVwap: 0,
     ruler: 0.12,
-    callout: 0
+    callout: 0,
+    textNote: 0
 };
 
 /** The options a new drawing of a tool starts with. */
@@ -498,20 +641,34 @@ export function defaultDrawingOptions<T extends DrawingTool>(tool: T): DrawingOp
     const options: DrawingOptionsByTool = {
         trendLine: { extendLeft: false, extendRight: false, measure: false },
         ray: { measure: false },
+        extendedLine: { measure: false },
         horizontalLine: { axisLabel: true },
+        horizontalRay: { axisLabel: true },
         verticalLine: { axisLabel: true },
+        arrow: { measure: false },
+        polyline: {},
         zone: { extendRight: false },
+        ellipse: {},
         parallelChannel: { extendLeft: false, extendRight: false, midline: true },
+        regressionChannel: { deviations: 2, extendLeft: false, extendRight: false },
+        pitchfork: { innerLines: false },
         fibRetracement: {
             levels: FIBONACCI_LEVELS.map((ratio) => ({ ratio, visible: true })),
             extendRight: false,
             labels: true,
             spacing: 'price'
         },
+        fibExtension: {
+            levels: FIBONACCI_EXTENSION_LEVELS.map((ratio) => ({ ratio, visible: true })),
+            extendRight: true,
+            labels: true,
+            spacing: 'price'
+        },
         position: { outcome: true },
         anchoredVwap: { label: true },
         ruler: {},
-        callout: { text: 'Note' }
+        callout: { text: 'Note' },
+        textNote: { text: 'Note', size: 'medium' }
     };
     return options[tool];
 }
