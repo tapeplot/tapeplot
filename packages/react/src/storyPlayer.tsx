@@ -14,7 +14,7 @@ import {
     type ReplayTimeline,
     type TradeStory
 } from '@tapeplot/core';
-import { STORY_CALLS, deepFreeze, formatDuration, sameBox, sameBoxes } from '@tapeplot/core/internal';
+import { BLIND_WORDS, STORY_CALLS, deepFreeze, formatDuration, sameBox, sameBoxes } from '@tapeplot/core/internal';
 import {
     AXIS_FONT_FAMILY,
     BlindStoryChart,
@@ -33,7 +33,10 @@ import {
     type StoryFrame
 } from '@tapeplot/web';
 import {
+    STORY_COMPANIONS,
     VISUALLY_HIDDEN,
+    companionArrangement,
+    companionRegionHeight,
     replayBehavior,
     resultHeadline,
     STORY_LAYOUT_SIZES,
@@ -62,7 +65,7 @@ import { usePaneBoxes, useStackPoint, useViewport } from './hooks';
 import { LinkedCharts } from './link';
 import { useViewportChart } from './replayChart';
 import { useSessionReports } from './storySession';
-import { companionArrangement, companionRegionHeight, STORY_COMPANIONS, StoryCompanions, useElementSize } from './storyCompanions';
+import { StoryCompanions, useElementSize } from './storyCompanions';
 
 /** How a `StoryPlayer` is laid out: `full`, `embedded` or `preview` (see `StoryPlayerProps.layout`). */
 export type StoryLayout = 'full' | 'embedded' | 'preview';
@@ -531,8 +534,8 @@ function Player({
         if (companionsShown === undefined) setKeptShown(next);
     };
     useChangeAnnouncement(shown, arrangement !== 'hidden', say, (next) => `Companion charts ${next ? 'shown' : 'hidden'}`);
-    useChangeAnnouncement(asking, hidden !== null, say, (now) => (now ? BLIND_QUESTION_ANNOUNCEMENT : ''));
-    useChangeAnnouncement(callText, phase !== null, say, (text) => text ?? 'Playing blind from the start.');
+    useChangeAnnouncement(asking, hidden !== null, say, (now) => (now ? BLIND_WORDS.asked : ''));
+    useChangeAnnouncement(callText, phase !== null, say, (text) => text ?? BLIND_WORDS.restarted);
 
     const call = (next: StoryCall): void => {
         if (!hidden) throw new Error('StoryPlayer: a call is made only while the replay is blind');
@@ -706,12 +709,12 @@ function Player({
                         )}
                         {phase?.call != null && (
                             <ControlButton
-                                label="Replay blind from the start"
+                                label={BLIND_WORDS.againName}
                                 theme={theme}
                                 onClick={replayBlind}
                                 style={{ height: STORY_CHROME.buttonSize, padding: '0 12px', flex: 'none' }}
                             >
-                                Replay blind
+                                {BLIND_WORDS.again}
                             </ControlButton>
                         )}
                     </ChapterStrip>
@@ -723,9 +726,6 @@ function Player({
         </section>
     );
 }
-
-/** What the live region says when a blind replay stops at the decision. */
-const BLIND_QUESTION_ANNOUNCEMENT = 'The replay has stopped where the trade was decided. Your call: long, short or pass?';
 
 /** The player's outer box in a layout: its size, padding and colors, with `companions` the height their region adds. */
 function playerRoot(layout: StoryLayout, theme: ChartTheme, style: CSSProperties | undefined, companions: number): CSSProperties {
@@ -778,7 +778,7 @@ function BlindUnavailable(props: {
                     lineHeight: `${STORY_CHROME.captionText.line}px`
                 }}
             >
-                This trade cannot be played blind: its replay shows nothing before the trade was decided.
+                {BLIND_WORDS.unavailable}
             </p>
         </section>
     );
@@ -814,26 +814,24 @@ function CallQuestion({ theme, onCall }: { theme: ChartTheme; onCall: (call: Sto
                     color: theme.text
                 }}
             >
-                Your call
+                {BLIND_WORDS.question}
             </span>
             <div style={{ display: 'flex', gap: 8 }}>
                 {STORY_CALLS.map((answer) => (
                     <ControlButton
                         key={answer}
-                        label={CALL_WORDS[answer]}
+                        label={BLIND_WORDS.calls[answer]}
                         theme={theme}
                         onClick={() => onCall(answer)}
                         style={{ height: STORY_CHROME.buttonSize, padding: '0 14px', flex: 'none' }}
                     >
-                        {CALL_WORDS[answer]}
+                        {BLIND_WORDS.calls[answer]}
                     </ControlButton>
                 ))}
             </div>
         </div>
     );
 }
-
-const CALL_WORDS: Readonly<Record<StoryCall, string>> = { long: 'Long', short: 'Short', pass: 'Pass' };
 
 /** The full layout's height without companions. */
 const FULL_HEIGHT = 720;
@@ -1024,7 +1022,7 @@ function StoryHeader(props: {
                 <span
                     aria-label={
                         blind
-                            ? 'Result hidden until your call'
+                            ? BLIND_WORDS.hiddenResult
                             : result.state === 'flat'
                               ? 'Result: flat, no position'
                               : `Result ${headline.text}${result.state === 'closed' ? ', final' : ', so far'}`

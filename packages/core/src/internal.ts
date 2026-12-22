@@ -77,7 +77,7 @@ export type { SessionRun } from './sessions';
 export { ShapeColumns } from './shapeColumns';
 export type { ExactShapeSink, ShapeColumnSink } from './shapeColumns';
 export { SlotAxis, mergeTimes } from './slotAxis';
-export { STORY_CALLS } from './storyBlind';
+export { BLIND_WORDS, STORY_CALLS } from './storyBlind';
 export { evidenceKnownFrom, evidenceTimes, storyResultInView } from './storyReplay';
 export { decimalsText, signedPercent, storyValueText, textHoldsNumeral } from './storyText';
 export {

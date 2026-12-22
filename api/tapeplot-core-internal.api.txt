@@ -28,6 +28,22 @@ interface BarSpan {
     last: number;
 }
 
+// BLIND_WORDS: const
+const BLIND_WORDS: {
+    readonly question: 'Your call';
+    readonly calls: {
+        readonly long: 'Long';
+        readonly short: 'Short';
+        readonly pass: 'Pass';
+    };
+    readonly asked: 'The replay has stopped where the trade was decided. Your call: long, short or pass?';
+    readonly hiddenResult: 'Result hidden until your call';
+    readonly again: 'Replay blind';
+    readonly againName: 'Replay blind from the start';
+    readonly restarted: 'Playing blind from the start.';
+    readonly unavailable: 'This trade cannot be played blind: its replay shows nothing before the trade was decided.';
+};
+
 // CALLOUT_TEXT_LAYOUT: const
 const CALLOUT_TEXT_LAYOUT: {
     readonly fontSize: number;

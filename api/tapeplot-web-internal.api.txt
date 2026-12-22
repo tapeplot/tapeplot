@@ -16,6 +16,21 @@ interface CardViewport {
     paneSizes(): PaneSize[];
 }
 
+// CompanionArrangement: type
+type CompanionArrangement = 'row' | 'column' | 'hidden';
+
+// companionArrangement: function
+function companionArrangement(layout: 'full' | 'embedded' | 'preview', count: number, area: {
+    width: number;
+    height: number;
+} | null): CompanionArrangement;
+
+// companionRegionHeight: function
+function companionRegionHeight(arrangement: CompanionArrangement, count: number, layout: 'full' | 'embedded'): number;
+
+// companionTitle: function
+function companionTitle(companion: PreparedCompanion): string;
+
 // contrastRatio: function
 function contrastRatio(first: string, second: string): number;
 
@@ -71,6 +86,17 @@ const STORY_CLIP_FORMATS: readonly StoryFormatName[];
 
 // STORY_CLIP_FPS: const
 const STORY_CLIP_FPS = 30;
+
+// STORY_COMPANIONS: const
+const STORY_COMPANIONS: {
+    readonly height: {
+        readonly full: 180;
+        readonly embedded: 140;
+    };
+    readonly minWidth: 280;
+    readonly gap: 12;
+    readonly embeddedChartMin: 240;
+};
 
 // STORY_FORMAT_NAMES: const
 const STORY_FORMAT_NAMES: readonly StoryFormatName[];

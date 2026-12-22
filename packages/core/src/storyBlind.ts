@@ -18,6 +18,24 @@ export type StoryCall = 'long' | 'short' | 'pass';
 /** Every call, in the order the player offers them. */
 export const STORY_CALLS: readonly StoryCall[] = /* @__PURE__ */ deepFreeze(['long', 'short', 'pass']);
 
+/** What a player of a blind replay says beside its chart, one source for every player. */
+export const BLIND_WORDS = /* @__PURE__ */ deepFreeze({
+    /** Over the calls, in the caption's place, once the replay stands at the decision. */
+    question: 'Your call',
+    calls: { long: 'Long', short: 'Short', pass: 'Pass' },
+    /** To a screen reader, when the replay stops there. */
+    asked: 'The replay has stopped where the trade was decided. Your call: long, short or pass?',
+    /** The result's name while it is hidden. */
+    hiddenResult: 'Result hidden until your call',
+    /** The control that plays it blind again after a call: its words, and its name. */
+    again: 'Replay blind',
+    againName: 'Replay blind from the start',
+    /** To a screen reader, once it does. */
+    restarted: 'Playing blind from the start.',
+    /** In place of a story that cannot be played blind (`storyDecision` is null). */
+    unavailable: 'This trade cannot be played blind: its replay shows nothing before the trade was decided.'
+} as const satisfies { calls: Readonly<Record<StoryCall, string>> } & Readonly<Record<string, unknown>>);
+
 /** Where a story is decided, and the part of its storyboard that plays blind up to there. */
 export interface StoryDecision {
     /**

@@ -2,7 +2,7 @@ import { afterEach, describe, expect, test } from 'bun:test';
 import { cameraRange, parseTradeStory, prepareStory, ReplayClock, type PreparedStory, type StoryBar } from '@tapeplot/core';
 import { COMPANION_BARS, darkTheme, lightTheme, ReplayDriver, type ReplayDriverHost, type StoryFrame } from '@tapeplot/web';
 import { act } from 'react';
-import { companionArrangement, companionRegionHeight, STORY_COMPANIONS } from '../../src/storyCompanions';
+import { companionArrangement, companionRegionHeight, STORY_COMPANIONS } from '@tapeplot/web/internal';
 import { StoryPlayer, type StoryPlayerProps } from '../../src/index';
 import type { FakeViewport } from './fakeViewport';
 import { fakeFactory, mount, outside, type Mounted } from './harness';

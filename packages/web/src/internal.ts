@@ -10,6 +10,8 @@ export { STORY_CLIP_FORMATS, STORY_CLIP_FPS } from './export/storyClip';
 export { STORY_FORMAT_NAMES } from './export/storyFormats';
 export { STORY_TITLE_CHIP } from './export/storyFrame';
 export { ACCESS_TIMING, VISUALLY_HIDDEN } from './renderer/chartAccess';
+export { STORY_COMPANIONS, companionArrangement, companionRegionHeight, companionTitle } from './replay/companionLayout';
+export type { CompanionArrangement } from './replay/companionLayout';
 export { storyCardAvoid, storyKeepClearBoxes } from './replay/storyCard';
 export type { CardViewport } from './replay/storyCard';
 export { replayBehavior } from './replay/storyChart';
