@@ -158,7 +158,7 @@ export function applyDrawingCommand(document: DrawingDocument, command: DrawingC
     );
 }
 
-const COMMAND_TYPES: readonly DrawingCommandType[] = ['add', 'update', 'remove', 'reorder', 'replaceAll'];
+export const DRAWING_COMMAND_TYPES: readonly DrawingCommandType[] = ['add', 'update', 'remove', 'reorder', 'replaceAll'];
 
 function readId(fields: Fields): string {
     const id = fields.raw('id');
@@ -208,7 +208,7 @@ function readChanges(value: unknown, path: string): DrawingChanges {
  */
 export function parseDrawingCommand(value: unknown): DrawingCommand {
     const fields = new Fields(value, 'command');
-    const type = fields.oneOf('type', COMMAND_TYPES);
+    const type = fields.oneOf('type', DRAWING_COMMAND_TYPES);
     let command: DrawingCommand;
     switch (type) {
         case 'add': {

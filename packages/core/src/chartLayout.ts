@@ -1,6 +1,6 @@
 import { BAR_STYLES, type BarStyle } from './behavior';
 import { deepFreeze } from './deepFreeze';
-import { DRAWING_COLOR_NAMES, type DrawingColorName } from './drawingDocument';
+import { DRAWING_COLOR_NAMES, HEX_COLOR, type DrawingColorName } from './drawingDocument';
 import { describeJson, JsonFields } from './jsonFields';
 import type { PriceScaleMode, ScalePadding } from './priceScale';
 import type { DashStyle } from './sceneStyle';
@@ -226,17 +226,21 @@ export class ChartStateError extends Error {
 
 export const stateFailure = (path: string, problem: string): ChartStateError => new ChartStateError(path, problem);
 
-const PRICE_SCALE_MODES: readonly PriceScaleMode[] = ['linear', 'log', 'percent'];
-const DASHES: readonly DashStyle[] = ['solid', 'dashed', 'dotted', 'longDashed'];
-const SERIES_KINDS: readonly StudySeries['kind'][] = ['line', 'area', 'histogram', 'range'];
-const HEX = /^#[0-9a-fA-F]{6}$/;
-const MAX_DECIMALS = 12;
-const MAX_LINE_WIDTH = 100;
+export const PRICE_SCALE_MODES: readonly PriceScaleMode[] = ['linear', 'log', 'percent'];
+export const DASHES: readonly DashStyle[] = ['solid', 'dashed', 'dotted', 'longDashed'];
+export const SERIES_KINDS: readonly StudySeries['kind'][] = ['line', 'area', 'histogram', 'range'];
+export const GAP_MODES: readonly GapMode[] = ['break', 'join'];
+export const PERCENT_BASES: readonly NonNullable<StudyLineBase['percentBase']>[] = ['own'];
+export const FLAT_BARS: readonly FlatBar[] = ['up', 'down'];
+export const TITLE_PLACEMENTS: readonly LevelTitlePlacement[] = ['left', 'right', 'tag'];
+export const TITLE_SIDES: readonly LevelTitleSide[] = ['above', 'below'];
+export const MAX_DECIMALS = 12;
+export const MAX_LINE_WIDTH = 100;
 
 /** The furthest from zero a price of a layout or a view is: past any price, and well inside what drawing it can work out. */
-const MAX_PRICE = 1e100;
+export const MAX_PRICE = 1e100;
 /** The largest weight or height a pane has, which keeps the sums of them exact enough to share out. */
-const MAX_PANE_SIZE = 1e6;
+export const MAX_PANE_SIZE = 1e6;
 
 const paneSize = (value: number): string | null =>
     value > 0 && value <= MAX_PANE_SIZE ? null : `must be above 0 and at most ${MAX_PANE_SIZE}, got ${value}`;
@@ -296,7 +300,7 @@ export class StateFields extends JsonFields {
 
     color(key: string): ChartColor {
         const value = this.raw(key);
-        if (typeof value === 'string' && (HEX.test(value) || CHART_COLOR_NAMES.includes(value as ChartColorName)))
+        if (typeof value === 'string' && (HEX_COLOR.test(value) || CHART_COLOR_NAMES.includes(value as ChartColorName)))
             return value as ChartColor;
         throw stateFailure(this.at(key), `must be ${CHART_COLOR_NAMES.join(', ')} or #RRGGBB, got ${describeJson(value)}`);
     }
@@ -379,10 +383,10 @@ function lineOf(fields: StateFields): StudyLineBase {
         ...seriesBaseOf(fields),
         output: fields.id('output'),
         ...strokeOf(fields),
-        ...fields.givenOneOf('gaps', ['break', 'join'] as const),
+        ...fields.givenOneOf('gaps', GAP_MODES),
         ...fields.given('lastValue', (key) => readLastValue(fields.raw(key), fields.at(key))),
         ...fields.given('crosshairDot', (key) => readCrosshairDot(fields.raw(key), fields.at(key))),
-        ...fields.givenOneOf('percentBase', ['own'] as const)
+        ...fields.givenOneOf('percentBase', PERCENT_BASES)
     };
     if (line.percentBase !== undefined && line.band !== undefined)
         throw stateFailure(fields.at('percentBase'), 'cannot be set on a series in a band, which has a hidden scale of its own');
@@ -405,7 +409,7 @@ function readColumnColors(value: unknown, path: string): StudyColumnColors {
             ? { by, color: paint('color') }
             : by === 'sign'
               ? { by, above: paint('above'), below: paint('below') }
-              : { by, up: paint('up'), down: paint('down'), ...fields.givenOneOf('flat', ['up', 'down'] as const) };
+              : { by, up: paint('up'), down: paint('down'), ...fields.givenOneOf('flat', FLAT_BARS) };
     fields.done();
     return colors;
 }
@@ -478,8 +482,8 @@ function readLevel(value: unknown, path: string): StudyLevel {
         ...fields.givenNumber('opacity', fraction),
         ...fields.givenNumber('width', lineWidth),
         ...fields.given('title', (key) => fields.text(key, CHART_LAYOUT_LIMITS.textLength)),
-        ...fields.givenOneOf('titlePlacement', ['left', 'right', 'tag'] as const),
-        ...fields.givenOneOf('titleSide', ['above', 'below'] as const),
+        ...fields.givenOneOf('titlePlacement', TITLE_PLACEMENTS),
+        ...fields.givenOneOf('titleSide', TITLE_SIDES),
         ...fields.givenBoolean('axisLabel'),
         ...fields.givenBoolean('autoFit')
     };
@@ -490,7 +494,7 @@ function readLevel(value: unknown, path: string): StudyLevel {
 }
 
 /** Deeper nesting than any setting needs, and shallow enough to copy without running out of stack. */
-const MAX_PARAMS_DEPTH = 16;
+export const MAX_PARAMS_DEPTH = 16;
 
 /** A copy of a JSON value, so nothing the host changes later changes the layout. */
 function copyJson(value: unknown, path: string, depth: number): JsonValue {

@@ -251,10 +251,12 @@ class Fields extends JsonFields {
 }
 
 /** The longest id and callout text a drawing may have, in characters. */
-const MAX_ID_LENGTH = 128;
+export const MAX_ID_LENGTH = 128;
 export const MAX_CALLOUT_TEXT = 2000;
 /** The most levels a retracement may have. */
-const MAX_FIBONACCI_LEVELS = 24;
+export const MAX_FIBONACCI_LEVELS = 24;
+/** How a retracement's levels may be spaced; see `FibonacciOptions`. */
+export const FIBONACCI_SPACINGS: readonly FibonacciOptions['spacing'][] = ['price', 'logPrice'];
 
 /**
  * The drawing address for a lower pane, independent of its position. Throws a `DrawingDocumentError` for a
@@ -287,9 +289,12 @@ export function drawingToolAllowed(tool: DrawingTool, pane: DrawingPane): boolea
 
 const positiveWholeSeconds = (value: number): string | null => (value > 0 ? wholeSeconds(value) : `must be above 0, got ${value}`);
 
+/** A color written as six-digit hex. */
+export const HEX_COLOR = /^#[0-9a-fA-F]{6}$/;
+
 /** Whether a value is a color a drawing can take: a named color or six-digit hex. */
 function isDrawingColor(value: unknown): value is DrawingColor {
-    return typeof value === 'string' && (DRAWING_COLOR_NAMES.includes(value as DrawingColorName) || /^#[0-9A-Fa-f]{6}$/.test(value));
+    return typeof value === 'string' && (DRAWING_COLOR_NAMES.includes(value as DrawingColorName) || HEX_COLOR.test(value));
 }
 
 function readStyle(value: unknown, path: string): DrawingStyle {
@@ -380,7 +385,7 @@ function readOptions<T extends DrawingTool>(tool: T, value: unknown, path: strin
                     levels: readLevels(fields.raw('levels'), fields.at('levels')),
                     extendRight: fields.boolean('extendRight'),
                     labels: fields.boolean('labels'),
-                    spacing: fields.oneOf('spacing', ['price', 'logPrice'] as const)
+                    spacing: fields.oneOf('spacing', FIBONACCI_SPACINGS)
                 };
             case 'position':
                 return { outcome: fields.boolean('outcome') };
