@@ -4,6 +4,15 @@ Every change to what the packages export or do is listed here, in the format of
 [Keep a Changelog](https://keepachangelog.com/en/1.1.0/). Until 1.0, a minor version may change or remove exports,
 and each such change is listed here (see [docs/api.md](docs/api.md)).
 
+## 0.6.1 - 2026-12-23
+
+### Fixed
+
+- A trade story takes an execution exactly at the end of a bar that no bar directly follows, such as an exit filled at
+  the session's close. `parseTradeStory` refused it as not inside any bar. The execution is on the bar that ends and
+  shows once that bar has closed. One at the shared edge of two bars stays on the later bar. Evidence, signals and
+  decisions still have to fall inside a bar.
+
 ## 0.6.0 - 2026-12-22
 
 ### Added

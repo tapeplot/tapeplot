@@ -10,7 +10,8 @@ guide builds a story from bars and fills.
 `parseTradeStory(json)` (`@tapeplot/core`) checks a document and returns it as a `TradeStory`. If a field is wrong, it
 throws a `TradeStoryError` whose message starts with the path of the first wrong field, for example
 `story.executions[2].quantity is 50, but 100 is open; the exit closes all of it`. It refuses any version but `1`, and
-any field the format does not name. Times are whole Unix seconds, and a time must fall inside a bar.
+any field the format does not name. Times are whole Unix seconds, and a time must fall inside a bar. Only an
+[execution](#executions) may also be exactly at a bar's end.
 
 ```json
 {
@@ -89,7 +90,10 @@ whose finer bars are further off forms along an illustrative path instead.
 - `entry`: the first fill. There is exactly one.
 - `scaleIn` and `partialExit`: fills between the entry and the exit.
 - `exit`: the last item in the list, if the trade is closed. Leave it out while the trade is open.
-- `stop`: moves the protective stop to `price`. The first stop before the entry bar closes is the initial stop.
+- `stop`: moves the protective stop to `price`. The first stop on or before the entry bar is the initial stop.
+
+A fill at the shared edge of two bars is on the later one. A fill exactly at the end of a bar that no bar directly
+follows, such as one at the session's close, is on the bar that ends: it shows once that bar has closed.
 
 Give `quantity` on every fill or on none. The exit must close exactly what is open. `id` defaults to `execution-`
 followed by the execution's place in the list.
@@ -221,7 +225,7 @@ and times keep theirs. `prepareStory` writes every text out, so `PreparedStory.s
 - **MAE and MFE**: from the lowest low and highest high while the trade was open, and the fill prices, as a
   percentage of the entry price. A chart bar whose finer bars agree with it counts only the finer bars from the one
   holding the entry fill to the one holding the exit fill. So an entry in the middle of a day leaves out the morning.
-  A chart bar without finer bars counts whole.
+  A chart bar without finer bars counts whole, but for an entry bar entered exactly at its end, which does not count.
 - **R**: the result over the initial stop's distance.
 - **Holding time**: from the entry to the exit, or to the last bar's close while the trade is open.
 

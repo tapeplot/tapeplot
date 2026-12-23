@@ -1,6 +1,6 @@
 {
     "name": "@tapeplot/core",
-    "version": "0.6.0",
+    "version": "0.6.1",
     "description": "Tapeplot core: the data model, documents and chart geometry for market-data charts. No DOM, no dependencies.",
     "keywords": [
         "tapeplot",

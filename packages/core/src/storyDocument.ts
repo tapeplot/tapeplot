@@ -34,6 +34,7 @@ export type ExecutionKind = 'entry' | 'scaleIn' | 'partialExit' | 'exit' | 'stop
 /** One fill of a trade story: its kind, time, price and, in a private story, its size. */
 export interface StoryExecution {
     kind: ExecutionKind;
+    /** Inside a bar, or exactly at its end. At the end it is on the bar that opens then, else on the bar that ends. */
     time: UnixSeconds;
     price: number;
     /** Units filled. Give it on every fill or on none; a stop has none. Refused in a shared story. */
@@ -587,6 +588,15 @@ function barHolding(times: readonly number[], interval: number, time: number): n
     return index >= 0 && time < times[index]! + interval ? index : null;
 }
 
+/**
+ * The bar an execution at `time` is on: the bar holding it, or the bar that ends exactly then when none opens at that
+ * moment, as a fill at the session's close is on the session's last bar. Null in a gap between bars or outside them.
+ */
+export function executionBar(times: ArrayLike<number>, interval: number, time: number): number | null {
+    const index = upperBound(times, time) - 1;
+    return index >= 0 && time <= times[index]! + interval ? index : null;
+}
+
 /** Checks a document and returns it as a trade story; throws a `TradeStoryError` naming the first field that is wrong. */
 export function parseTradeStory(document: unknown): TradeStory {
     const story = new Fields(document, 'story');
@@ -623,14 +633,16 @@ export function parseTradeStory(document: unknown): TradeStory {
     const times = bars.map((bar) => bar[0]);
     const firstTime = times[0]!;
     const end = times[times.length - 1]! + seconds;
-    const inBars = (time: number, path: string): void => {
-        if (barHolding(times, seconds, time) === null) {
+    const placed = (bar: number | null, time: number, path: string): void => {
+        if (bar === null) {
             throw new TradeStoryError(
                 path,
                 `is ${time}, which is not inside any bar (the bars run from ${firstTime} to ${end}, each ${seconds} s long)`
             );
         }
     };
+    const inBars = (time: number, path: string): void => placed(barHolding(times, seconds, time), time, path);
+    const onBar = (time: number, path: string): void => placed(executionBar(times, seconds, time), time, path);
     const closeOf = (time: number): number => times[barHolding(times, seconds, time)!]! + seconds;
 
     const finerBars = story.optional('finerBars', (key) => {
@@ -652,7 +664,7 @@ export function parseTradeStory(document: unknown): TradeStory {
 
     const panes = story.optional('panes', (key) => readPanes(story.array(key), story.at(key)));
     const paneIds = new Set((panes ?? []).map((pane) => pane.id));
-    const executions = readExecutions(story.array('executions'), privacy, inBars);
+    const executions = readExecutions(story.array('executions'), privacy, onBar);
     const evidence = story.optional('evidence', (key) => readEvidence(story.array(key), origin, privacy, inBars, closeOf, paneIds));
     const series = story.optional('series', (key) => readSeries(story.array(key), origin, bars.length, paneIds));
 
@@ -932,7 +944,7 @@ function readSignal(
     const time = fields.number('time', wholeSeconds);
     inBars(time, fields.at('time'));
     const bar = barHolding(times, seconds, time)!;
-    const entryBar = barHolding(times, seconds, entryTime)!;
+    const entryBar = executionBar(times, seconds, entryTime)!;
     if (bar > entryBar) {
         throw new TradeStoryError(
             fields.at('time'),
@@ -1056,7 +1068,7 @@ export function executionId(execution: StoryExecution, index: number): string {
 
 const FILL_KINDS: readonly ExecutionKind[] = ['entry', 'scaleIn', 'partialExit', 'exit'];
 
-function readExecutions(list: unknown[], privacy: StoryPrivacy, inBars: (time: number, path: string) => void): StoryExecution[] {
+function readExecutions(list: unknown[], privacy: StoryPrivacy, onBar: (time: number, path: string) => void): StoryExecution[] {
     const executions: StoryExecution[] = [];
     let entered = false;
     let exited = false;
@@ -1066,7 +1078,7 @@ function readExecutions(list: unknown[], privacy: StoryPrivacy, inBars: (time: n
         const fields = new Fields(value, `story.executions[${i}]`);
         const kind = fields.oneOf('kind', ['entry', 'scaleIn', 'partialExit', 'exit', 'stop'] as const);
         const time = fields.number('time', wholeSeconds);
-        inBars(time, fields.at('time'));
+        onBar(time, fields.at('time'));
         const price = fields.number('price', positive);
         const quantity = fields.optional('quantity', (key) => fields.number(key, positive));
         const id = fields.optional('id', (key) => fields.string(key));

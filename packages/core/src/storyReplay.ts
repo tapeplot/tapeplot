@@ -21,6 +21,7 @@ import {
     type StoryboardSignal
 } from './storyboard';
 import {
+    executionBar,
     executionId,
     TradeStoryError,
     type ExecutionKind,
@@ -187,6 +188,22 @@ function barOf(times: ArrayLike<number>, interval: number, time: number): number
     return index;
 }
 
+/** The bar an execution is on (`executionBar`); throws when it is on none, which the parser refuses. */
+function barOfExecution(times: ArrayLike<number>, interval: number, execution: StoryExecution): number {
+    const index = executionBar(times, interval, execution.time);
+    if (index === null) throw new Error(`The ${execution.kind} at ${execution.time} is on none of the story's bars`);
+    return index;
+}
+
+/** The place in `executions` of the initial stop: the first at or before the entry bar's close; -1 for none. */
+function initialStopIndex(story: TradeStory, times: ArrayLike<number>, entryBar: number): number {
+    const interval = story.interval.seconds;
+    const close = times[entryBar]! + interval;
+    return story.executions.findIndex(
+        (execution) => execution.kind === 'stop' && (execution.time < close || barOfExecution(times, interval, execution) === entryBar)
+    );
+}
+
 const openTimes = (bars: readonly Bar[]): Float64Array => Float64Array.from(bars, (bar) => bar.time);
 
 /**
@@ -309,8 +326,11 @@ export function storyOutcome(story: TradeStory, finerTolerance = FINER_BAR_TOLER
         high = Math.max(high, bar.high);
         low = Math.min(low, bar.low);
     };
-    const lastBar = exit ? barOf(times, interval, exit.time) : bars.length - 1;
-    for (let i = barOf(times, interval, entry.time); i <= lastBar; i++) {
+    const entryBar = barOfExecution(times, interval, entry);
+    const lastBar = exit ? barOfExecution(times, interval, exit) : bars.length - 1;
+    // Entered as its bar closed, the trade saw none of that bar.
+    const firstBar = entry.time < times[entryBar]! + interval ? entryBar : entryBar + 1;
+    for (let i = firstBar; i <= lastBar; i++) {
         const count = fit?.counts[i] ?? 0;
         if (count === 0) {
             take(bars[i]!);
@@ -329,8 +349,7 @@ export function storyOutcome(story: TradeStory, finerTolerance = FINER_BAR_TOLER
     // Plus 0, so an excursion of none is 0 and not −0, which a document stored as JSON would not keep.
     const mfe = Math.max(0, ((sign * (favorable - entry.price)) / entry.price) * 100) + 0;
     const mae = Math.min(0, ((sign * (adverse - entry.price)) / entry.price) * 100) + 0;
-    const entryClose = bars[barOf(times, interval, entry.time)]!.time + interval;
-    const stop = story.executions.find((execution) => execution.kind === 'stop' && execution.time < entryClose);
+    const stop = story.executions[initialStopIndex(story, times, entryBar)];
     const risk = stop ? (Math.abs(entry.price - stop.price) / entry.price) * 100 : 0;
     return {
         resultPercent,
@@ -434,14 +453,14 @@ export function prepareStory(document: TradeStory, options: PrepareStoryOptions 
     const finer = finerOf(story, finerTolerance);
     const times = openTimes(bars);
     const { entry, exit } = entryAndExit(story);
-    const entryBar = barOf(times, interval, entry.time);
-    const exitBar = exit ? barOf(times, interval, exit.time) : null;
+    const entryBar = barOfExecution(times, interval, entry);
+    const exitBar = exit ? barOfExecution(times, interval, exit) : null;
 
     const items: ReplayItem<StoryItem>[] = [];
     for (const [index, execution] of story.executions.entries()) {
         const id = executionId(execution, index);
         items.push({
-            item: { kind: 'execution', id, execution, index, bar: barOf(times, interval, execution.time) },
+            item: { kind: 'execution', id, execution, index, bar: barOfExecution(times, interval, execution) },
             knownFrom: execution.time
         });
     }
@@ -672,8 +691,7 @@ function defaultChapters(
     const signalCard = texts.signal?.card ?? [...rules, ...signalEvidence].find((item) => !hostCards.has(item.id))?.id;
     const entryIndex = story.executions.findIndex((execution) => execution.kind === 'entry');
     const entry = story.executions[entryIndex]!;
-    const entryClose = entryStart + interval;
-    const stopIndex = story.executions.findIndex((execution) => execution.kind === 'stop' && execution.time < entryClose);
+    const stopIndex = initialStopIndex(story, times, entryBar);
     const exitIndex = story.executions.findIndex((execution) => execution.kind === 'exit');
     const side = story.side === 'long' ? 'Long' : 'Short';
     const strategy = story.strategy;

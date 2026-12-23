@@ -119,7 +119,10 @@ describe('the trade story document', () => {
             { executions: [unsized[0], unsized[4], { ...unsized[1], time: at(9) }] },
             'story.executions[2] comes after the exit; nothing follows it'
         );
-        refused({ executions: [{ ...executions[0], time: at(12) }] }, `story.executions[0].time is ${at(12)}, which is not inside any bar`);
+        refused(
+            { executions: [{ ...executions[0], time: at(12, 1) }] },
+            `story.executions[0].time is ${at(12, 1)}, which is not inside any bar`
+        );
     });
 
     test("a shared story may hold no money and no size: only each fill as a share of the entry's", () => {
@@ -191,6 +194,92 @@ describe('the trade story document', () => {
             { storyboard: { chapters: [{ ...chapter, barsPerSecond: 2 }] } },
             'story.storyboard.chapters[0] must give one of durationMs and barsPerSecond'
         );
+    });
+});
+
+describe('an execution at the end of a bar', () => {
+    /** Two sessions of four bars: bars 0-3, then bars 4-7 a day later, so nothing opens where bar 3 ends. */
+    const DAY = 86_400;
+    const open = (bar: number): number => (bar < 4 ? at(bar) : at(bar - 4) + DAY);
+    const bars = Array.from({ length: 8 }, (_, i) => [open(i), 100 + i, 101 + i, 99 + i, 100.5 + i, 1000]);
+    const minutes = bars.flatMap(([time, o, h, l, c]) =>
+        Array.from({ length: 5 }, (_, k) => [time! + k * 60, k === 0 ? o : c, h, k === 0 ? l : o, c, 200])
+    );
+    const finerBars = { intervalSeconds: 60, bars: minutes };
+    const trade = (executions: Record<string, unknown>[], changes: Record<string, unknown> = {}): TradeStory =>
+        story({ bars, executions, evidence: undefined, outcome: undefined, signal: null, ...changes });
+    const entry = { kind: 'entry', time: open(1), price: 101 };
+    const shown = (prepared: ReturnType<typeof prepareStory>, position: number, kind: string): boolean =>
+        prepared.source
+            .cursor(position)
+            .view.items()
+            .some((item) => item.kind === 'execution' && item.execution.kind === kind);
+
+    for (const [name, finer] of [
+        ['without finer bars', {}],
+        ['with finer bars', { finerBars }]
+    ] as const) {
+        test(`an exit at the session's close is on its last bar and shows once that bar has closed, ${name}`, () => {
+            const prepared = prepareStory(trade([entry, { kind: 'exit', time: at(4), price: 103.5 }], finer));
+            expect(prepared.exitBar).toBe(3);
+            expect(prepared.exitTime).toBe(at(4));
+            expect(prepared.timeline.chapters.find((chapter) => chapter.kind === 'exit')).toMatchObject({ from: 3, to: 4 });
+            expect(shown(prepared, 3.99, 'exit')).toBe(false);
+            expect(shown(prepared, 4, 'exit')).toBe(true);
+            expect(prepared.source.cursor(4).view.lastClose()).toBe(103.5);
+            // The next session's bars reach 108; the trade was closed before them.
+            expect(prepared.outcome.mfePercent).toBeCloseTo(((104 - 101) / 101) * 100, 10);
+        });
+    }
+
+    test("it may be the end of the story's last bar", () => {
+        expect(prepareStory(trade([entry, { kind: 'exit', time: open(7) + 300, price: 107.5 }])).exitBar).toBe(7);
+    });
+
+    test('at the shared edge of two bars it stays on the later one', () => {
+        expect(prepareStory(trade([entry, { kind: 'exit', time: at(3), price: 103 }])).exitBar).toBe(3);
+    });
+
+    test('a second past the end, or inside the gap, is still refused', () => {
+        for (const time of [at(4) + 1, open(4) - 1]) {
+            expect(() => trade([entry, { kind: 'exit', time, price: 103.5 }])).toThrow(
+                `story.executions[1].time is ${time}, which is not inside any bar`
+            );
+        }
+    });
+
+    test('an entry at the close is on that bar, which counts in neither its worst nor its best moment', () => {
+        const executions = [
+            { kind: 'entry', time: at(4), price: 103.5 },
+            { kind: 'stop', time: at(4), price: 98.5 },
+            { kind: 'exit', time: open(4) + 120, price: 104 }
+        ];
+        for (const finer of [{}, { finerBars }]) {
+            const prepared = prepareStory(trade(executions, finer));
+            expect([prepared.entryBar, prepared.exitBar]).toEqual([3, 4]);
+            expect(shown(prepared, 3.99, 'entry')).toBe(false);
+            expect(shown(prepared, 4, 'entry')).toBe(true);
+            // Bar 3 fell to 102 before the entry; bar 4 opened at 104 and fell to 103.
+            expect(prepared.outcome.maePercent).toBeCloseTo(((103 - 103.5) / 103.5) * 100, 10);
+            expect(prepared.outcome.rMultiple).toBeCloseTo(0.1, 10);
+        }
+    });
+
+    test('evidence, a signal and a decision at the end of a bar are still refused', () => {
+        const exit = { kind: 'exit', time: at(4), price: 103.5 };
+        const level = { id: 'level', type: 'level', role: 'context', label: 'Level', time: at(4), price: 103 };
+        expect(() => trade([entry, exit], { evidence: [level] })).toThrow(
+            `story.evidence[0].time is ${at(4)}, which is not inside any bar`
+        );
+        const late = [{ kind: 'entry', time: open(4), price: 104 }];
+        expect(() => trade(late, { signal: { time: at(4) } })).toThrow(`story.signal.time is ${at(4)}, which is not inside any bar`);
+        expect(() => trade(late, { signal: { time: at(3), decidedAt: at(4) } })).toThrow('story.signal.decidedAt');
+    });
+
+    test('a story shared with indexed prices keeps the fill at the close', () => {
+        const executions = [entry, { kind: 'exit', time: at(4), price: 103.5 }];
+        const shared = shareStory(trade(executions), { strategy: 'shown', rules: 'shown', prices: 'indexed' });
+        expect(prepareStory(parseTradeStory(JSON.parse(JSON.stringify(shared)))).exitBar).toBe(3);
     });
 });
 
