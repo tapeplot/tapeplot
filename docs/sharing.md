@@ -95,7 +95,7 @@ keeps to it. It refuses:
     - an entry price other than 100;
     - a pane, or an off-series reading, with no unit;
     - a fill more than `INDEXED_PRICE_TOLERANCE` (5%) outside the prices of its bar and the bar before (a stop filled
-      across a gap lies between the two);
+      across a gap lies between the two), except an exit at exactly 0, which is 0 on any index;
     - a same-instrument companion's bar more than 5% apart from the story's bars inside it (their ranges need only
       meet, since a weekly bar and a daily bar can come from different prints);
     - finer bars that do not agree with their bars as the replay takes them;

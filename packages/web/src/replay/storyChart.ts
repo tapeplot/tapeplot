@@ -185,6 +185,9 @@ export class StoryChart {
     #resultShown: LiveResult = { state: 'flat' };
     #resultKey = 'flat';
     #disposed = false;
+    /** The first bar below 0, or -1; and the floor the price axis has now (`#syncFloor`). */
+    readonly #firstBelowZero: number;
+    #floor: number | undefined = undefined;
     /** The scene items of each pane drawn last, the price pane's first, so a change of what is kept clear lays them out again. */
     #scenes: readonly (readonly SceneItem[])[] = [];
     /** The boxes the labels keep off, by viewport pane. */
@@ -195,6 +198,7 @@ export class StoryChart {
         this.prepared = prepared;
         this.#theme = theme;
         this.#cursor = prepared.source.cursor(prepared.timeline.start);
+        this.#firstBelowZero = prepared.bars.findIndex((bar) => bar.low < 0);
         viewport.setBehavior(replayBehavior(prepared.prices));
         viewport.setBars([]);
         this.#bars = new MirroredBars(viewport);
@@ -244,6 +248,7 @@ export class StoryChart {
         this.#cursor.seek(position);
         const view = this.#cursor.view;
         this.#bars.sync(view);
+        this.#syncFloor(view.length);
         this.#syncSeries(chapter);
         const result = storyResultInView(this.prepared, view);
         this.#syncResult(result);
@@ -297,6 +302,18 @@ export class StoryChart {
         }
     }
 
+    /**
+     * Keeps the price axis from labeling prices below 0, which a trade that exits at 0 leaves room for under it. A story
+     * with a bar below 0, as some futures' are, has no floor from that bar on; before it, the axis says nothing of it.
+     */
+    #syncFloor(shown: number): void {
+        const floor = this.#firstBelowZero >= 0 && this.#firstBelowZero < shown ? undefined : 0;
+        if (floor === this.#floor) return;
+        this.#floor = floor;
+        // Set to undefined, not left out: the viewport keeps an option it is not given.
+        this.#viewport.setPriceScale(0, { floor });
+    }
+
     /** Gives the viewport the scene of the story's pane `k` (0 the price pane), its labels keeping off what is kept clear. */
     #setScene(k: number, items: readonly SceneItem[]): void {
         const pane = k === 0 ? 0 : this.#panes[k - 1]!;
@@ -318,6 +335,7 @@ export class StoryChart {
         this.#result.handle.remove();
         for (const entry of this.#series) entry.mirror.handle.remove();
         this.#viewport.setScene(0, null);
+        if (this.#floor !== undefined) this.#viewport.setPriceScale(0, { floor: undefined });
         for (const pane of [...this.#panes].reverse()) this.#viewport.removePane(pane);
     }
 

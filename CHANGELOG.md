@@ -6,7 +6,17 @@ and each such change is listed here (see [docs/api.md](docs/api.md)).
 
 ## 0.6.1 - 2026-12-23
 
+### Added
+
+- An exit may be at a price of 0, for an instrument that expired worthless, such as an option or a warrant. A long that
+  exits there results in −100% and a short in +100%. The entry, scale-ins, partial exits and stops still need a price
+  above 0. A story shared with indexed prices takes an exit at exactly 0 however far below its bar it is, and a
+  `{ price }` in a story's text may be 0.
+
 ### Fixed
+
+- The price axis of a trade story, in the player and in exported images and clips, has no labels below 0 unless a bar
+  shown is below 0.
 
 - A trade story takes an execution exactly at the end of a bar that no bar directly follows, such as an exit filled at
   the session's close. `parseTradeStory` refused it as not inside any bar. The execution is on the bar that ends and

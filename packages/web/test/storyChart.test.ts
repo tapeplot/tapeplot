@@ -85,6 +85,26 @@ describe('a story chart', () => {
         expect(closed!.exitFlag?.text).toBe(signedPercent(frame.result.percent));
     });
 
+    test('lands an exit at 0 with its ribbon, its flag and its shading at 0, for a long and a short', () => {
+        for (const [side, flag] of [
+            ['long', '−100.00%'],
+            ['short', '+100.00%']
+        ] as const) {
+            const document = storyDocument();
+            const executions = document.executions
+                .filter((execution) => execution.kind === 'entry' || execution.kind === 'exit')
+                .map(({ kind, time, price }) => ({ kind, time, price: kind === 'exit' ? 0 : price }));
+            const { outcome: _outcome, storyboard: _storyboard, ...rest } = document;
+            const { chart: story, viewport } = chart({ ...rest, side, executions });
+            const frame = story.show(story.prepared.timeline.timeOf(45));
+            expect(frame.result).toMatchObject({ state: 'closed', price: 0 });
+            const [ribbon] = byKind(sceneOf(viewport), 'ribbon');
+            expect(ribbon!.exit).toEqual({ index: 44, price: 0 });
+            expect(ribbon!.exitFlag).toMatchObject({ text: flag, fill: side === 'long' ? darkTheme.neg : darkTheme.pos });
+            expect(viewport.series[0]!.values[44]).toBe(0);
+        }
+    });
+
     test('fades the bars after the exit', () => {
         const { chart: story, viewport } = chart();
         story.show(story.prepared.timeline.timeOf(44.99));

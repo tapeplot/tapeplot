@@ -56,15 +56,15 @@ The table shows each built entry in 0.6.1 with the chunks it imports. It exclude
 
 | Entry                     | its module and chunks | gzipped  | minified  | minified and gzipped |
 | ------------------------- | --------------------- | -------- | --------- | -------------------- |
-| `@tapeplot/core`          | 408.3 KiB             | 98.5 KiB | 241.6 KiB | 77.5 KiB             |
-| `@tapeplot/core/internal` | 406.1 KiB             | 96.7 KiB | 230.4 KiB | 76.0 KiB             |
-| `@tapeplot/web`           | 329.2 KiB             | 81.0 KiB | 189.0 KiB | 63.8 KiB             |
-| `@tapeplot/web/internal`  | 226.1 KiB             | 56.1 KiB | 127.6 KiB | 44.2 KiB             |
+| `@tapeplot/core`          | 408.3 KiB             | 98.5 KiB | 241.6 KiB | 77.6 KiB             |
+| `@tapeplot/core/internal` | 406.1 KiB             | 96.7 KiB | 230.4 KiB | 76.1 KiB             |
+| `@tapeplot/web`           | 329.7 KiB             | 81.1 KiB | 189.2 KiB | 63.9 KiB             |
+| `@tapeplot/web/internal`  | 226.6 KiB             | 56.2 KiB | 127.8 KiB | 44.3 KiB             |
 | `@tapeplot/react`         | 169.2 KiB             | 38.0 KiB | 89.6 KiB  | 29.0 KiB             |
 
 Your bundler keeps only what you import from each, so these are upper bounds: only an app that imports the
 [command schema](editor.md#a-schema-for-agents-and-remote-controls) carries it, for one. `@tapeplot/react` imports both
-internal entries, so a React app's bundle draws on them too. The tarballs are larger (567.9, 359.9 and 164.3 KiB packed)
+internal entries, so a React app's bundle draws on them too. The tarballs are larger (568.3, 360.2 and 164.3 KiB packed)
 because their source maps embed the sources.
 
 To build the packages from a checkout, or to run them from source in your app, see

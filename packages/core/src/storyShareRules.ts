@@ -312,12 +312,13 @@ const outside = (price: number, low: number, high: number): boolean =>
 
 /**
  * The first fill outside the prices around it, beyond `INDEXED_PRICE_TOLERANCE`; null for none. A fill's prices are
- * its bar's and the bar's before: a stop filled at its price across a gap lies between the two.
+ * its bar's and the bar's before: a stop filled at its price across a gap lies between the two. An exit at exactly 0,
+ * of an instrument that expired worthless, may be outside them: 0 indexed is 0, so it is never a price left unindexed.
  */
 function fillOutsideBar(story: TradeStory): ShareProblem | null {
     const times = story.bars.map((bar) => bar[0]);
     for (const [i, execution] of story.executions.entries()) {
-        if (execution.kind === 'stop') continue;
+        if (execution.kind === 'stop' || (execution.kind === 'exit' && execution.price === 0)) continue;
         const index = upperBound(times, execution.time) - 1;
         const bar = story.bars[index]!;
         const before = story.bars[index - 1] ?? bar;

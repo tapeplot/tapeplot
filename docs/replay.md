@@ -89,7 +89,8 @@ whose finer bars are further off forms along an illustrative path instead.
 
 - `entry`: the first fill. There is exactly one.
 - `scaleIn` and `partialExit`: fills between the entry and the exit.
-- `exit`: the last item in the list, if the trade is closed. Leave it out while the trade is open.
+- `exit`: the last item in the list, if the trade is closed. Leave it out while the trade is open. Its price may be 0,
+  for an instrument that expired worthless, such as an option or a warrant. Every other price is above 0.
 - `stop`: moves the protective stop to `price`. The first stop on or before the entry bar is the initial stop.
 
 A fill at the shared edge of two bars is on the later one. A fill exactly at the end of a bar that no bar directly
@@ -186,7 +187,7 @@ Labels, details, `lines`, a regime's `state`, series labels, pane titles, chapte
 `strategy` and `summary` are all `StoryText`. A `StoryText` is a string, or a list of parts in which numbers are typed
 so that Tapeplot can write them:
 
-- `{ price }`: a price of the story's instrument.
+- `{ price }`: a price of the story's instrument, 0 or more.
 - `{ amount }`: a distance in its prices, such as a stop's.
 - `{ volume }`.
 - `{ number }`: a number with no unit, such as the 14 of "RSI 14".

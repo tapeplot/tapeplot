@@ -23,7 +23,7 @@ import {
     STORY_CHROME
 } from '@tapeplot/web';
 import { contrastRatio } from '@tapeplot/web/internal';
-import { act } from 'react';
+import { act, type ReactNode } from 'react';
 import { keyTarget, speedKey, stepSpeed } from '../../src/storyPlayer';
 import { STORY_SPEEDS, StoryPlayer, type StoryPlayerProps } from '../../src/index';
 import { fakeFactory, mount, outside, type Mounted } from './harness';
@@ -843,6 +843,35 @@ describe('a story shared with indexed prices', () => {
         expect(factory.made[0]!.priceScaleOptions(0).format).toBeUndefined();
         expect(view.container.querySelector('[data-tapeplot-price-basis]')).toBeNull();
         expect(view.container.querySelector('section')!.hasAttribute('aria-describedby')).toBe(false);
+        await view.unmount();
+    });
+
+    test('the price axis has no labels below 0, until a bar shown is below 0', async () => {
+        /** Bar 25 falls below 0, as a future's price can. */
+        const bars = story().story.bars.map((bar, i): StoryBar => (i === 25 ? [bar[0], bar[1], bar[2], -2, bar[4], bar[5]] : [...bar]));
+        const subject = story({ bars });
+        for (const [time, floor] of [
+            [subject.timeline.timeOf(20), 0],
+            [subject.timeline.timeOf(24.9), 0],
+            [subject.timeline.duration, undefined]
+        ] as const) {
+            const factory = fakeFactory();
+            const view = await mount(<StoryPlayer story={subject} theme={darkTheme} time={time} createViewport={factory.create} />);
+            expect(factory.made[0]!.priceScaleOptions(0).floor).toBe(floor);
+            await view.unmount();
+        }
+        // One player, played over that bar and back.
+        const factory = fakeFactory();
+        const player = (time: number): ReactNode => (
+            <StoryPlayer story={subject} theme={darkTheme} time={time} createViewport={factory.create} />
+        );
+        const view = await mount(player(0));
+        const floors: (number | undefined)[] = [];
+        for (const bar of [20, 28, 20]) {
+            await view.render(player(subject.timeline.timeOf(bar)));
+            floors.push(factory.made[0]!.priceScaleOptions(0).floor);
+        }
+        expect(floors).toEqual([0, undefined, 0]);
         await view.unmount();
     });
 });

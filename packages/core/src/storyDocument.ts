@@ -36,6 +36,7 @@ export interface StoryExecution {
     kind: ExecutionKind;
     /** Inside a bar, or exactly at its end. At the end it is on the bar that opens then, else on the bar that ends. */
     time: UnixSeconds;
+    /** Above 0. An exit's may be 0, for an instrument that expired worthless. */
     price: number;
     /** Units filled. Give it on every fill or on none; a stop has none. Refused in a shared story. */
     quantity?: number;
@@ -540,7 +541,7 @@ function readTextPart(value: unknown, path: string): StoryTextPart {
             ...(seconds === undefined ? {} : { seconds })
         };
     } else {
-        const check = kind === 'price' ? positive : kind === 'volume' ? notNegative : undefined;
+        const check = kind === 'price' || kind === 'volume' ? notNegative : undefined;
         const value = fields.number(kind, check);
         const decimals = fields.optional('decimals', (key) => readDecimals(fields.raw(key), fields.at(key)));
         const grouping = fields.optional('grouping', (key) => fields.boolean(key));
@@ -1079,7 +1080,8 @@ function readExecutions(list: unknown[], privacy: StoryPrivacy, onBar: (time: nu
         const kind = fields.oneOf('kind', ['entry', 'scaleIn', 'partialExit', 'exit', 'stop'] as const);
         const time = fields.number('time', wholeSeconds);
         onBar(time, fields.at('time'));
-        const price = fields.number('price', positive);
+        // Only an exit can be at 0: what was held expired worthless. The entry's price is the base of every percent.
+        const price = fields.number('price', kind === 'exit' ? notNegative : positive);
         const quantity = fields.optional('quantity', (key) => fields.number(key, positive));
         const id = fields.optional('id', (key) => fields.string(key));
         fields.done();
