@@ -148,7 +148,6 @@
         "typescript/no-wrapper-object-types": "error",
         "typescript/only-throw-error": "error",
         "typescript/prefer-as-const": "error",
-        "typescript/prefer-ts-expect-error": "error",
         "typescript/require-array-sort-compare": "error",
         "typescript/restrict-plus-operands": "error",
         "typescript/restrict-template-expressions": [
@@ -424,6 +423,24 @@
                                 "message": "A package imports another Tapeplot package by its name, never by a path into its source."
                             }
                         ]
+                    }
+                ]
+            }
+        },
+        {
+            "files": ["packages/core/src/**/*.ts"],
+            "rules": {
+                "typescript/no-misused-promises": [
+                    "error",
+                    {
+                        "checksVoidReturn": {
+                            "arguments": true,
+                            "attributes": false,
+                            "properties": false,
+                            "returns": false,
+                            "variables": false,
+                            "inheritedMethods": false
+                        }
                     }
                 ]
             }

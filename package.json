@@ -21,6 +21,8 @@
         "api:report": "bun scripts/apiReport.ts",
         "type-check": "bun check -p tsconfig.node.json && bun check -p packages/core/tsconfig.json && bun check -p packages/web/tsconfig.json && bun check -p packages/react/tsconfig.json && bun check -p packages/react-native/tsconfig.json && bun check -p packages/playground/tsconfig.json && bun check -p examples/tsconfig.json && bun check -p packages/site/tsconfig.json",
         "test": "bun test",
+        "lint:doctor": "bun scripts/quality-tools/agentDoctor.mjs",
+        "lint:advisory": "bun scripts/quality-tools/advisory.mjs",
         "lint": "bun scripts/code-quality/cli.ts lint",
         "lint:fix": "oxlint --disable-nested-config --fix --deny-warnings --report-unused-disable-directives-severity=error --ignore-pattern 'packages/boundary-fixtures/**' .",
         "lint:install": "bun scripts/code-quality/cli.ts install-hook",

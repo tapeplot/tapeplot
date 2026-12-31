@@ -1,62 +1,32 @@
-# Tapeplot Engineering Guide
+# Tapeplot agent guide
 
-Tapeplot is an Apache License 2.0 chart library for market data with zero runtime dependencies. See [CONTRIBUTING.md](CONTRIBUTING.md) and [docs/development.md](docs/development.md) for contributor details.
+Tapeplot is an Apache 2.0 market chart library. Start with [contributor checks](CONTRIBUTING.md) and the [package map](docs/development.md).
 
-## Package Layering & Invariants
+## Protect the library
 
-1. **Zero runtime dependencies**: React and React DOM remain peer dependencies of `@tapeplot/react`; React, React Native, and `react-native-webview` remain peer dependencies of `@tapeplot/react-native`.
-2. **Strict package boundaries**:
-    - `@tapeplot/core` (`packages/core`): pure logic and math, no DOM APIs, no React, imports no other Tapeplot package.
-    - `@tapeplot/web` (`packages/web`): canvas renderer and tools, imports `@tapeplot/core`, no React.
-    - `@tapeplot/react` (`packages/react`): browser React bindings, no React Native.
-    - `@tapeplot/react-native` (`packages/react-native`): `src/` uses no DOM and only type imports from `@tapeplot/web`; `page/` uses `@tapeplot/web` with no React/React Native.
-    - Packages import each other only by package name, never by source file paths.
-3. **Public API & docs sync**: Root package exports are tracked in [api/](api). Keep root exports documented and frozen; never edit API reports by hand (regenerate with `bun run api:report`).
-4. **Synthetic fixtures only**: Never commit real market data in fixtures, tests, or pixel baselines. Never overwrite pixel baselines (`bun run pixels:update`) to mask a visual regression.
-5. **Negative boundary fixtures**: `packages/boundary-fixtures/**` intentionally violates layering and DOM rules so `packages/boundary-fixtures/boundaryRules.test.ts` can prove enforcement works. Those fixtures are excluded from normal lint, inventory, and quality scans.
+- Preserve unrelated files and changes. Use only synthetic data in tests, fixtures and pixel baselines. Never overwrite baselines to hide regressions or commit machine-specific baselines. Follow [pixel review](docs/development.md#pixel-tests) and flag intentional differences.
+- Keep zero external runtime dependencies and self-contained styles. React and React DOM stay peers of `@tapeplot/react`. React, React Native and `react-native-webview` stay peers of `@tapeplot/react-native`.
+- Keep public exports documented and frozen. Never hand-edit [API reports](api). For intentional changes, run `bun run api:report`, inspect the diff and update the changelog and docs per [API report rules](docs/development.md#the-api-reports).
+- Import packages by name only. Examples and the site consume public entries only. Preserve deliberate violations in [negative fixtures](packages/boundary-fixtures) so [boundary tests](packages/boundary-fixtures/boundaryRules.test.ts) keep proving enforcement. Keep those fixtures excluded from normal lint, inventory and quality scans.
 
-## Code Quality Limits
+## Verification
 
-**Promise handling.** When fixing `no-floating-promises`, preserve ordering and concurrency. Await or return required work. Join independent operations with `Promise.all` when appropriate. Only detach work that can safely outlive the caller and handle rejection explicitly, either inside the task or with `.catch(...)`. Never add `void` just to silence lint. It does not handle errors. Always await async test assertions, including `.rejects` and `.resolves`.
+1. Use Bun 1.4.5 or later. Run `bun install` and `bun run lint:install` once per clone. Check guide and hook setup with `bun run lint:doctor`. Preserve custom hooks and `core.hooksPath`. Follow installer chaining instructions if needed. Never bypass either hook.
+2. Run focused tests with `bun test <path>`. Every contributor runs `bun run lint:changed <files...>` on owned files before handoff. Use `bun run lint:review <files...>` for structural deltas. Optional `bun run lint:advisory [paths|--all]` defaults to changed files.
+3. The lead runs `bun run lint`, `bun run type-check`, `bun run format:check` and `bun test` before submission. The suite checks boundaries, API reports, examples and documentation links. Keep documentation examples in sync with [examples](examples). Report skipped checks and unrelated failures.
+4. Run `bun run pixels` for visual checks with installed Chrome. Reuse the playground at port 8090, starting `bun run dev` only if needed. For changes to manifests, builds or exports run `bun run pack:check` to verify tarballs and offline consumption.
 
-Enforced by [code-quality.json](code-quality.json) and `scripts/code-quality/`:
+## Package responsibilities
 
-| Metric                       | General (`core`, `web`, RN non-TSX, `scripts`, `playground`, `site`, `examples`) | UI (`packages/react/**`, `packages/react-native/src/**/*.tsx`, RN hooks) | Tests (`**/test/**`, `*.test.*`, `*.dom.*`, `*.pw.*`, `*.native.*`, `*.page.*`) |
-| ---------------------------- | -------------------------------------------------------------------------------- | ------------------------------------------------------------------------ | ------------------------------------------------------------------------------- |
-| File lines                   | <= 1,000                                                                         | <= 500                                                                   | 2x profile                                                                      |
-| File bytes                   | <= 48 KiB (49,152 B)                                                             | <= 32 KiB (32,768 B)                                                     | 2x profile                                                                      |
-| Component lines              | —                                                                                | <= 250                                                                   | 2x profile                                                                      |
-| Hook lines                   | —                                                                                | <= 150                                                                   | 2x profile                                                                      |
-| Function / method lines      | <= 150                                                                           | <= 60                                                                    | 2x profile                                                                      |
-| Parameters                   | <= 7                                                                             | <= 5                                                                     | same as profile                                                                 |
-| Nesting depth                | <= 4                                                                             | <= 4                                                                     | same as profile                                                                 |
-| Cyclomatic complexity        | <= 20                                                                            | <= 15                                                                    | same as profile                                                                 |
-| Combined length + complexity | forbid >= 120 lines & >= 15 cx                                                   | forbid >= 120 lines & >= 15 cx                                           | same as profile                                                                 |
-| Class size / direct methods  | <= 800 lines, <= 50 methods                                                      | <= 800 lines, <= 50 methods                                              | same as profile                                                                 |
-| Max line width               | —                                                                                | <= 140 chars (source files)                                              | formatter (`printWidth: 140`)                                                   |
-| Inline suppressions          | 0 disallowed directives                                                          | 0 disallowed directives                                                  | 0 disallowed directives                                                         |
+- [Core](packages/core) owns bar storage, price scales, scene math and trade stories. No DOM, React or other Tapeplot imports. Change a shared scale rule here once for all renderers.
+- [Web](packages/web) uses core for canvas rendering and tools. No React. Route overlays through `renderScene`.
+- [React](packages/react) owns browser bindings and hooks. No React Native.
+- [React Native](packages/react-native) keeps `src/` DOM-free with type-only imports from web. Its WebView `page/` uses web without React or React Native. See [native development](docs/development.md#the-react-native-package).
 
-Narrow locked-API exception: `packages/core/src/paneLayout.ts` (`separatorSizes`, line 108, `max-params: 8`) is documented in [code-quality.json](code-quality.json) because its positional signature is locked by [api/tapeplot-core-internal.api.txt](api/tapeplot-core-internal.api.txt). Do not add broad waivers or raise global limits.
+## Design and test
 
-## Commands
-
-Run `bun install` once after cloning, then install the local pre-push hook:
-
-```sh
-bun run lint:install
-```
-
-`lint:install` installs `.git/hooks/pre-push` idempotently. By default, if a custom `core.hooksPath` or an unmanaged `.git/hooks/pre-push` hook already exists, `lint:install` leaves it untouched, prints newline-preserving chaining instructions, and exits non-zero so the gate is never silently skipped. To chain an unmanaged `.git/hooks/pre-push` automatically, run `bun run lint:install -- --chain`, which moves the existing hook to `.git/hooks/pre-push.local` (refusing if `pre-push.local` already exists) and installs a managed wrapper that streams exact push stdin through a temporary file to both hooks and propagates failures from either. The gate validates the actual outgoing commit snapshot (using an isolated temporary worktree and private `GIT_INDEX_FILE` when the working tree is dirty or pushing a non-HEAD ref), handles multiple refs, new branches, and config changes, and ignores tags and deletions.
-
-Key verification commands:
-
-- `bun run lint:changed <files>`: Fast pre-handoff gate — strict Oxlint, hard quality limits, UI line widths, structural checks, and `bun fmt --check`. **Run this on every file you create or modify before handoff.**
-- `bun run lint`: Strict whole-project Oxlint + whole-project hard limits + changed-source formatting check.
-- `bun run lint:review [files]`: Non-blocking JSON structural review with deltas vs `HEAD` and advisory hotspots.
-- `bun run check:code-quality`: Advisory target report and git history growth check.
-- `bun run lint:inventory`: Machine-readable JSON inventory of all Oxlint and structural findings across the eligible working tree (exits nonzero on any finding or scan error).
-- `bun run lint:inventory:structural`: Machine-readable JSON structural inventory across the eligible working tree (exits nonzero on any finding or scan error).
-- `bun run type-check`: Type-checks all workspace TypeScript projects.
-- `bun run format:check`: Checks repository formatting (`bun fmt <files>` formats specific files).
-- `bun test`: Runs unit tests, boundary tests, API report checks, doc example checks, doc link checks, and quality guardrail tests.
-- `bun run pack:check`: Builds, packs, inspects tarballs, and validates offline package consumption.
+- Use searchable chart terms and explicit units. Distinguish anchor time in seconds, replay transition durations in milliseconds, bar indices, CSS pixels and backing-store pixels. Preserve public signatures.
+- Apply SOLID where responsibilities vary. Keep scale calculations independent of canvas state and component lifecycles. Add abstractions for real variation. Avoid empty adapters, arbitrary file splits and compressed code. Explain non-obvious choices like rounding at fractional intervals next to the decision.
+- Test observable behavior with small synthetic fixtures and independently calculated expectations. For scale changes, assert known prices at pane edges alongside round-trip tests so inverse bugs cannot cancel out.
+- Preserve promise ordering and concurrency. Await or return required work and handle detached failures explicitly. Never add `void` to silence lint. Await async assertions including `.rejects` and `.resolves`.
+- [Quality config](code-quality.json) defines general, UI and test limits. Keep the narrow eight-parameter `separatorSizes` exception for the [locked signature](api/tapeplot-core-internal.api.txt). Never broaden waivers or raise global limits. Use `bun fmt <files>` on owned paths only.
