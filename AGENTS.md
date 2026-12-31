@@ -17,6 +17,8 @@ Tapeplot is an Apache License 2.0 chart library for market data with zero runtim
 
 ## Code Quality Limits
 
+**Promise handling.** When fixing `no-floating-promises`, preserve ordering and concurrency. Await or return required work. Join independent operations with `Promise.all` when appropriate. Only detach work that can safely outlive the caller and handle rejection explicitly, either inside the task or with `.catch(...)`. Never add `void` just to silence lint. It does not handle errors. Always await async test assertions, including `.rejects` and `.resolves`.
+
 Enforced by [code-quality.json](code-quality.json) and `scripts/code-quality/`:
 
 | Metric                       | General (`core`, `web`, RN non-TSX, `scripts`, `playground`, `site`, `examples`) | UI (`packages/react/**`, `packages/react-native/src/**/*.tsx`, RN hooks) | Tests (`**/test/**`, `*.test.*`, `*.dom.*`, `*.pw.*`, `*.native.*`, `*.page.*`) |
