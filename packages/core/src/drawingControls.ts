@@ -19,71 +19,81 @@ export interface DrawingSwitch {
     changes: DrawingChanges;
 }
 
+function flipSwitch(glyph: DrawingSwitch['glyph'], label: string, key: string, on: boolean): DrawingSwitch {
+    return { glyph, label, on, changes: { options: { [key]: !on } } };
+}
+
+function fibSwitches(options: { extendRight: boolean; labels: boolean; spacing: 'price' | 'logPrice' }): DrawingSwitch[] {
+    const log = options.spacing === 'logPrice';
+    return [
+        flipSwitch('extendRight', 'Extend right', 'extendRight', options.extendRight),
+        flipSwitch('text', 'Level labels', 'labels', options.labels),
+        {
+            glyph: 'logSpacing',
+            label: 'Levels in equal steps of log price',
+            short: 'Log price steps',
+            on: log,
+            changes: { options: { spacing: log ? 'price' : 'logPrice' } }
+        }
+    ];
+}
+
+const SWITCH_BUILDERS: Record<DrawingTool, (drawing: Drawing) => DrawingSwitch[]> = {
+    trendLine: (d) => {
+        const opts = (d as Extract<Drawing, { tool: 'trendLine' }>).options;
+        return [
+            flipSwitch('extendLeft', 'Extend left', 'extendLeft', opts.extendLeft),
+            flipSwitch('extendRight', 'Extend right', 'extendRight', opts.extendRight),
+            flipSwitch('measure', 'Show the change', 'measure', opts.measure)
+        ];
+    },
+    ray: (d) => [flipSwitch('measure', 'Show the change', 'measure', (d as Extract<Drawing, { tool: 'ray' }>).options.measure)],
+    extendedLine: (d) => [
+        flipSwitch('measure', 'Show the change', 'measure', (d as Extract<Drawing, { tool: 'extendedLine' }>).options.measure)
+    ],
+    arrow: (d) => [flipSwitch('measure', 'Show the change', 'measure', (d as Extract<Drawing, { tool: 'arrow' }>).options.measure)],
+    horizontalLine: (d) => [
+        flipSwitch('axisLabel', 'Price on the axis', 'axisLabel', (d as Extract<Drawing, { tool: 'horizontalLine' }>).options.axisLabel)
+    ],
+    horizontalRay: (d) => [
+        flipSwitch('axisLabel', 'Price on the axis', 'axisLabel', (d as Extract<Drawing, { tool: 'horizontalRay' }>).options.axisLabel)
+    ],
+    verticalLine: (d) => [
+        flipSwitch('axisLabel', 'Time on the axis', 'axisLabel', (d as Extract<Drawing, { tool: 'verticalLine' }>).options.axisLabel)
+    ],
+    zone: (d) => [flipSwitch('extendRight', 'Extend right', 'extendRight', (d as Extract<Drawing, { tool: 'zone' }>).options.extendRight)],
+    parallelChannel: (d) => {
+        const opts = (d as Extract<Drawing, { tool: 'parallelChannel' }>).options;
+        return [
+            flipSwitch('extendLeft', 'Extend left', 'extendLeft', opts.extendLeft),
+            flipSwitch('extendRight', 'Extend right', 'extendRight', opts.extendRight),
+            flipSwitch('midline', 'Midline', 'midline', opts.midline)
+        ];
+    },
+    regressionChannel: (d) => {
+        const opts = (d as Extract<Drawing, { tool: 'regressionChannel' }>).options;
+        return [
+            flipSwitch('extendLeft', 'Extend left', 'extendLeft', opts.extendLeft),
+            flipSwitch('extendRight', 'Extend right', 'extendRight', opts.extendRight)
+        ];
+    },
+    pitchfork: (d) => [
+        flipSwitch('midline', 'Inner lines', 'innerLines', (d as Extract<Drawing, { tool: 'pitchfork' }>).options.innerLines)
+    ],
+    fibRetracement: (d) => fibSwitches((d as Extract<Drawing, { tool: 'fibRetracement' }>).options),
+    fibExtension: (d) => fibSwitches((d as Extract<Drawing, { tool: 'fibExtension' }>).options),
+    position: (d) => [flipSwitch('measure', 'Show the outcome', 'outcome', (d as Extract<Drawing, { tool: 'position' }>).options.outcome)],
+    anchoredVwap: (d) => [flipSwitch('text', 'Value label', 'label', (d as Extract<Drawing, { tool: 'anchoredVwap' }>).options.label)],
+    polyline: () => [],
+    ellipse: () => [],
+    ruler: () => [],
+    callout: () => [],
+    textNote: () => []
+};
+
 /** The on-and-off options of a drawing's tool. */
 export function drawingSwitches(drawing: Drawing): DrawingSwitch[] {
-    const flip = (glyph: DrawingSwitch['glyph'], label: string, key: string, on: boolean): DrawingSwitch => ({
-        glyph,
-        label,
-        on,
-        changes: { options: { [key]: !on } }
-    });
-    switch (drawing.tool) {
-        case 'trendLine':
-            return [
-                flip('extendLeft', 'Extend left', 'extendLeft', drawing.options.extendLeft),
-                flip('extendRight', 'Extend right', 'extendRight', drawing.options.extendRight),
-                flip('measure', 'Show the change', 'measure', drawing.options.measure)
-            ];
-        case 'ray':
-        case 'extendedLine':
-        case 'arrow':
-            return [flip('measure', 'Show the change', 'measure', drawing.options.measure)];
-        case 'horizontalLine':
-        case 'horizontalRay':
-            return [flip('axisLabel', 'Price on the axis', 'axisLabel', drawing.options.axisLabel)];
-        case 'verticalLine':
-            return [flip('axisLabel', 'Time on the axis', 'axisLabel', drawing.options.axisLabel)];
-        case 'zone':
-            return [flip('extendRight', 'Extend right', 'extendRight', drawing.options.extendRight)];
-        case 'parallelChannel':
-            return [
-                flip('extendLeft', 'Extend left', 'extendLeft', drawing.options.extendLeft),
-                flip('extendRight', 'Extend right', 'extendRight', drawing.options.extendRight),
-                flip('midline', 'Midline', 'midline', drawing.options.midline)
-            ];
-        case 'regressionChannel':
-            return [
-                flip('extendLeft', 'Extend left', 'extendLeft', drawing.options.extendLeft),
-                flip('extendRight', 'Extend right', 'extendRight', drawing.options.extendRight)
-            ];
-        case 'pitchfork':
-            return [flip('midline', 'Inner lines', 'innerLines', drawing.options.innerLines)];
-        case 'fibRetracement':
-        case 'fibExtension': {
-            const log = drawing.options.spacing === 'logPrice';
-            return [
-                flip('extendRight', 'Extend right', 'extendRight', drawing.options.extendRight),
-                flip('text', 'Level labels', 'labels', drawing.options.labels),
-                {
-                    glyph: 'logSpacing',
-                    label: 'Levels in equal steps of log price',
-                    short: 'Log price steps',
-                    on: log,
-                    changes: { options: { spacing: log ? 'price' : 'logPrice' } }
-                }
-            ];
-        }
-        case 'position':
-            return [flip('measure', 'Show the outcome', 'outcome', drawing.options.outcome)];
-        case 'anchoredVwap':
-            return [flip('text', 'Value label', 'label', drawing.options.label)];
-        case 'polyline':
-        case 'ellipse':
-        case 'ruler':
-        case 'callout':
-        case 'textNote':
-            return [];
-    }
+    return SWITCH_BUILDERS[drawing.tool](drawing);
 }
 
 /** One of a few values an option can take, written on its button. */

@@ -69,18 +69,18 @@ export function drawRibbonTints(
  * alone), while no more ribbons than `maxShapes` are in view; then their flags, laid out in `flags` (see
  * `RibbonFlags`). Returns how many flags were drawn.
  */
-export function drawRibbonMarks(
-    ctx: DrawContext,
-    scene: Scene,
-    projection: SceneProjection,
-    fromIndex: number,
-    toIndex: number,
-    maxShapes: number,
-    flags: RibbonFlags,
-    measure: MeasureText,
-    fontFamily: string | undefined,
-    ratio: number
-): number {
+export interface DrawRibbonMarksOptions {
+    fromIndex: number;
+    toIndex: number;
+    maxShapes: number;
+    flags: RibbonFlags;
+    measure: MeasureText;
+    fontFamily: string | undefined;
+    ratio: number;
+}
+
+export function drawRibbonMarks(ctx: DrawContext, scene: Scene, projection: SceneProjection, options: DrawRibbonMarksOptions): number {
+    const { fromIndex, toIndex, maxShapes, flags, measure, fontFamily, ratio } = options;
     const lane = scene.ribbons;
     if (lane.items.length === 0) return 0;
     const { x0, slotWidth, priceToY, lastIndex } = projection;

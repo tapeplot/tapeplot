@@ -286,6 +286,47 @@ function sizeWords(story: TradeStory): RegExp | null {
     return sizes.length === 0 ? null : new RegExp(`\\b(${sizes.join('|')})\\b(?! ?%)`);
 }
 
+function assertExportedTextsSafe(
+    texts: readonly string[],
+    where: string,
+    share: StoryShare,
+    words: readonly string[],
+    sizes: RegExp | null,
+    prices: ReadonlySet<string>
+): void {
+    for (const text of texts) {
+        const lower = text.toLowerCase();
+        if (lower.includes('p&l')) throw new Error(`${where}: "${text}" tells money`);
+        if (sizes && /^(add|trim|long|short|buy|sell|exit|entry)\b/i.test(text) && sizes.test(text) && !text.includes('%'))
+            throw new Error(`${where}: "${text}" tells a fill's size`);
+        for (const word of words) if (lower.includes(word)) throw new Error(`${where}: "${text}" writes "${word}", which the share hides`);
+        if (share.prices !== 'indexed') continue;
+        for (const token of text.match(/\d+\.\d+/g) ?? []) {
+            if (prices.has(token)) throw new Error(`${where}: "${text}" writes ${token}, a price of the private story`);
+        }
+    }
+}
+
+function checkSharedStoryFormat(
+    prepared: PreparedStory,
+    format: StoryFormatName,
+    share: StoryShare,
+    words: readonly string[],
+    sizes: RegExp | null,
+    prices: ReadonlySet<string>
+): void {
+    const { ctx, log } = recording();
+    const renderer = new StoryFrameRenderer(ctx, prepared, { format, theme: lightTheme, pixelRatio: 1, attribution: ATTRIBUTION });
+    const where = `${JSON.stringify(share)} ${format}`;
+    for (const time of sweep(prepared.timeline.duration, 13)) {
+        log.length = 0;
+        const drawn = renderer.draw(time);
+        const texts = [...drawnTexts(log), ...drawn.texts, ...strings(drawn.frame.caption)];
+        assertExportedTextsSafe(texts, where, share, words, sizes, prices);
+    }
+    renderer.dispose();
+}
+
 describe('a shared story exported', () => {
     for (const name of STORY_NAMES) {
         test(`${name}: writes no money, no size, and nothing its share hides, in any format at any time`, () => {
@@ -297,37 +338,7 @@ describe('a shared story exported', () => {
                 const prepared = prepareStory(shared);
                 const words = hiddenWords(story, shared, share).map((word) => word.toLowerCase());
                 for (const format of STORY_FORMAT_NAMES) {
-                    const { ctx, log } = recording();
-                    const renderer = new StoryFrameRenderer(ctx, prepared, {
-                        format,
-                        theme: lightTheme,
-                        pixelRatio: 1,
-                        attribution: ATTRIBUTION
-                    });
-                    const where = `${JSON.stringify(share)} ${format}`;
-                    for (const time of sweep(prepared.timeline.duration, 13)) {
-                        log.length = 0;
-                        const drawn = renderer.draw(time);
-                        const texts = [...drawnTexts(log), ...drawn.texts, ...strings(drawn.frame.caption)];
-                        for (const text of texts) {
-                            const lower = text.toLowerCase();
-                            if (lower.includes('p&l')) throw new Error(`${where}: "${text}" tells money`);
-                            if (
-                                sizes &&
-                                /^(add|trim|long|short|buy|sell|exit|entry)\b/i.test(text) &&
-                                sizes.test(text) &&
-                                !text.includes('%')
-                            )
-                                throw new Error(`${where}: "${text}" tells a fill's size`);
-                            for (const word of words)
-                                if (lower.includes(word)) throw new Error(`${where}: "${text}" writes "${word}", which the share hides`);
-                            if (share.prices === 'indexed')
-                                for (const token of text.match(/\d+\.\d+/g) ?? [])
-                                    if (prices.has(token))
-                                        throw new Error(`${where}: "${text}" writes ${token}, a price of the private story`);
-                        }
-                    }
-                    renderer.dispose();
+                    checkSharedStoryFormat(prepared, format, share, words, sizes, prices);
                 }
             }
         });
@@ -382,37 +393,38 @@ describe("a shared story's chart, described", () => {
         expect(texts.at(-1)).toContain('EMA 21');
     });
 
+    function checkDescribedShare(story: TradeStory, prices: ReadonlySet<string>, share: StoryShare): void {
+        const shared = shareStory(story, share);
+        const prepared = prepareStory(shared);
+        const words = hiddenWords(story, shared, share).map((word) => word.toLowerCase());
+        const where = JSON.stringify(share);
+        const typed = new Set((story.series ?? []).filter((entry) => typeof entry.label !== 'string').map((entry) => entry.id));
+        if (share.prices === 'indexed') {
+            for (const entry of prepared.story.series ?? []) {
+                if (!typed.has(entry.id) && /\d/.test(entry.label))
+                    throw new Error(`${where}: the series name "${entry.label}" holds a numeral`);
+            }
+        }
+        const bare = descriptions(prepareStory({ ...shared, series: [], panes: [], evidence: [] }), 9);
+        for (const [k, text] of descriptions(prepared, 9).entries()) {
+            const lower = text.toLowerCase();
+            const own = bare[k]!.toLowerCase();
+            for (const word of words) {
+                if (occurrences(lower, word) > occurrences(own, word))
+                    throw new Error(`${where}: the description says "${word}", which the share hides: ${text}`);
+            }
+            if (share.prices !== 'indexed') continue;
+            for (const token of text.match(/\d+\.\d+/g) ?? []) {
+                if (prices.has(token)) throw new Error(`${where}: the description writes ${token}, a price of the private story`);
+            }
+        }
+    }
+
     for (const name of STORY_NAMES) {
         test(`${name}: says nothing a share hides, and no numeral of a name when prices are indexed`, () => {
             const story = tradeStory(name);
             const prices = writtenPrices(story);
-            for (const share of SHARES) {
-                const shared = shareStory(story, share);
-                const prepared = prepareStory(shared);
-                const words = hiddenWords(story, shared, share).map((word) => word.toLowerCase());
-                const where = JSON.stringify(share);
-                // A plain name holding a numeral is replaced when prices are indexed; a typed one (a period, a count) is
-                // written by its type and stays (`shareStory`).
-                const typed = new Set((story.series ?? []).filter((entry) => typeof entry.label !== 'string').map((entry) => entry.id));
-                if (share.prices === 'indexed')
-                    for (const entry of prepared.story.series ?? [])
-                        if (!typed.has(entry.id) && /\d/.test(entry.label))
-                            throw new Error(`${where}: the series name "${entry.label}" holds a numeral`);
-                // The chart's own words ("volume" of a bar) are said of a chart of the bars alone too; a hidden word is said
-                // by the share when the description says it more often than that.
-                const bare = descriptions(prepareStory({ ...shared, series: [], panes: [], evidence: [] }), 9);
-                for (const [k, text] of descriptions(prepared, 9).entries()) {
-                    const lower = text.toLowerCase();
-                    const own = bare[k]!.toLowerCase();
-                    for (const word of words)
-                        if (occurrences(lower, word) > occurrences(own, word))
-                            throw new Error(`${where}: the description says "${word}", which the share hides: ${text}`);
-                    if (share.prices === 'indexed')
-                        for (const token of text.match(/\d+\.\d+/g) ?? [])
-                            if (prices.has(token))
-                                throw new Error(`${where}: the description writes ${token}, a price of the private story`);
-                }
-            }
+            for (const share of SHARES) checkDescribedShare(story, prices, share);
         });
     }
 });

@@ -6,7 +6,7 @@ import { AccessibilityInfo, Text, View, type StyleProp, type ViewStyle } from 'r
 import { ControlButton, ControlText } from './controls';
 import { useChartTheme, type ThemeChoice } from './look';
 import { ChartPageError } from './bridge';
-import type { BlindReport, StoryDecisionReport, StoryMark } from './protocol';
+import type { BlindReport, ReplayReport, StoryDecisionReport, StoryMark, StoryReading } from './protocol';
 import type { TapeplotSession } from './session';
 import { StoryControls } from './storyControls';
 import { TapeplotCanvas, type TapeplotCanvasProps } from './tapeplotCanvas';
@@ -27,7 +27,10 @@ export interface StoryPlayerProps extends Omit<TapeplotCanvasProps, 'session' | 
      * the viewer's call (long, short or pass) and plays on with the call beside the result.
      */
     blind?: boolean;
-    /** What a blind player does with a story that cannot be played blind: says so and shows nothing else (`refuse`, the default), or plays it as usual. */
+    /**
+     * What a blind player does with a story that cannot be played blind: says so and shows nothing else (`refuse`, the
+     * default), or plays it as usual.
+     */
     blindFallback?: 'refuse' | 'play';
     /** Called with the viewer's call in a blind replay, and with null when they play it blind again, which forgets the call. */
     onCall?: (call: StoryCall | null) => void;
@@ -187,6 +190,38 @@ export interface StoryWordsProps {
     theme?: ThemeChoice;
 }
 
+function storyResultSummary(replay: ReplayReport | null, theme: ChartTheme) {
+    if (!replay) {
+        return {
+            name: ' ',
+            hidden: false,
+            called: null,
+            headlineText: ' ',
+            headlineColor: theme.text,
+            factsText: '',
+            readings: [] as readonly StoryReading[]
+        };
+    }
+    const nameParts = replay.basis === null ? replay.name : [...replay.name, replay.basis];
+    return {
+        name: nameParts.join(' · '),
+        hidden: replay.blind !== null && replay.blind.call === null,
+        called: replay.blind?.text ?? null,
+        headlineText: replay.headline.text,
+        headlineColor: replay.headline.color,
+        factsText: replay.facts.join('   '),
+        readings: replay.readings
+    };
+}
+
+function StoryReadings({ readings, theme }: { readings: readonly StoryReading[]; theme: ChartTheme }): ReactNode {
+    return readings.map((reading, i) => (
+        <Text key={i} style={{ color: theme.muted, fontSize: 12, fontVariant: ['tabular-nums'] }}>
+            {reading.title} <Text style={{ color: reading.color ?? theme.text }}>{reading.value ?? '–'}</Text>
+        </Text>
+    ));
+}
+
 /**
  * A replay's live result in large type, what the trade is, the facts beside it, and the values of the panes. Nothing of the trade while
  * it plays blind; after the viewer's call, the call too.
@@ -194,9 +229,7 @@ export interface StoryWordsProps {
 export function StoryResult({ session, theme: choice }: StoryWordsProps): ReactNode {
     const theme = useChartTheme(choice);
     const { replay } = useTapeplotSnapshot(session);
-    const hidden = replay?.blind != null && replay.blind.call === null;
-    const called = replay?.blind?.text ?? null;
-    const name = replay ? [...replay.name, ...(replay.basis === null ? [] : [replay.basis])].join(' · ') : ' ';
+    const { name, hidden, called, headlineText, headlineColor, factsText, readings } = storyResultSummary(replay, theme);
     return (
         <View
             accessible
@@ -208,21 +241,11 @@ export function StoryResult({ session, theme: choice }: StoryWordsProps): ReactN
                 {name}
             </Text>
             <View style={{ flexDirection: 'row', flexWrap: 'wrap', alignItems: 'baseline', columnGap: 12 }}>
-                <Text
-                    style={{ color: replay?.headline.color ?? theme.text, fontSize: 26, fontWeight: '700', fontVariant: ['tabular-nums'] }}
-                >
-                    {replay?.headline.text ?? ' '}
-                </Text>
-                <Text style={{ color: theme.label, fontSize: 13, fontVariant: ['tabular-nums'], flexShrink: 1 }}>
-                    {replay?.facts.join('   ') ?? ''}
-                </Text>
+                <Text style={{ color: headlineColor, fontSize: 26, fontWeight: '700', fontVariant: ['tabular-nums'] }}>{headlineText}</Text>
+                <Text style={{ color: theme.label, fontSize: 13, fontVariant: ['tabular-nums'], flexShrink: 1 }}>{factsText}</Text>
             </View>
             {called === null ? null : <Text style={{ color: theme.text, fontSize: 13, lineHeight: 18 }}>{called}</Text>}
-            {replay?.readings.map((reading, i) => (
-                <Text key={i} style={{ color: theme.muted, fontSize: 12, fontVariant: ['tabular-nums'] }}>
-                    {reading.title} <Text style={{ color: reading.color ?? theme.text }}>{reading.value ?? '–'}</Text>
-                </Text>
-            ))}
+            <StoryReadings readings={readings} theme={theme} />
         </View>
     );
 }

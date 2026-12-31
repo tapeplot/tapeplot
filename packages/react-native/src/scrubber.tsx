@@ -67,7 +67,8 @@ export function StoryScrubber(props: StoryScrubberProps): ReactNode {
         setHeld(next);
         if (next !== last.current) seek(next);
     };
-    // Where the left edge of what takes touches is on the screen, found as the finger comes down: later moves are measured from the screen's.
+    // Where the left edge of what takes touches is on the screen, found as the finger comes down:
+    // later moves are measured from the screen's.
     const edge = useRef(0);
     const grant = ({ nativeEvent: { locationX, pageX } }: GestureResponderEvent): void => {
         edge.current = pageX - locationX;

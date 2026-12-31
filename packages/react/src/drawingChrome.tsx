@@ -47,9 +47,10 @@ function chromeVariables(theme: ChartTheme): CSSProperties {
 
 /**
  * The text of the one `<style>` element `@tapeplot/react` puts in the page: the drawing controls' style sheet, rendered
- * by `DrawingRail`, `DrawingManager`, `DrawingToolbar` and `DrawingPrompt` (and so by `DrawingTools`). Nothing else the package or `@tapeplot/web` draws
- * needs a style element. A host whose Content-Security-Policy allows styles by hash allows it with the SHA-256 of this
- * text, in base64 (`'sha256-…'` in `style-src`); one that uses a nonce passes it as the controls' `nonce` prop.
+ * by `DrawingRail`, `DrawingManager`, `DrawingToolbar` and `DrawingPrompt` (and so by `DrawingTools`). Nothing else the
+ * package or `@tapeplot/web` draws needs a style element. A host whose Content-Security-Policy allows styles by hash
+ * allows it with the SHA-256 of this text, in base64 (`'sha256-…'` in `style-src`); one that uses a nonce passes it as
+ * the controls' `nonce` prop.
  */
 export const DRAWING_CONTROLS_STYLE = `
 [data-tapeplot-controls] { box-sizing: border-box; }

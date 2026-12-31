@@ -102,28 +102,36 @@ const FORBIDDEN: readonly [RegExp, string][] = [
 /** `/// <reference types="…" />` and `/// <reference path="…" />`. */
 const REFERENCE = /^\/\/\/\s*<reference\s+(types|path|lib)\s*=\s*(['"])([^'"]+)\2/gm;
 
-export function inspectTarball(library: LibraryPackage, tarball: string, packages: readonly LibraryPackage[]): void {
-    const name = library.manifest.name;
-    const fail = (problem: string): never => {
-        throw new Error(`${path.basename(tarball)} (${name}): ${problem}`);
-    };
+function unpackTarballEntries(tarball: string, fail: (problem: string) => never): Map<string, Buffer> {
     const entries = readTarball(tarball);
     const files = new Map<string, Buffer>();
     for (const [entry, contents] of entries) {
         if (!entry.startsWith('package/')) fail(`${entry} is outside the package/ folder`);
         files.set(entry.slice('package/'.length), contents);
     }
+    return files;
+}
+
+function verifyTarballLayout(library: LibraryPackage, files: ReadonlyMap<string, Buffer>, fail: (problem: string) => never): void {
     for (const file of files.keys()) {
         for (const [pattern, what] of FORBIDDEN) if (pattern.test(file)) fail(`holds ${what}: ${file}`);
-        if (!ALLOWED.some((pattern) => pattern.test(file)))
+        if (!ALLOWED.some((pattern) => pattern.test(file))) {
             fail(`holds ${file}, which is not the build, the manifest, README.md, LICENSE or NOTICE`);
+        }
     }
     const built = library.manifest.entries.flatMap(({ stem }) => [`dist/${stem}.js`, `dist/${stem}.js.map`, `dist/${stem}.d.ts`]);
     for (const required of ['package.json', 'README.md', 'LICENSE', 'NOTICE', ...built]) {
         if ((files.get(required)?.length ?? 0) === 0) fail(`has no ${required}, or it is empty`);
     }
-    const text = (file: string): string => (files.get(file) ?? fail(`has no ${file}`)).toString('utf8');
+}
 
+function verifyTarballLicenseAndManifest(
+    library: LibraryPackage,
+    packages: readonly LibraryPackage[],
+    files: ReadonlyMap<string, Buffer>,
+    fail: (problem: string) => never
+): void {
+    const text = (file: string): string => (files.get(file) ?? fail(`has no ${file}`)).toString('utf8');
     // The license: the Apache License 2.0 unmodified and the repository's NOTICE.
     const licenseHash = createHash('sha256')
         .update(files.get('LICENSE') ?? fail('has no LICENSE'))
@@ -131,12 +139,13 @@ export function inspectTarball(library: LibraryPackage, tarball: string, package
     if (licenseHash !== APACHE_2_LICENSE_SHA256) {
         fail(`LICENSE is not the unmodified Apache License 2.0 (SHA-256 ${licenseHash}, expected ${APACHE_2_LICENSE_SHA256})`);
     }
-    if (text('NOTICE') !== readFileSync(path.join(REPOSITORY_ROOT, 'NOTICE'), 'utf8')) fail("NOTICE differs from the repository's NOTICE");
-
+    if (text('NOTICE') !== readFileSync(path.join(REPOSITORY_ROOT, 'NOTICE'), 'utf8')) {
+        fail("NOTICE differs from the repository's NOTICE");
+    }
     // The manifest that ships: the repository's, with every export target but the source condition's in the tarball.
     const shipped: unknown = JSON.parse(text('package.json'));
     if (!isRecord(shipped)) return fail('package.json is not an object');
-    if (shipped.name !== name || shipped.version !== library.manifest.version) {
+    if (shipped.name !== library.manifest.name || shipped.version !== library.manifest.version) {
         fail('package.json names another package or version than the repository');
     }
     // What the registry shows about the package: license, author, repository, site, issues, access and keywords.
@@ -157,14 +166,17 @@ export function inspectTarball(library: LibraryPackage, tarball: string, package
             );
         }
     }
+}
 
+function verifyTarballDistFiles(library: LibraryPackage, files: ReadonlyMap<string, Buffer>, fail: (problem: string) => never): void {
     const importable = importablePackages(library.manifest);
     const machinePaths = [realpathSync(REPOSITORY_ROOT), REPOSITORY_ROOT, os.homedir()];
     for (const [file, contents] of files) {
         if (!file.startsWith('dist/')) continue;
         const code = contents.toString('utf8');
-        for (const machinePath of machinePaths)
+        for (const machinePath of machinePaths) {
             if (code.includes(machinePath)) fail(`${file} holds a path of this machine (${machinePath})`);
+        }
         if (code.includes('file://')) fail(`${file} holds a file:// URL`);
         if (file.endsWith('.js.map')) {
             checkSourceMap(file, code, fail);
@@ -178,6 +190,16 @@ export function inspectTarball(library: LibraryPackage, tarball: string, package
             fail(`${file} does not link its source map`);
         }
     }
+}
+
+export function inspectTarball(library: LibraryPackage, tarball: string, packages: readonly LibraryPackage[]): void {
+    const fail = (problem: string): never => {
+        throw new Error(`${path.basename(tarball)} (${library.manifest.name}): ${problem}`);
+    };
+    const files = unpackTarballEntries(tarball, fail);
+    verifyTarballLayout(library, files, fail);
+    verifyTarballLicenseAndManifest(library, packages, files, fail);
+    verifyTarballDistFiles(library, files, fail);
 }
 
 function checkSpecifier(

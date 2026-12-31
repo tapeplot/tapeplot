@@ -335,8 +335,7 @@ describe('sceneExtent with the new items', () => {
     test('matches a plain scan over random scenes of every kind', () => {
         let seed = 29;
         const random = () => (seed = (seed * 16807) % 2147483647) / 2147483647;
-        const out = { min: 0, max: 0 };
-        for (let round = 0; round < 60; round++) {
+        const makeItems = (): SceneItem[] => {
             const items: SceneItem[] = [];
             for (let i = 0; i < 300; i++) {
                 const index = Math.floor(random() * 500);
@@ -359,21 +358,27 @@ describe('sceneExtent with the new items', () => {
                     });
                 }
             }
+            return items;
+        };
+        const itemPricesIn = (item: SceneItem, from: number, to: number): number[] => {
+            if (item.kind === 'marker' && 'price' in item.at && item.at.index >= from && item.at.index <= to) return [item.at.price];
+            if (item.kind === 'text' && item.at.index >= from && item.at.index <= to) return [item.at.price];
+            if (item.kind === 'polygon') {
+                const indexes = item.points.map((point) => point.index);
+                if (Math.max(...indexes) >= from && Math.min(...indexes) <= to) return item.points.map((point) => point.price);
+            }
+            return [];
+        };
+        const out = { min: 0, max: 0 };
+        for (let round = 0; round < 60; round++) {
+            const items = makeItems();
             const scene = buildScene(items);
             const from = Math.floor(random() * 500) - 20;
             const to = from + Math.floor(random() * 200);
             let min = Infinity;
             let max = -Infinity;
             for (const item of items) {
-                const prices: number[] = [];
-                if (item.kind === 'marker' && 'price' in item.at && item.at.index >= from && item.at.index <= to)
-                    prices.push(item.at.price);
-                if (item.kind === 'text' && item.at.index >= from && item.at.index <= to) prices.push(item.at.price);
-                if (item.kind === 'polygon') {
-                    const indexes = item.points.map((point) => point.index);
-                    if (Math.max(...indexes) >= from && Math.min(...indexes) <= to) prices.push(...item.points.map((point) => point.price));
-                }
-                for (const price of prices) {
+                for (const price of itemPricesIn(item, from, to)) {
                     min = Math.min(min, price);
                     max = Math.max(max, price);
                 }

@@ -209,7 +209,7 @@ export class SceneLabels {
         if (sliding) {
             const far = Math.max(paneLeft, Math.min(paneRight, place.slide));
             const offset = labelLeft(place.placement, place.radius, place.gap, bound);
-            const anchor = this.freeAnchor(near, far, offset, top, bound, boxHeight, paneLeft, paneRight);
+            const anchor = this.freeAnchor({ near, far, offset, top, width: bound, height: boxHeight }, paneLeft, paneRight);
             if (anchor === null) return false;
             place.x = anchor;
         }
@@ -235,15 +235,11 @@ export class SceneLabels {
      * boxes in its band each forbid an open run of lefts; the free lefts nearest are the ends of those runs.
      */
     private freeAnchor(
-        near: number,
-        far: number,
-        offset: number,
-        top: number,
-        width: number,
-        height: number,
+        box: { near: number; far: number; offset: number; top: number; width: number; height: number },
         paneLeft: number,
         paneRight: number
     ): number | null {
+        const { near, far, offset, top, width, height } = box;
         const inside = (anchor: number): number => Math.max(paneLeft, Math.min(paneRight - width, anchor + offset));
         const low = Math.min(inside(near), inside(far));
         const high = Math.max(inside(near), inside(far));

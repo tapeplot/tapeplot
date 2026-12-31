@@ -28,11 +28,35 @@ export function paneHasItems(pane: FramePane): boolean {
  * CSS pixels from the pane's top-left corner; null when there is none, or when something without an id that
  * stops the search, such as a merged column of markers, is on top.
  */
+function hitPaneLevels(
+    frame: Frame,
+    pane: Frame['panes'][number],
+    toY: (price: number) => number,
+    x: number,
+    y: number,
+    tolerance: number
+): string | null {
+    const { pixelRatio: ratio, paneWidth } = frame;
+    for (let i = pane.levels.length - 1; i >= 0; i--) {
+        const level = pane.levels[i]!;
+        if (level.id === undefined) continue;
+        const box = levelBox(level, Math.round(toY(level.price) * ratio) / ratio, paneWidth, ratio);
+        const end = Math.max(box.end, box.start + 1 / ratio);
+        if (x >= box.start - tolerance && x <= end + tolerance && y >= box.top - tolerance && y <= box.top + box.height + tolerance) {
+            return level.id;
+        }
+    }
+    for (const label of pane.levelLabels ?? []) {
+        const id = pane.levels[label.level]?.id;
+        if (id !== undefined && x >= label.left && x <= label.right && y >= label.top && y <= label.bottom) return id;
+    }
+    return null;
+}
+
 export function paneItemAt(frame: Frame, index: number, x: number, y: number, tolerance: number): string | null {
     const pane = frame.panes[index];
     if (!pane) throw new Error(`The frame has no pane ${index} to find an item in`);
     const toY = paneToY(pane);
-    // A pane with no scale draws neither its scene nor its level lines.
     if (!toY || x < 0 || x > frame.paneWidth || y < 0 || y > pane.height) return null;
     const { scene, sceneLabels } = pane;
     let pass: (layer: 'above' | 'below') => SceneHit = () => undefined;
@@ -46,22 +70,8 @@ export function paneItemAt(frame: Frame, index: number, x: number, y: number, to
     }
     const above = pass('above');
     if (above !== undefined) return above;
-    const { pixelRatio: ratio, paneWidth } = frame;
-    for (let i = pane.levels.length - 1; i >= 0; i--) {
-        const level = pane.levels[i]!;
-        if (level.id === undefined) continue;
-        const box = levelBox(level, Math.round(toY(level.price) * ratio) / ratio, paneWidth, ratio);
-        // A bounded level on one slot is drawn one device pixel wide, so it is hit there too.
-        const end = Math.max(box.end, box.start + 1 / ratio);
-        if (x >= box.start - tolerance && x <= end + tolerance && y >= box.top - tolerance && y <= box.top + box.height + tolerance) {
-            return level.id;
-        }
-    }
-    // A level's label inside the pane names it too, where the frame was drawn with it.
-    for (const label of pane.levelLabels ?? []) {
-        const id = pane.levels[label.level]?.id;
-        if (id !== undefined && x >= label.left && x <= label.right && y >= label.top && y <= label.bottom) return id;
-    }
+    const levelHit = hitPaneLevels(frame, pane, toY, x, y, tolerance);
+    if (levelHit !== null) return levelHit;
     return pass('below') ?? null;
 }
 

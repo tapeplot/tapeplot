@@ -107,16 +107,21 @@ const opaqueFill = (ctx: DrawContext): boolean => typeof ctx.fillStyle === 'stri
  * another shape in the fill, or a color that is not opaque, the pixels would change, so the path is kept. When `merged`, markers that share a CSS pixel column and fill become one vertical mark spanning
  * where they would have been drawn. Markers on a bar without data are not drawn.
  */
+export interface DrawMarkersOptions {
+    fromIndex: number;
+    toIndex: number;
+    merged: boolean;
+    ratio: () => number;
+}
+
 export function drawMarkers(
     ctx: DrawContext,
     lane: MarkerLane,
     range: SceneRange,
     geometry: SceneGeometry,
-    fromIndex: number,
-    toIndex: number,
-    merged: boolean,
-    ratio: () => number
+    options: DrawMarkersOptions
 ): void {
+    const { fromIndex, toIndex, merged, ratio } = options;
     const { fills } = lane;
     if (merged) {
         const columns = new Map<string, Path2D>();

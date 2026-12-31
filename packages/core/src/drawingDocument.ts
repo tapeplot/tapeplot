@@ -467,67 +467,59 @@ function readText(fields: Fields): string {
     return text;
 }
 
+const readMeasureOptions = (fields: Fields): { measure: boolean } => ({ measure: fields.boolean('measure') });
+const readAxisLabelOptions = (fields: Fields): { axisLabel: boolean } => ({ axisLabel: fields.boolean('axisLabel') });
+const readFibOptions = (fields: Fields): FibonacciOptions => ({
+    levels: readLevels(fields.raw('levels'), fields.at('levels')),
+    extendRight: fields.boolean('extendRight'),
+    labels: fields.boolean('labels'),
+    spacing: fields.oneOf('spacing', FIBONACCI_SPACINGS)
+});
+const readEmptyOptions = (): Record<string, never> => ({});
+
+const OPTION_READERS: Record<DrawingTool, (fields: Fields) => DrawingOptionsByTool[DrawingTool]> = {
+    trendLine: (fields) => ({
+        extendLeft: fields.boolean('extendLeft'),
+        extendRight: fields.boolean('extendRight'),
+        measure: fields.boolean('measure')
+    }),
+    ray: readMeasureOptions,
+    extendedLine: readMeasureOptions,
+    arrow: readMeasureOptions,
+    horizontalLine: readAxisLabelOptions,
+    horizontalRay: readAxisLabelOptions,
+    verticalLine: readAxisLabelOptions,
+    zone: (fields) => ({ extendRight: fields.boolean('extendRight') }),
+    parallelChannel: (fields) => ({
+        extendLeft: fields.boolean('extendLeft'),
+        extendRight: fields.boolean('extendRight'),
+        midline: fields.boolean('midline')
+    }),
+    regressionChannel: (fields) => ({
+        deviations: fields.number('deviations', (count) =>
+            count > 0 && count <= MAX_DEVIATIONS ? null : `must be above 0 and at most ${MAX_DEVIATIONS}, got ${count}`
+        ),
+        extendLeft: fields.boolean('extendLeft'),
+        extendRight: fields.boolean('extendRight')
+    }),
+    pitchfork: (fields) => ({ innerLines: fields.boolean('innerLines') }),
+    fibRetracement: readFibOptions,
+    fibExtension: readFibOptions,
+    position: (fields) => ({ outcome: fields.boolean('outcome') }),
+    anchoredVwap: (fields) => ({ label: fields.boolean('label') }),
+    ruler: readEmptyOptions,
+    polyline: readEmptyOptions,
+    ellipse: readEmptyOptions,
+    callout: (fields) => ({ text: readText(fields) }),
+    textNote: (fields) => ({ text: readText(fields), size: fields.oneOf('size', TEXT_NOTE_SIZES) })
+};
+
 /** Reads a tool's options, every field required, in the order the type lists them. */
 function readOptions<T extends DrawingTool>(tool: T, value: unknown, path: string): DrawingOptionsByTool[T] {
     const fields = new Fields(value, path);
-    const read = (): DrawingOptionsByTool[DrawingTool] => {
-        switch (tool) {
-            case 'trendLine':
-                return {
-                    extendLeft: fields.boolean('extendLeft'),
-                    extendRight: fields.boolean('extendRight'),
-                    measure: fields.boolean('measure')
-                };
-            case 'ray':
-            case 'extendedLine':
-            case 'arrow':
-                return { measure: fields.boolean('measure') };
-            case 'horizontalLine':
-            case 'horizontalRay':
-            case 'verticalLine':
-                return { axisLabel: fields.boolean('axisLabel') };
-            case 'zone':
-                return { extendRight: fields.boolean('extendRight') };
-            case 'parallelChannel':
-                return {
-                    extendLeft: fields.boolean('extendLeft'),
-                    extendRight: fields.boolean('extendRight'),
-                    midline: fields.boolean('midline')
-                };
-            case 'regressionChannel':
-                return {
-                    deviations: fields.number('deviations', (count) =>
-                        count > 0 && count <= MAX_DEVIATIONS ? null : `must be above 0 and at most ${MAX_DEVIATIONS}, got ${count}`
-                    ),
-                    extendLeft: fields.boolean('extendLeft'),
-                    extendRight: fields.boolean('extendRight')
-                };
-            case 'pitchfork':
-                return { innerLines: fields.boolean('innerLines') };
-            case 'fibRetracement':
-            case 'fibExtension':
-                return {
-                    levels: readLevels(fields.raw('levels'), fields.at('levels')),
-                    extendRight: fields.boolean('extendRight'),
-                    labels: fields.boolean('labels'),
-                    spacing: fields.oneOf('spacing', FIBONACCI_SPACINGS)
-                };
-            case 'position':
-                return { outcome: fields.boolean('outcome') };
-            case 'anchoredVwap':
-                return { label: fields.boolean('label') };
-            case 'ruler':
-            case 'polyline':
-            case 'ellipse':
-                return {};
-            case 'callout':
-                return { text: readText(fields) };
-            case 'textNote':
-                return { text: readText(fields), size: fields.oneOf('size', TEXT_NOTE_SIZES) };
-        }
-        throw failure(path, `belongs to an unknown tool ${describeJson(tool)}`);
-    };
-    const options = read();
+    const reader = OPTION_READERS[tool];
+    if (!reader) throw failure(path, `belongs to an unknown tool ${describeJson(tool)}`);
+    const options = reader(fields);
     fields.done();
     return options as DrawingOptionsByTool[T];
 }

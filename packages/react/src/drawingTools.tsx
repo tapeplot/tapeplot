@@ -148,10 +148,16 @@ export interface DrawingToolsProps {
     defaultDocument?: DrawingDocument;
     /** Each change of the document: a proposal when controlled, the new document when not. Save it as it is. */
     onDocumentChange?: (document: DrawingDocument) => void;
-    /** The armed tool, or null for the pointer; the chart arms it when it changes. Changes made on the chart are reported to `onToolChange`. */
+    /**
+     * The armed tool, or null for the pointer; the chart arms it when it changes. Changes made on the chart are
+     * reported to `onToolChange`.
+     */
     tool?: DrawingTool | null;
     onToolChange?: (tool: DrawingTool | null) => void;
-    /** The selected drawing's id, or null; the chart selects it when it changes. Changes made on the chart are reported to `onSelectionChange`. */
+    /**
+     * The selected drawing's id, or null; the chart selects it when it changes. Changes made on the chart are reported
+     * to `onSelectionChange`.
+     */
     selection?: string | null;
     onSelectionChange?: (id: string | null) => void;
     /** The switches to start with: magnet, keep drawing and hide all, each off by default. */
@@ -174,41 +180,19 @@ export interface DrawingToolsProps {
     nonce?: string;
 }
 
-/**
- * Drawing on a chart: the rail, the selected drawing's toolbar, the prompt and the callout editor over a `<Chart>`, wired
- * to its drawings. Put it inside the `<Chart>`. The document is controlled or not (see `document`); tool and selection follow
- * their props when given and report changes either way. A chart made again (a creation-time prop changed) keeps the
- * document, switches and shortcuts. Inside an `<EditorChart>` the editor holds the document, and the undo and redo buttons
- * go through its whole history, the layout's steps included. For the drawings themselves, `useChartDrawings` gives the chart's `ChartDrawings`.
- */
-export function DrawingTools({
-    document,
-    defaultDocument,
-    onDocumentChange,
-    tool,
-    onToolChange,
-    selection,
-    onSelectionChange,
-    defaultSwitches,
-    onSwitchesChange,
-    shortcuts = null,
-    rail = 'left',
-    toolbar = true,
-    layout = 'auto',
-    prompt = true,
-    nonce
-}: DrawingToolsProps): ReactNode {
-    const drawings = useChartDrawings();
-    const { theme, fontFamily } = useChartLook('<DrawingTools>');
-    const inEditor = use(EditorContext) !== null;
-    if (inEditor && (document !== undefined || defaultDocument !== undefined))
-        throw new Error('<DrawingTools> takes no document inside an <EditorChart>: its editor holds the drawings');
-    const [measure, box] = useChartBox();
-    const coarse = useCoarsePointer();
-    const docked = isDocked(layout, box.narrow, coarse);
-    // The toolbar gives way to the prompt, and to the points of the next drawing, while a tool is armed.
-    const armed = usePlacement(drawings) !== null;
-    const dockAtTop = useDockAtTop(docked && toolbar && !armed && rail !== 'none' ? drawings : null, box);
+function useDrawingToolsSync(drawings: ChartDrawings | null, inEditor: boolean, props: DrawingToolsProps): void {
+    const {
+        document,
+        defaultDocument,
+        onDocumentChange,
+        tool,
+        onToolChange,
+        selection,
+        onSelectionChange,
+        defaultSwitches,
+        onSwitchesChange,
+        shortcuts = null
+    } = props;
     // The drawings of the chart before it was made again, whose document and switches the new drawings start from.
     const previous = useRef<ChartDrawings | null>(null);
     const controlled = document !== undefined;
@@ -219,7 +203,7 @@ export function DrawingTools({
     const start = useEffectEvent((target: ChartDrawings): void => {
         const before = previous.current !== target ? previous.current : null;
         if (!inEditor) {
-            target.setControlled(document !== undefined);
+            target.setControlled(controlled);
             target.setDocument(document ?? before?.document ?? defaultDocument ?? EMPTY_DRAWING_DOCUMENT);
         }
         target.setSwitches(before?.switches ?? { keepDrawing: false, magnet: false, hideAll: false, ...defaultSwitches });
@@ -251,9 +235,16 @@ export function DrawingTools({
     useLayoutEffect(() => {
         if (drawings && selection !== undefined && drawings.selection !== selection) drawings.select(selection);
     }, [drawings, selection]);
+}
 
+function railPlacement(
+    rail: 'left' | 'top' | 'none',
+    docked: boolean,
+    dockAtTop: boolean,
+    box: { readonly safeTop: number; readonly edges: { readonly bottom: number } }
+): { readonly style: CSSProperties; readonly taken: number } {
     const gap = DRAWING_CHROME.toolbarGap;
-    const railStyle: CSSProperties = {
+    const style: CSSProperties = {
         position: 'absolute',
         top: dockAtTop ? 2 * gap + DOCKED_ROW_HEIGHT + box.safeTop : gap,
         left: gap,
@@ -261,10 +252,45 @@ export function DrawingTools({
     };
     // A column keeps to the space above the time axis, or above the docked row (below it, when the row is at the top).
     const taken = docked ? 3 * gap + DOCKED_ROW_HEIGHT + (dockAtTop ? box.safeTop : 0) : 2 * gap + TIME_AXIS_HEIGHT;
-    if (rail === 'left') railStyle.maxHeight = `calc(100% - ${taken}px${docked ? ` - ${safeInset('bottom', box.edges.bottom)}` : ''})`;
+    if (rail === 'left') style.maxHeight = `calc(100% - ${taken}px${docked ? ` - ${safeInset('bottom', box.edges.bottom)}` : ''})`;
+    return { style, taken };
+}
+
+function assertDocumentOwnership(inEditor: boolean, props: DrawingToolsProps): void {
+    if (inEditor && (props.document !== undefined || props.defaultDocument !== undefined)) {
+        throw new Error('<DrawingTools> takes no document inside an <EditorChart>: its editor holds the drawings');
+    }
+}
+
+function DrawingToolsOverlays({
+    drawings,
+    theme,
+    fontFamily,
+    rail,
+    toolbar,
+    prompt,
+    docked,
+    armed,
+    railStyle,
+    sideBySide,
+    nonce
+}: {
+    drawings: ChartDrawings | null;
+    theme: ChartTheme;
+    fontFamily: string;
+    rail: 'left' | 'top' | 'none';
+    toolbar: boolean;
+    prompt: boolean;
+    docked: boolean;
+    armed: boolean;
+    railStyle: CSSProperties;
+    sideBySide: boolean;
+    nonce: string | undefined;
+}): ReactNode {
+    const showToolbar = toolbar && !armed;
+    const showPrompt = docked && prompt;
     return (
         <>
-            <BoxProbe measure={measure} />
             {rail !== 'none' && (
                 <RailControls
                     drawings={drawings}
@@ -275,11 +301,11 @@ export function DrawingTools({
                     style={railStyle}
                     // A row of finger-sized buttons would wrap onto several lines of a narrow chart, so it scrolls in one.
                     oneRow={rail === 'top' && docked}
-                    sideBySide={box.safeBottom > 0 && box.safeBottom - taken < stackedRailHeight(coarse)}
+                    sideBySide={sideBySide}
                 />
             )}
             {/* The prompt and the docked toolbar share one place. An armed tool comes first: it is what the next press does. */}
-            {toolbar && !armed && (
+            {showToolbar && (
                 <DrawingToolbar
                     drawings={drawings}
                     theme={theme}
@@ -288,8 +314,83 @@ export function DrawingTools({
                     nonce={nonce}
                 />
             )}
-            {docked && prompt && <DrawingPrompt drawings={drawings} theme={theme} fontFamily={fontFamily} nonce={nonce} />}
+            {showPrompt && <DrawingPrompt drawings={drawings} theme={theme} fontFamily={fontFamily} nonce={nonce} />}
             <CalloutEditor drawings={drawings} theme={theme} fontFamily={fontFamily} />
+        </>
+    );
+}
+
+/**
+ * Drawing on a chart: the rail, the selected drawing's toolbar, the prompt and the callout editor over a `<Chart>`, wired
+ * to its drawings. Put it inside the `<Chart>`. The document is controlled or not (see `document`); tool and selection follow
+ * their props when given and report changes either way. A chart made again (a creation-time prop changed) keeps the
+ * document, switches and shortcuts. Inside an `<EditorChart>` the editor holds the document, and the undo and redo buttons
+ * go through its whole history, the layout's steps included. For the drawings themselves, `useChartDrawings` gives the
+ * chart's `ChartDrawings`.
+ */
+export function DrawingTools({
+    document,
+    defaultDocument,
+    onDocumentChange,
+    tool,
+    onToolChange,
+    selection,
+    onSelectionChange,
+    defaultSwitches,
+    onSwitchesChange,
+    shortcuts,
+    rail,
+    toolbar,
+    layout,
+    prompt,
+    nonce
+}: DrawingToolsProps): ReactNode {
+    const resolvedRail = rail ?? 'left';
+    const resolvedToolbar = toolbar ?? true;
+    const resolvedLayout = layout ?? 'auto';
+    const resolvedPrompt = prompt ?? true;
+    const drawings = useChartDrawings();
+    const { theme, fontFamily } = useChartLook('<DrawingTools>');
+    const inEditor = use(EditorContext) !== null;
+    assertDocumentOwnership(inEditor, { document, defaultDocument });
+    const [measure, box] = useChartBox();
+    const coarse = useCoarsePointer();
+    const docked = isDocked(resolvedLayout, box.narrow, coarse);
+    // The toolbar gives way to the prompt, and to the points of the next drawing, while a tool is armed.
+    const armed = usePlacement(drawings) !== null;
+    const dockTarget = docked && resolvedToolbar && !armed && resolvedRail !== 'none' ? drawings : null;
+    const dockAtTop = useDockAtTop(dockTarget, box);
+    useDrawingToolsSync(drawings, inEditor, {
+        document,
+        defaultDocument,
+        onDocumentChange,
+        tool,
+        onToolChange,
+        selection,
+        onSelectionChange,
+        defaultSwitches,
+        onSwitchesChange,
+        shortcuts: shortcuts ?? null
+    });
+
+    const { style: railStyle, taken } = railPlacement(resolvedRail, docked, dockAtTop, box);
+    const sideBySide = box.safeBottom > 0 && box.safeBottom - taken < stackedRailHeight(coarse);
+    return (
+        <>
+            <BoxProbe measure={measure} />
+            <DrawingToolsOverlays
+                drawings={drawings}
+                theme={theme}
+                fontFamily={fontFamily}
+                rail={resolvedRail}
+                toolbar={resolvedToolbar}
+                prompt={resolvedPrompt}
+                docked={docked}
+                armed={armed}
+                railStyle={railStyle}
+                sideBySide={sideBySide}
+                nonce={nonce}
+            />
         </>
     );
 }

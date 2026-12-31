@@ -9,7 +9,10 @@ import { useOwnSession } from './useSession';
 export interface TapeplotChartProps extends Omit<TapeplotCanvasProps, 'session'>, ChartOptions {
     /** The session to open the chart in, for driving it from outside: live bars, chart commands, pictures. The chart's own when absent. */
     session?: TapeplotSession;
-    /** Called when studies need values: new ones, changed ones, and every one after the bars are replaced. Answer with `setStudyData`, from `session.bars()`. */
+    /**
+     * Called when studies need values: new ones, changed ones, and every one after the bars are replaced. Answer with
+     * `setStudyData`, from `session.bars()`.
+     */
     onPendingStudies?: (studies: readonly Study[], session: TapeplotSession) => void;
     /** Called with the chart's state after its layout or its drawings changed, to save it. The view is in it, and does not call it. */
     onStateChange?: (state: ChartState) => void;

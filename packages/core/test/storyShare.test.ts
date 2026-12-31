@@ -77,6 +77,53 @@ const looser = (share: StoryShare): StoryShare[] =>
 
 const describeShare = (share: StoryShare): string => `strategy ${share.strategy}, rules ${share.rules}, prices ${share.prices}`;
 
+function verifyHiddenRules(
+    shared: TradeStory,
+    prepared: ReturnType<typeof prepareStory>,
+    text: readonly string[],
+    ruleWords: ReadonlySet<string>,
+    share: StoryShare
+): void {
+    expect(shared.evidence).toBeUndefined();
+    expect((shared.series ?? []).some((entry) => entry.role === 'rule')).toBe(false);
+    for (const pane of shared.panes ?? []) expect((shared.series ?? []).some((entry) => entry.pane === pane.id)).toBe(true);
+    const shown = new Set([
+        ...shared.executions.map((execution, i) => executionId(execution, i)),
+        ...(shared.series ?? []).map((entry) => entry.id)
+    ]);
+    for (const chapter of prepared.chapters) {
+        expect(chapter.card).toBeUndefined();
+        for (const id of chapter.spotlight ?? []) expect(shown.has(id)).toBe(true);
+    }
+    const own = new Set([...(shared.series ?? []).map((entry) => entry.label), ...(shared.panes ?? []).map((pane) => pane.title)]);
+    const all = text.join('\n');
+    for (const words of ruleWords) {
+        if (!own.has(words) && all.includes(words)) throw new Error(`"${words}" of the rules survived (${describeShare(share)})`);
+    }
+}
+
+function verifyIndexedPrices(
+    shared: TradeStory,
+    prepared: ReturnType<typeof prepareStory>,
+    text: readonly string[],
+    json: string,
+    prices: ReturnType<typeof pricesOf>,
+    share: StoryShare
+): void {
+    expect(shared.executions.find((execution) => execution.kind === 'entry')!.price).toBe(INDEX_BASE);
+    walk(shared, (key, value, path) => {
+        if (typeof value === 'number' && prices.numbers.has(value) && !isTime(key))
+            throw new Error(`${path} is ${value}, a price of the private story (${describeShare(share)})`);
+    });
+    for (const line of [...text, json]) {
+        for (const token of line.match(/\d+\.\d+/g) ?? []) {
+            if (prices.written.has(token)) throw new Error(`"${line.slice(0, 200)}" holds ${token}, a price of the private story`);
+        }
+    }
+    expect(prepared.price(INDEX_BASE)).toBe('0.00%');
+    for (const execution of prepared.story.executions) expect(prepared.price(execution.price)).toMatch(/^[+−]?\d+\.\d\d%$/);
+}
+
 describe('sharing a story', () => {
     for (const { name, story } of [...FIXTURES, ...GENERATED]) {
         test(`${name}: every setting gives a story that parses, plays, and keeps to what it states`, () => {
@@ -94,13 +141,11 @@ describe('sharing a story', () => {
                 expect(shared.share).toEqual(share);
                 const prepared = prepareStory(shared);
                 const text = shownText(prepared);
-                // Money and meta are in no shared story, and size only as a share of the entry fill's.
                 walk(shared, (key, _value, path) => {
                     if (key === 'resultMoney' || key === 'meta') throw new Error(`${path} survived sharing (${describeShare(share)})`);
                 });
                 const first = story.executions[0]!.quantity;
                 expect(shared.executions[0]!.quantity).toBe(first === undefined ? undefined : 1);
-                // The outcome is the private story's, but its money.
                 const after = storyOutcome(shared);
                 expect(after.resultPercent).toBe(outcome.resultPercent);
                 expect(after.rMultiple).toBe(outcome.rMultiple);
@@ -111,41 +156,8 @@ describe('sharing a story', () => {
                     const all = [json, ...text].join('\n').toLowerCase();
                     for (const words of strategyWords) expect(all).not.toContain(words.toLowerCase());
                 }
-                if (share.rules === 'hidden') {
-                    expect(shared.evidence).toBeUndefined();
-                    expect((shared.series ?? []).some((entry) => entry.role === 'rule')).toBe(false);
-                    for (const pane of shared.panes ?? []) expect((shared.series ?? []).some((entry) => entry.pane === pane.id)).toBe(true);
-                    const shown = new Set([
-                        ...shared.executions.map((execution, i) => executionId(execution, i)),
-                        ...(shared.series ?? []).map((entry) => entry.id)
-                    ]);
-                    for (const chapter of prepared.chapters) {
-                        expect(chapter.card).toBeUndefined();
-                        for (const id of chapter.spotlight ?? []) expect(shown.has(id)).toBe(true);
-                    }
-                    // A label the story still shows on a series or a pane of its own is not the evidence's.
-                    const own = new Set([
-                        ...(shared.series ?? []).map((entry) => entry.label),
-                        ...(shared.panes ?? []).map((pane) => pane.title)
-                    ]);
-                    const all = text.join('\n');
-                    for (const words of ruleWords)
-                        if (!own.has(words) && all.includes(words))
-                            throw new Error(`"${words}" of the rules survived (${describeShare(share)})`);
-                }
-                if (share.prices === 'indexed') {
-                    expect(shared.executions.find((execution) => execution.kind === 'entry')!.price).toBe(INDEX_BASE);
-                    walk(shared, (key, value, path) => {
-                        if (typeof value === 'number' && prices.numbers.has(value) && !isTime(key))
-                            throw new Error(`${path} is ${value}, a price of the private story (${describeShare(share)})`);
-                    });
-                    for (const line of [...text, json])
-                        for (const token of line.match(/\d+\.\d+/g) ?? [])
-                            if (prices.written.has(token))
-                                throw new Error(`"${line.slice(0, 200)}" holds ${token}, a price of the private story`);
-                    expect(prepared.price(INDEX_BASE)).toBe('0.00%');
-                    for (const execution of prepared.story.executions) expect(prepared.price(execution.price)).toMatch(/^[+−]?\d+\.\d\d%$/);
-                }
+                if (share.rules === 'hidden') verifyHiddenRules(shared, prepared, text, ruleWords, share);
+                if (share.prices === 'indexed') verifyIndexedPrices(shared, prepared, text, json, prices, share);
                 // Sharing again with the same settings changes nothing; with looser ones, it is refused.
                 expect(shareStory(shared, share)).toEqual(shared);
                 for (const wider of looser(share)) expect(() => shareStory(shared, wider)).toThrow('A shared story cannot be shared again');

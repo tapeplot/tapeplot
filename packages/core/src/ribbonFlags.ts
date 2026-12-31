@@ -131,6 +131,23 @@ export class RibbonFlags {
         this.textWidths = new Float64Array(size);
     }
 
+    private pickFlagTop(
+        candidates: readonly [number, number],
+        left: number,
+        right: number,
+        height: number,
+        geometry: SceneGeometry
+    ): number | null {
+        const fits = (top: number): boolean => top >= 0 && top + height <= geometry.height && this.free(left, right, top, top + height);
+        for (const top of candidates) {
+            if (fits(top) && clearOfBars(geometry, this.extent, left, right, top, top + height)) return top;
+        }
+        for (const top of candidates) {
+            if (fits(top)) return top;
+        }
+        return null;
+    }
+
     private place(
         lane: RibbonLane,
         position: number,
@@ -150,30 +167,14 @@ export class RibbonFlags {
         if (!(mast >= 0 && mast <= width && line >= 0 && line <= height)) return;
         const textWidth = measure.width(flag.text, 'medium', 'medium');
         const reach = 1 + sizes.notch + textWidth + 2 * sizes.padding;
-        // Into the ribbon: right from the entry, left from the exit; out of it where that would cross the pane's edge.
         let direction = end === 'entry' ? 1 : -1;
         if ((direction === 1 && mast + reach > width) || (direction === -1 && mast - reach < 0)) direction = -direction;
         const left = direction === 1 ? mast : mast - reach;
         const right = left + reach;
-        const own = (end === 'entry') === (ribbon.side === 'long') ? 'below' : 'above';
-        const other = own === 'below' ? 'above' : 'below';
-        const topOn = (side: 'above' | 'below'): number => (side === 'below' ? line + sizes.offset : line - sizes.offset - sizes.height);
-        const fits = (top: number): boolean => top >= 0 && top + sizes.height <= height && this.free(left, right, top, top + sizes.height);
-        let chosen: number | null = null;
-        for (const top of [topOn(own), topOn(other)]) {
-            if (fits(top) && clearOfBars(geometry, this.extent, left, right, top, top + sizes.height)) {
-                chosen = top;
-                break;
-            }
-        }
-        if (chosen === null) {
-            for (const top of [topOn(own), topOn(other)]) {
-                if (fits(top)) {
-                    chosen = top;
-                    break;
-                }
-            }
-        }
+        const belowFirst = (end === 'entry') === (ribbon.side === 'long');
+        const belowTop = line + sizes.offset;
+        const aboveTop = line - sizes.offset - sizes.height;
+        const chosen = this.pickFlagTop(belowFirst ? [belowTop, aboveTop] : [aboveTop, belowTop], left, right, sizes.height, geometry);
         if (chosen === null) return;
         const k = this.count++;
         this.ribbons[k] = position;

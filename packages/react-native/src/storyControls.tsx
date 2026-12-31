@@ -1,5 +1,6 @@
 import type { StoryCall } from '@tapeplot/core';
 import { BLIND_WORDS } from '@tapeplot/core/internal';
+import type { ChartTheme } from '@tapeplot/web';
 import type { ReactNode } from 'react';
 import { View } from 'react-native';
 import { Bar, ControlButton, ControlText, Triangle } from './controls';
@@ -27,27 +28,19 @@ export interface StoryControlsProps {
     onCompanionsShown?: (shown: boolean) => void;
 }
 
-/**
- * A replay's controls: play and pause, a bar back and forward, the speed, and the scrubber, with the companions' button where the
- * story has some and there is room, and the way to play a blind replay blind again. Disabled until a story is open.
- */
-export function StoryControls({ session, theme: choice, onMark, onCall, onCompanionsShown }: StoryControlsProps): ReactNode {
-    const theme = useChartTheme(choice);
-    const { story, replay, companions } = useTapeplotSnapshot(session);
-    const toggle = onCompanionsShown ?? ((shown: boolean) => session.watch(session.setCompanionsShown(shown)));
-    const disabled = !story || !replay;
-    const { duration, marks } = story ?? { duration: 0, marks: [] };
-    const { time, playing, speed, chapter } = replay ?? { time: 0, playing: false, speed: 1, chapter: 0 };
-    const chapterTitle = marks[chapter]?.title;
-    const { shown = false, room = false } = companions ?? {};
-    const called = replay?.blind?.call != null;
-    const step = (direction: 1 | -1): ReactNode => (
-        <ControlButton
-            label={direction === 1 ? 'One bar forward' : 'One bar back'}
-            theme={theme}
-            disabled={disabled || (direction === 1 ? time >= duration : time <= 0)}
-            onPress={() => session.watch(session.step(direction))}
-        >
+function StepButton({
+    direction,
+    theme,
+    disabled,
+    onStep
+}: {
+    direction: 1 | -1;
+    theme: ChartTheme;
+    disabled: boolean;
+    onStep: () => void;
+}): ReactNode {
+    return (
+        <ControlButton label={direction === 1 ? 'One bar forward' : 'One bar back'} theme={theme} disabled={disabled} onPress={onStep}>
             <View style={{ flexDirection: 'row', alignItems: 'center', gap: 2 }}>
                 {direction === -1 ? <Bar color={theme.text} height={12} /> : null}
                 <Triangle color={theme.text} direction={direction} size={12} />
@@ -55,6 +48,101 @@ export function StoryControls({ session, theme: choice, onMark, onCall, onCompan
             </View>
         </ControlButton>
     );
+}
+
+function PlayPauseButton({
+    playing,
+    theme,
+    disabled,
+    onToggle
+}: {
+    playing: boolean;
+    theme: ChartTheme;
+    disabled: boolean;
+    onToggle: () => void;
+}): ReactNode {
+    return (
+        <ControlButton label={playing ? 'Pause' : 'Play'} theme={theme} primary disabled={disabled} onPress={onToggle}>
+            {playing ? (
+                <View style={{ flexDirection: 'row', gap: 4 }}>
+                    <Bar color={theme.onAccent} height={16} />
+                    <Bar color={theme.onAccent} height={16} />
+                </View>
+            ) : (
+                <Triangle color={theme.onAccent} direction={1} size={16} />
+            )}
+        </ControlButton>
+    );
+}
+
+function SecondaryControls({
+    theme,
+    disabled,
+    speed,
+    room,
+    shown,
+    called,
+    onToggleCompanions,
+    onReplayBlind,
+    onNextSpeed
+}: {
+    theme: ChartTheme;
+    disabled: boolean;
+    speed: number;
+    room: boolean;
+    shown: boolean;
+    called: boolean;
+    onToggleCompanions: () => void;
+    onReplayBlind: () => void;
+    onNextSpeed: () => void;
+}): ReactNode {
+    return (
+        <View style={{ flexDirection: 'row', alignItems: 'center', gap: 4 }}>
+            {room ? (
+                <ControlButton label="Companion charts" theme={theme} selected={shown} onPress={onToggleCompanions}>
+                    <CompanionsGlyph color={shown ? theme.text : theme.label} />
+                </ControlButton>
+            ) : null}
+            {called ? (
+                <ControlButton label={BLIND_WORDS.againName} theme={theme} onPress={onReplayBlind}>
+                    <ControlText color={theme.text}>{BLIND_WORDS.again}</ControlText>
+                </ControlButton>
+            ) : null}
+            <ControlButton
+                label={`Speed ${speed} times`}
+                accessibilityHint={`Changes to ${nextSpeed(speed)} times`}
+                theme={theme}
+                disabled={disabled}
+                onPress={onNextSpeed}
+            >
+                <ControlText color={theme.text}>{`${speed}×`}</ControlText>
+            </ControlButton>
+        </View>
+    );
+}
+
+function storyControlsState(snapshot: ReturnType<typeof useTapeplotSnapshot>) {
+    const { story, replay, companions } = snapshot;
+    const disabled = !story || !replay;
+    const { duration, marks } = story ?? { duration: 0, marks: [] };
+    const { time, playing, speed, chapter } = replay ?? { time: 0, playing: false, speed: 1, chapter: 0 };
+    const chapterTitle = marks[chapter]?.title;
+    const { shown = false, room = false } = companions ?? {};
+    const called = replay?.blind?.call != null;
+    const valueText = chapterTitle === undefined ? undefined : `Chapter ${chapter + 1} of ${marks.length}, ${chapterTitle}`;
+    return { disabled, duration, marks, time, playing, speed, shown, room, called, valueText };
+}
+
+/**
+ * A replay's controls: play and pause, a bar back and forward, the speed, and the scrubber, with the companions' button where the
+ * story has some and there is room, and the way to play a blind replay blind again. Disabled until a story is open.
+ */
+export function StoryControls({ session, theme: choice, onMark, onCall, onCompanionsShown }: StoryControlsProps): ReactNode {
+    const theme = useChartTheme(choice);
+    const { disabled, duration, marks, time, playing, speed, shown, room, called, valueText } = storyControlsState(
+        useTapeplotSnapshot(session)
+    );
+    const toggle = onCompanionsShown ?? ((next: boolean) => session.watch(session.setCompanionsShown(next)));
     return (
         <View style={{ backgroundColor: theme.bg, paddingHorizontal: 12, paddingVertical: 4 }}>
             <View style={{ flexDirection: 'row' }}>
@@ -67,55 +155,41 @@ export function StoryControls({ session, theme: choice, onMark, onCall, onCompan
                         if (!disabled) session.watch(session.seek(next));
                     }}
                     {...(onMark ? { onMark } : {})}
-                    {...(chapterTitle === undefined ? {} : { valueText: `Chapter ${chapter + 1} of ${marks.length}, ${chapterTitle}` })}
+                    {...(valueText === undefined ? {} : { valueText })}
                 />
             </View>
             <View style={{ flexDirection: 'row', flexWrap: 'wrap', alignItems: 'center', justifyContent: 'space-between' }}>
                 <View style={{ flexDirection: 'row', alignItems: 'center', gap: 4 }}>
-                    {step(-1)}
-                    <ControlButton
-                        label={playing ? 'Pause' : 'Play'}
+                    <StepButton
+                        direction={-1}
                         theme={theme}
-                        primary
-                        disabled={disabled}
-                        onPress={() => session.watch(playing ? session.pause() : session.play())}
-                    >
-                        {playing ? (
-                            <View style={{ flexDirection: 'row', gap: 4 }}>
-                                <Bar color={theme.onAccent} height={16} />
-                                <Bar color={theme.onAccent} height={16} />
-                            </View>
-                        ) : (
-                            <Triangle color={theme.onAccent} direction={1} size={16} />
-                        )}
-                    </ControlButton>
-                    {step(1)}
-                </View>
-                <View style={{ flexDirection: 'row', alignItems: 'center', gap: 4 }}>
-                    {room ? (
-                        <ControlButton label="Companion charts" theme={theme} selected={shown} onPress={() => toggle(!shown)}>
-                            <CompanionsGlyph color={shown ? theme.text : theme.label} />
-                        </ControlButton>
-                    ) : null}
-                    {called ? (
-                        <ControlButton
-                            label={BLIND_WORDS.againName}
-                            theme={theme}
-                            onPress={() => session.watch(session.replayBlind().then(() => onCall?.(null)))}
-                        >
-                            <ControlText color={theme.text}>{BLIND_WORDS.again}</ControlText>
-                        </ControlButton>
-                    ) : null}
-                    <ControlButton
-                        label={`Speed ${speed} times`}
-                        accessibilityHint={`Changes to ${nextSpeed(speed)} times`}
+                        disabled={disabled || time <= 0}
+                        onStep={() => session.watch(session.step(-1))}
+                    />
+                    <PlayPauseButton
+                        playing={playing}
                         theme={theme}
                         disabled={disabled}
-                        onPress={() => session.watch(session.setSpeed(nextSpeed(speed)))}
-                    >
-                        <ControlText color={theme.text}>{`${speed}×`}</ControlText>
-                    </ControlButton>
+                        onToggle={() => session.watch(playing ? session.pause() : session.play())}
+                    />
+                    <StepButton
+                        direction={1}
+                        theme={theme}
+                        disabled={disabled || time >= duration}
+                        onStep={() => session.watch(session.step(1))}
+                    />
                 </View>
+                <SecondaryControls
+                    theme={theme}
+                    disabled={disabled}
+                    speed={speed}
+                    room={room}
+                    shown={shown}
+                    called={called}
+                    onToggleCompanions={() => toggle(!shown)}
+                    onReplayBlind={() => session.watch(session.replayBlind().then(() => onCall?.(null)))}
+                    onNextSpeed={() => session.watch(session.setSpeed(nextSpeed(speed)))}
+                />
             </View>
         </View>
     );

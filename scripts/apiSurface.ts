@@ -190,6 +190,51 @@ class DeclarationTree {
     }
 }
 
+const LOCAL_DECLARATION_TYPES = new Set([
+    'VariableDeclaration',
+    'FunctionDeclaration',
+    'TSDeclareFunction',
+    'ClassDeclaration',
+    'TSTypeAliasDeclaration',
+    'TSInterfaceDeclaration',
+    'TSEnumDeclaration',
+    'TSModuleDeclaration'
+]);
+
+const UNSUPPORTED_EXPORT_TYPES = new Set(['ExportDefaultDeclaration', 'TSExportAssignment', 'TSNamespaceExportDeclaration']);
+
+function recordImportDeclaration(module: DeclarationModule, statement: ESTree.ImportDeclaration): void {
+    for (const specifier of statement.specifiers) {
+        const imported =
+            specifier.type === 'ImportSpecifier'
+                ? exportName(specifier.imported)
+                : specifier.type === 'ImportDefaultSpecifier'
+                  ? 'default'
+                  : '*';
+        module.imports.set(specifier.local.name, { source: statement.source.value, imported });
+    }
+}
+
+function recordNamedExport(
+    module: DeclarationModule,
+    statement: ESTree.ExportNamedDeclaration,
+    declare: (node: ESTree.Declaration, statementStart: number) => string[]
+): void {
+    const source = statement.source?.value ?? null;
+    if (statement.declaration) {
+        for (const name of declare(statement.declaration, statement.start)) {
+            module.exports.set(name, { local: name, source: null, typeOnly: false });
+        }
+    }
+    for (const specifier of statement.specifiers) {
+        module.exports.set(exportName(specifier.exported), {
+            local: exportName(specifier.local),
+            source,
+            typeOnly: statement.exportKind === 'type' || specifier.exportKind === 'type'
+        });
+    }
+}
+
 function parseDeclarationFile(file: string): DeclarationModule {
     const code = readFileSync(file, 'utf8');
     const parsed = parseSync(file, code, { lang: 'dts' });
@@ -210,55 +255,17 @@ function parseDeclarationFile(file: string): DeclarationModule {
         return names;
     };
     for (const statement of parsed.program.body) {
-        switch (statement.type) {
-            case 'ImportDeclaration':
-                for (const specifier of statement.specifiers) {
-                    const imported =
-                        specifier.type === 'ImportSpecifier'
-                            ? exportName(specifier.imported)
-                            : specifier.type === 'ImportDefaultSpecifier'
-                              ? 'default'
-                              : '*';
-                    module.imports.set(specifier.local.name, { source: statement.source.value, imported });
-                }
-                break;
-            case 'ExportNamedDeclaration': {
-                const source = statement.source?.value ?? null;
-                if (statement.declaration) {
-                    for (const name of declare(statement.declaration, statement.start)) {
-                        module.exports.set(name, { local: name, source: null, typeOnly: false });
-                    }
-                }
-                for (const specifier of statement.specifiers) {
-                    module.exports.set(exportName(specifier.exported), {
-                        local: exportName(specifier.local),
-                        source,
-                        typeOnly: statement.exportKind === 'type' || specifier.exportKind === 'type'
-                    });
-                }
-                break;
-            }
-            case 'ExportAllDeclaration':
-                if (statement.exported !== null) throw new Error(`${file}: \`export * as\` is not supported by the API report`);
-                module.starSources.push(statement.source.value);
-                break;
-            case 'ExportDefaultDeclaration':
-            case 'TSExportAssignment':
-            case 'TSNamespaceExportDeclaration':
-                throw new Error(`${file}: a ${statement.type} is not supported by the API report; the packages export names only`);
-            case 'VariableDeclaration':
-            case 'FunctionDeclaration':
-            case 'TSDeclareFunction':
-            case 'ClassDeclaration':
-            case 'TSTypeAliasDeclaration':
-            case 'TSInterfaceDeclaration':
-            case 'TSEnumDeclaration':
-            case 'TSModuleDeclaration':
-                declare(statement, statement.start);
-                break;
-            default:
-                // `export {};` and the like declare nothing.
-                break;
+        if (statement.type === 'ImportDeclaration') {
+            recordImportDeclaration(module, statement);
+        } else if (statement.type === 'ExportNamedDeclaration') {
+            recordNamedExport(module, statement, declare);
+        } else if (statement.type === 'ExportAllDeclaration') {
+            if (statement.exported !== null) throw new Error(`${file}: \`export * as\` is not supported by the API report`);
+            module.starSources.push(statement.source.value);
+        } else if (UNSUPPORTED_EXPORT_TYPES.has(statement.type)) {
+            throw new Error(`${file}: a ${statement.type} is not supported by the API report; the packages export names only`);
+        } else if (LOCAL_DECLARATION_TYPES.has(statement.type)) {
+            declare(statement as ESTree.Declaration, statement.start);
         }
     }
     return module;
@@ -417,6 +424,90 @@ function targetKey(target: ApiTarget): string {
     return target.kind === 'declaration' ? `${target.file}#${target.name}` : `${target.package}#${target.name}`;
 }
 
+type DeclarationTarget = ApiTarget & { kind: 'declaration' };
+
+interface ReachabilityCollector {
+    readonly tree: DeclarationTree;
+    readonly exported: ReadonlySet<string>;
+    readonly namedElsewhere: ReadonlySet<string>;
+    readonly describe: (target: DeclarationTarget) => ApiDeclaration[];
+    readonly unnamed: Map<string, UnnamedDeclaration>;
+    readonly globals: Set<string>;
+    readonly packageReferences: Set<string>;
+}
+
+function assertNoShadowedTypeParameters(current: DeclarationTarget, module: DeclarationModule, typeParameters: ReadonlySet<string>): void {
+    for (const parameter of typeParameters) {
+        if (module.locals.has(parameter) || module.imports.has(parameter)) {
+            throw new Error(`${current.file}: a type parameter of ${current.name} shadows ${parameter} of the module`);
+        }
+    }
+}
+
+function resolveReferenceTarget(
+    tree: DeclarationTree,
+    current: DeclarationTarget,
+    module: DeclarationModule,
+    reference: Reference
+): ApiTarget | null {
+    if (reference.source === null) return tree.resolveLocal(module, reference.name);
+    if (reference.source.startsWith('.')) return tree.resolveExport(tree.resolveFile(current.file, reference.source), reference.name);
+    return { kind: 'package', package: reference.source, name: reference.name };
+}
+
+function visitDeclarationReferences(
+    collector: ReachabilityCollector,
+    exportedName: string,
+    current: DeclarationTarget,
+    queue: DeclarationTarget[],
+    visited: Set<string>
+): void {
+    const module = collector.tree.module(current.file);
+    for (const { node } of collector.tree.declarationsOf(current)) {
+        const { found, typeParameters } = references(node);
+        assertNoShadowedTypeParameters(current, module, typeParameters);
+        for (const reference of found) {
+            const target = resolveReferenceTarget(collector.tree, current, module, reference);
+            if (target === null) {
+                collector.globals.add(reference.name);
+                continue;
+            }
+            // Another package's export is named through that package; only this package's own can be unnamed.
+            if (target.kind === 'package') {
+                collector.packageReferences.add(targetKey(target));
+                continue;
+            }
+            const key = targetKey(target);
+            if (visited.has(key)) continue;
+            visited.add(key);
+            // Another entry's export is that entry's report's business, and so is what it reaches.
+            if (collector.namedElsewhere.has(key)) continue;
+            queue.push(target);
+            if (collector.exported.has(key)) continue;
+            const known = collector.unnamed.get(key);
+            if (known) {
+                if (!known.reachedFrom.includes(exportedName)) known.reachedFrom.push(exportedName);
+            } else {
+                collector.unnamed.set(key, { name: target.name, declarations: collector.describe(target), reachedFrom: [exportedName] });
+            }
+        }
+    }
+}
+
+function collectExportReachability(collector: ReachabilityCollector, exportedEntry: ApiEntry): void {
+    if (exportedEntry.target.kind !== 'declaration') {
+        collector.packageReferences.add(targetKey(exportedEntry.target));
+        return;
+    }
+    const queue: DeclarationTarget[] = [exportedEntry.target];
+    const visited = new Set<string>([targetKey(exportedEntry.target)]);
+    while (queue.length > 0) {
+        const current = queue.shift();
+        if (current === undefined) break;
+        visitDeclarationReferences(collector, exportedEntry.name, current, queue, visited);
+    }
+}
+
 /**
  * Reads an entry's surface from the declarations under `declarationRoot` (its `<stem>.d.ts` and what that imports).
  * `namedElsewhere` holds the declarations another entry of the package exports (as `file#name`), which this entry's
@@ -430,7 +521,7 @@ export function readApiSurface(
     const tree = new DeclarationTree(declarationRoot);
     const entryFile = path.join(declarationRoot, `${entry.stem}.d.ts`);
     const relative = (file: string): string => path.relative(declarationRoot, file).split(path.sep).join('/');
-    const describe = (target: ApiTarget & { kind: 'declaration' }): ApiDeclaration[] => {
+    const describe = (target: DeclarationTarget): ApiDeclaration[] => {
         const module = tree.module(target.file);
         return tree.declarationsOf(target).map(({ node, statementStart }) => ({
             file: relative(target.file),
@@ -448,68 +539,23 @@ export function readApiSurface(
     entries.sort((a, b) => compareNames(a.name, b.name));
 
     // Every declaration a public one reaches through the types it names, and whether an export names it.
-    const exported = new Set(entries.map((entry) => targetKey(entry.target)));
-    const unnamed = new Map<string, UnnamedDeclaration>();
-    const globals = new Set<string>();
-    const packageReferences = new Set<string>();
-    for (const exportedEntry of entries) {
-        if (exportedEntry.target.kind !== 'declaration') {
-            packageReferences.add(targetKey(exportedEntry.target));
-            continue;
-        }
-        const queue: (ApiTarget & { kind: 'declaration' })[] = [exportedEntry.target];
-        const visited = new Set<string>([targetKey(exportedEntry.target)]);
-        while (queue.length > 0) {
-            const current = queue.shift();
-            if (current === undefined) break;
-            const module = tree.module(current.file);
-            for (const { node } of tree.declarationsOf(current)) {
-                const { found, typeParameters } = references(node);
-                for (const parameter of typeParameters) {
-                    if (module.locals.has(parameter) || module.imports.has(parameter)) {
-                        throw new Error(`${current.file}: a type parameter of ${current.name} shadows ${parameter} of the module`);
-                    }
-                }
-                for (const reference of found) {
-                    const target =
-                        reference.source === null
-                            ? tree.resolveLocal(module, reference.name)
-                            : reference.source.startsWith('.')
-                              ? tree.resolveExport(tree.resolveFile(current.file, reference.source), reference.name)
-                              : { kind: 'package' as const, package: reference.source, name: reference.name };
-                    if (target === null) {
-                        globals.add(reference.name);
-                        continue;
-                    }
-                    // Another package's export is named through that package; only this package's own can be unnamed.
-                    if (target.kind === 'package') {
-                        packageReferences.add(targetKey(target));
-                        continue;
-                    }
-                    const key = targetKey(target);
-                    if (visited.has(key)) continue;
-                    visited.add(key);
-                    // Another entry's export is that entry's report's business, and so is what it reaches.
-                    if (namedElsewhere.has(key)) continue;
-                    queue.push(target);
-                    if (exported.has(key)) continue;
-                    const known = unnamed.get(key);
-                    if (known) {
-                        if (!known.reachedFrom.includes(exportedEntry.name)) known.reachedFrom.push(exportedEntry.name);
-                    } else {
-                        unnamed.set(key, { name: target.name, declarations: describe(target), reachedFrom: [exportedEntry.name] });
-                    }
-                }
-            }
-        }
-    }
+    const collector: ReachabilityCollector = {
+        tree,
+        exported: new Set(entries.map((item) => targetKey(item.target))),
+        namedElsewhere,
+        describe,
+        unnamed: new Map(),
+        globals: new Set(),
+        packageReferences: new Set()
+    };
+    for (const exportedEntry of entries) collectExportReachability(collector, exportedEntry);
     return {
         specifier: entry.specifier,
         root: entry.root,
         entries,
-        unnamed: [...unnamed.values()].sort((a, b) => compareNames(a.name, b.name)),
-        globals: [...globals].sort(compareNames),
-        packageReferences: [...packageReferences].sort(compareNames)
+        unnamed: [...collector.unnamed.values()].sort((a, b) => compareNames(a.name, b.name)),
+        globals: [...collector.globals].sort(compareNames),
+        packageReferences: [...collector.packageReferences].sort(compareNames)
     };
 }
 

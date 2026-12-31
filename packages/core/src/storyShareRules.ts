@@ -64,26 +64,35 @@ const barVolumes = (bars: readonly StoryBar[], path: string): StoryVolume[] =>
  * companions of the same instrument, and every value in volume: a volume pane's series and range, a level in such a
  * pane and a reading whose unit is volume. Every unit must be known.
  */
-export function storyVolumes(story: TradeStory): StoryVolume[] {
-    const volumes = barVolumes(story.bars, 'story.bars');
-    if (story.finerBars) volumes.push(...barVolumes(story.finerBars.bars, 'story.finerBars.bars'));
-    for (const [i, companion] of (story.companions ?? []).entries())
-        if (companion.relation === 'own') volumes.push(...companionVolumes(companion, i));
+function paneAndSeriesVolumes(story: TradeStory): StoryVolume[] {
+    const out: StoryVolume[] = [];
     const panes = new Set((story.panes ?? []).filter((pane) => pane.unit === 'volume').map((pane) => pane.id));
-    for (const [i, pane] of (story.panes ?? []).entries())
-        if (pane.range && pane.unit === 'volume')
-            volumes.push(
+    for (const [i, pane] of (story.panes ?? []).entries()) {
+        if (pane.range && pane.unit === 'volume') {
+            out.push(
                 { path: `story.panes[${i}].range.min`, value: pane.range.min },
                 { path: `story.panes[${i}].range.max`, value: pane.range.max }
             );
+        }
+    }
     for (const [i, entry] of (story.series ?? []).entries()) {
         if (entry.pane === undefined || !panes.has(entry.pane)) continue;
         for (const [key, values] of [
             ['values', entry.values],
             ['formingValues', entry.formingValues ?? []]
-        ] as const)
-            for (const [k, value] of values.entries()) if (value !== null) volumes.push({ path: `story.series[${i}].${key}[${k}]`, value });
+        ] as const) {
+            for (const [k, value] of values.entries()) if (value !== null) out.push({ path: `story.series[${i}].${key}[${k}]`, value });
+        }
     }
+    return out;
+}
+
+export function storyVolumes(story: TradeStory): StoryVolume[] {
+    const volumes = barVolumes(story.bars, 'story.bars');
+    if (story.finerBars) volumes.push(...barVolumes(story.finerBars.bars, 'story.finerBars.bars'));
+    for (const [i, companion] of (story.companions ?? []).entries())
+        if (companion.relation === 'own') volumes.push(...companionVolumes(companion, i));
+    volumes.push(...paneAndSeriesVolumes(story));
     for (const [i, item] of (story.evidence ?? []).entries()) {
         if (evidenceValueUnit(story, item) !== 'volume') continue;
         if (item.type === 'level') volumes.push({ path: `story.evidence[${i}].price`, value: item.price });

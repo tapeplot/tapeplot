@@ -203,12 +203,57 @@ export class StoryFrameRenderer {
         this.#chart = new StoryChart(this.#viewport, prepared, options.theme);
     }
 
+    #resolveCardLayout(
+        frame: StoryFrame,
+        at: PlayMs,
+        stage: number,
+        initialChartHeight: number
+    ): {
+        frame: StoryFrame;
+        chartHeight: number;
+        card: StoryCardShown;
+        floatBox: CardBox | null;
+        floating: FloatCard | null;
+        docked: DockedCard | null;
+        chips: TitleChip[];
+    } {
+        const format = this.format;
+        let currentFrame = frame;
+        let chartHeight = initialChartHeight;
+        let card: StoryCardShown = 'none';
+        let floatBox: CardBox | null = null;
+        let floating: FloatCard | null = null;
+        let docked: DockedCard | null = null;
+        let chips = this.#chips(currentFrame);
+        if (currentFrame.card && format.card !== 'none') {
+            const { evidence } = currentFrame.card;
+            const rule = evidence.role === 'rule';
+            card = 'dock';
+            if (format.card === 'dockSlot') {
+                docked = this.#dockSlotCard(evidence, rule);
+            } else {
+                floating = this.#floatCard(evidence, rule);
+                floatBox = this.#floatPlace(currentFrame, floating.height, chips);
+                if (floatBox) {
+                    card = 'float';
+                } else {
+                    docked = this.#dockedCard(evidence, rule, STORY_CHROME.dockMaxShare * stage);
+                    chartHeight = Math.max(1, stage - docked.height - format.gap);
+                    if (this.#viewport.resize(this.#content.width, chartHeight, this.pixelRatio)) {
+                        currentFrame = this.#chart.show(at);
+                        chips = this.#chips(currentFrame);
+                    }
+                }
+            }
+        }
+        return { frame: currentFrame, chartHeight, card, floatBox, floating, docked, chips };
+    }
+
     /** Draws the frame at play time `playMs` (clamped to the storyboard), filling the whole picture. */
     draw(playMs: PlayMs): StoryFrameDrawn {
         if (this.#disposed) throw new Error('This story frame renderer has been disposed');
         if (!Number.isFinite(playMs)) throw new Error(`A story frame is drawn at a finite play playMs, not ${playMs}`);
         const ctx = this.#ctx;
-        // A context of a canvas must be the picture's size; a context with no canvas (a test's recording one) is not checked.
         const canvas: { width: number; height: number } | undefined = (ctx as Partial<Pick<DrawContext, 'canvas'>>).canvas;
         if (canvas && (canvas.width !== this.width || canvas.height !== this.height))
             throw new Error(
@@ -218,42 +263,20 @@ export class StoryFrameRenderer {
         const format = this.format;
         const texts: string[] = [];
 
-        // The chart's height: the room between the header and the parts under it, less the card's slot where the format
-        // keeps one. Only the preview's header depends on the playMs, by its result; a format that plays keeps one header
-        // height from the first frame to the last, so its chart keeps its place.
-        let frame = this.#chart.show(at);
-        const header = this.#headerLayout(frame);
+        let initialFrame = this.#chart.show(at);
+        const header = this.#headerLayout(initialFrame);
         const top = this.#content.y + header.height + format.gap;
-        const below = this.#belowChart(frame);
+        const below = this.#belowChart(initialFrame);
         const stage = Math.max(1, below.top - top);
-        let chartHeight = format.card === 'dockSlot' ? Math.max(1, stage - this.#dockSlotHeight() - format.gap) : stage;
-        if (this.#viewport.resize(this.#content.width, chartHeight, this.pixelRatio)) frame = this.#chart.show(at);
+        const baseHeight = format.card === 'dockSlot' ? Math.max(1, stage - this.#dockSlotHeight() - format.gap) : stage;
+        if (this.#viewport.resize(this.#content.width, baseHeight, this.pixelRatio)) initialFrame = this.#chart.show(at);
 
-        // The card, by the format's rule; a docked one takes its height from the chart, which is then shown again.
-        let card: StoryCardShown = 'none';
-        let floatBox: CardBox | null = null;
-        let floating: FloatCard | null = null;
-        let docked: DockedCard | null = null;
-        let chips = this.#chips(frame);
-        if (frame.card && format.card !== 'none') {
-            const { evidence } = frame.card;
-            const rule = evidence.role === 'rule';
-            card = 'dock';
-            if (format.card === 'dockSlot') docked = this.#dockSlotCard(evidence, rule);
-            else {
-                floating = this.#floatCard(evidence, rule);
-                floatBox = this.#floatPlace(frame, floating.height, chips);
-                if (floatBox) card = 'float';
-                else {
-                    docked = this.#dockedCard(evidence, rule, STORY_CHROME.dockMaxShare * stage);
-                    chartHeight = Math.max(1, stage - docked.height - format.gap);
-                    if (this.#viewport.resize(this.#content.width, chartHeight, this.pixelRatio)) {
-                        frame = this.#chart.show(at);
-                        chips = this.#chips(frame);
-                    }
-                }
-            }
-        }
+        const { frame, chartHeight, card, floatBox, floating, docked, chips } = this.#resolveCardLayout(
+            initialFrame,
+            at,
+            stage,
+            baseHeight
+        );
         const clear = chips.map((chip) => chip.box);
         if (floatBox) clear.push(floatBox);
         this.#chart.keepClear(storyKeepClearBoxes(this.#viewport, clear));

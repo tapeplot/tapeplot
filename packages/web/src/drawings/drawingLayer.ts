@@ -219,22 +219,53 @@ export class DrawingLayer implements DrawingView {
         };
     }
 
+    private hasVisibleDrawings(): boolean {
+        const { gesture } = this.drawings.state;
+        const preview =
+            gesture.kind === 'measuring' || (gesture.kind === 'placing' && (gesture.points.length > 0 || gesture.preview !== null));
+        return preview || (this.drawings.document.drawings.length > 0 && !this.drawings.switches.hideAll);
+    }
+
+    private matchesCachedKey(input: {
+        view: TimeView;
+        width: number;
+        panes: readonly PaneContents[];
+        boxes: readonly PaneBox[];
+        theme: ChartTheme;
+        candles: BarSeries | null;
+        bandTop: number;
+        bandBottom: number;
+    }): boolean {
+        const key = this.key;
+        return (
+            key !== null &&
+            key.view.from === input.view.from &&
+            key.view.slotWidth === input.view.slotWidth &&
+            key.width === input.width &&
+            samePanes(key.panes, input.panes, input.boxes) &&
+            key.revision === this.drawings.revision &&
+            key.theme === input.theme &&
+            sameBars(key.bars, input.candles) &&
+            Object.is(key.bandTop, input.bandTop) &&
+            Object.is(key.bandBottom, input.bandBottom)
+        );
+    }
+
+    private clearComposed(): void {
+        if (!this.key) return;
+        this.key = null;
+        this.frameDrawings = null;
+        this.vwaps.clear();
+        this.regressions.clear();
+        this.order.length = 0;
+    }
+
     /** The drawings of the frame about to be drawn; null when there are none to draw. */
     compose(settledBoxes?: readonly PaneBox[]): FrameDrawings | null {
         const { host, drawings } = this;
-        const { gesture } = drawings.state;
-        const preview =
-            gesture.kind === 'measuring' || (gesture.kind === 'placing' && (gesture.points.length > 0 || gesture.preview !== null));
-        const visible = preview || (drawings.document.drawings.length > 0 && !drawings.switches.hideAll);
-        const view = visible && (settledBoxes || host.settle()) ? host.view() : null;
+        const view = this.hasVisibleDrawings() && (settledBoxes || host.settle()) ? host.view() : null;
         if (!view) {
-            if (this.key) {
-                this.key = null;
-                this.frameDrawings = null;
-                this.vwaps.clear();
-                this.regressions.clear();
-                this.order.length = 0;
-            }
+            this.clearComposed();
             return null;
         }
         const panes = host.panes();
@@ -245,19 +276,7 @@ export class DrawingLayer implements DrawingView {
         const band = host.lastPriceBand(boxes[0]!.height);
         const bandTop = band ? band.top : Number.NaN;
         const bandBottom = band ? band.bottom : Number.NaN;
-        const key = this.key;
-        if (
-            key &&
-            key.view.from === view.from &&
-            key.view.slotWidth === view.slotWidth &&
-            key.width === width &&
-            samePanes(key.panes, panes, boxes) &&
-            key.revision === drawings.revision &&
-            key.theme === theme &&
-            sameBars(key.bars, candles) &&
-            Object.is(key.bandTop, bandTop) &&
-            Object.is(key.bandBottom, bandBottom)
-        ) {
+        if (this.matchesCachedKey({ view, width, panes, boxes, theme, candles, bandTop, bandBottom })) {
             return this.frameDrawings;
         }
         this.reconcilePanes();

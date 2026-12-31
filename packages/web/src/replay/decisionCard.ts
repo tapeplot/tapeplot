@@ -121,6 +121,35 @@ export function decisionCardFits(input: CardFitInput): boolean {
     return width * height <= maxShare * paneWidth * paneHeight;
 }
 
+function growAvoidBoxes(boxes: readonly CardBox[] | undefined, gap: number): CardBox[] {
+    return (boxes ?? []).map((box): CardBox => {
+        if (![box.left, box.top, box.right, box.bottom].every(Number.isFinite)) {
+            throw new Error(`A box a decision card avoids needs finite edges, got ${JSON.stringify(box)}`);
+        }
+        return { left: box.left - gap, top: box.top - gap, right: box.right + gap, bottom: box.bottom + gap };
+    });
+}
+
+function chooseBestPlacement(
+    places: readonly CardPlacement[],
+    width: number,
+    height: number,
+    layers: readonly (readonly CardBox[])[]
+): CardPlacement {
+    let best = places[0]!;
+    let bestCover: readonly number[] = [Infinity, Infinity, Infinity];
+    for (const place of places) {
+        const cover = layers.map((boxes) => coveredArea(place.left, place.top, width, height, boxes));
+        if (cover.every((area) => area === 0)) return place;
+        const k = cover.findIndex((area, i) => area !== bestCover[i]);
+        if (k >= 0 && cover[k]! < bestCover[k]!) {
+            best = place;
+            bestCover = cover;
+        }
+    }
+    return best;
+}
+
 /**
  * Where a decision card goes beside the point it explains, inside the pane, `margin` from its edges. The places, in
  * order: beside the point on the side away from the bars to avoid (`avoid`), else beyond those bars; the same on the
@@ -138,28 +167,21 @@ export function decisionCardPlacement(input: CardPlacementInput): CardPlacement 
     for (const value of [x, y, width, height, paneWidth, paneHeight, gap, margin]) {
         if (!Number.isFinite(value)) throw new Error(`A decision card's placement needs finite sizes and positions, got ${value}`);
     }
-    const grown = (box: CardBox): CardBox => {
-        if (![box.left, box.top, box.right, box.bottom].every(Number.isFinite)) {
-            throw new Error(`A box a decision card avoids needs finite edges, got ${JSON.stringify(box)}`);
-        }
-        return { left: box.left - gap, top: box.top - gap, right: box.right + gap, bottom: box.bottom + gap };
-    };
-    const avoid = (input.avoid ?? []).map(grown);
-    const keepOff = (input.keepOff ?? []).map(grown);
-    const protect = (input.protect ?? []).map(grown);
+    const avoid = growAvoidBoxes(input.avoid, gap);
+    const keepOff = growAvoidBoxes(input.keepOff, gap);
+    const protect = growAvoidBoxes(input.protect, gap);
     const all = [...avoid, ...protect, ...keepOff];
     const labeled = [...protect, ...keepOff];
     const lowest = margin;
     const highest = paneHeight - margin - height;
     const centered = clampLowFirst(y - height / 2, lowest, highest);
-    // Away from the bars to avoid: from the side their middle is on. With none, the left, where the bars drawn already are.
     const middle = avoid.length === 0 ? x : avoid.reduce((sum, box) => sum + (box.left + box.right) / 2, 0) / avoid.length;
     const order: ('left' | 'right')[] = middle >= x ? ['left', 'right'] : ['right', 'left'];
     const places: CardPlacement[] = [];
     const fits = (left: number): boolean => left >= margin && left + width <= paneWidth - margin;
+
     for (const side of order) {
         const beside = side === 'left' ? x - gap - width : x + gap;
-        // Beyond the bars to avoid, then beyond them and what to keep off: past the farthest edge on this side of the point.
         const past = (boxes: readonly CardBox[]): number => {
             let edge = beside;
             for (const box of boxes) edge = side === 'left' ? Math.min(edge, box.left - width) : Math.max(edge, box.right);
@@ -180,17 +202,5 @@ export function decisionCardPlacement(input: CardPlacementInput): CardPlacement 
     const across = clampLowFirst(x - width / 2, margin, paneWidth - margin - width);
     if (y - gap - height >= margin) places.push({ left: across, top: y - gap - height, side: 'above' });
     places.push({ left: across, top: clampLowFirst(y + gap, lowest, highest), side: 'below' });
-    let best = places[0]!;
-    let bestCover: readonly number[] = [Infinity, Infinity, Infinity];
-    for (const place of places) {
-        const cover = [protect, keepOff, avoid].map((boxes) => coveredArea(place.left, place.top, width, height, boxes));
-        if (cover.every((area) => area === 0)) return place;
-        // Compared in order: the trade's own, then what it explains, then the bars.
-        const k = cover.findIndex((area, i) => area !== bestCover[i]);
-        if (k >= 0 && cover[k]! < bestCover[k]!) {
-            best = place;
-            bestCover = cover;
-        }
-    }
-    return best;
+    return chooseBestPlacement(places, width, height, [protect, keepOff, avoid]);
 }

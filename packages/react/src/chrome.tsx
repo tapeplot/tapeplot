@@ -163,6 +163,86 @@ export interface ReadoutTapeProps {
 const TWO_DECIMALS: PriceTextOptions = { decimals: 2 };
 const VOLUME: PriceTextOptions = { decimals: 0, format: { kind: 'compact' } };
 
+function tapeField(name: string, text: string, muted: CSSProperties): ReactNode {
+    return (
+        <span key={name}>
+            <span style={muted}>{name}</span> {text}
+        </span>
+    );
+}
+
+function tapeSeparator(key: string, muted: CSSProperties): ReactNode {
+    return (
+        <span key={key} style={muted} aria-hidden>
+            ·
+        </span>
+    );
+}
+
+interface BarReadoutInput {
+    readonly bar: Bar;
+    readonly previous: Bar | undefined;
+    readonly price: PriceTextOptions;
+    readonly timeLabel: string;
+    readonly volume: boolean;
+    readonly lead: ReactNode;
+    readonly theme: ChartTheme;
+    readonly muted: CSSProperties;
+}
+
+function buildBarReadoutParts({ bar, previous, price, timeLabel, volume, lead, theme, muted }: BarReadoutInput): ReactNode[] {
+    const change = previous ? priceChangeText(previous.close, bar.close, price).percent : null;
+    const rising = previous ? bar.close >= previous.close : bar.close >= bar.open;
+    const parts: ReactNode[] = [];
+    if (lead !== null) {
+        parts.push(
+            <span key="lead" style={{ display: 'inline-flex', alignItems: 'center', gap: HTML_CHROME.chipGap }}>
+                {lead}
+            </span>
+        );
+    }
+    parts.push(
+        <span key="time">{timeLabel}</span>,
+        tapeSeparator('after-time', muted),
+        tapeField('O', formatPrice(price, bar.open), muted),
+        tapeField('H', formatPrice(price, bar.high), muted),
+        tapeField('L', formatPrice(price, bar.low), muted),
+        tapeField('C', formatPrice(price, bar.close), muted)
+    );
+    if (change !== null) {
+        parts.push(
+            <span key="change" style={{ color: readableColor(rising ? theme.pos : theme.neg, theme.panel, theme) }}>
+                {change}
+            </span>
+        );
+    }
+    if (volume) parts.push(tapeSeparator('before-volume', muted), tapeField('Vol', formatPrice(VOLUME, bar.volume), muted));
+    return parts;
+}
+
+function buildSeriesReadoutParts(
+    series: readonly TapeSeries[],
+    barIndex: number,
+    price: PriceTextOptions,
+    theme: ChartTheme,
+    muted: CSSProperties
+): ReactNode[] {
+    const parts: ReactNode[] = [];
+    for (const [n, item] of series.entries()) {
+        const value = item.values[barIndex];
+        if (value === null || value === undefined) continue;
+        // One separator before the first series that has a value at this bar, whichever that is.
+        if (parts.length === 0) parts.push(tapeSeparator('before-series', muted));
+        parts.push(
+            <span key={`series-${n}`}>
+                <span style={{ color: readableColor(item.color, theme.panel, theme) }}>{item.label}</span>{' '}
+                {formatPrice(item.format ?? price, value)}
+            </span>
+        );
+    }
+    return parts;
+}
+
 /**
  * One line across the top of the pane it is in, shown while the pointer (or the keyboard's crosshair) is over the
  * chart: `lead` when given, the bar's time as the crosshair's time chip writes it, its open, high, low and close, its
@@ -184,9 +264,6 @@ export function ReadoutTape({
     const times = useMemo(() => new TimeTicks(new ZoneClock(timeZone)), [timeZone]);
     const bar = crosshair ? bars[crosshair.index] : undefined;
     if (!crosshair || !bar) return atRest;
-    const previous = bars[crosshair.index - 1];
-    const change = previous ? priceChangeText(previous.close, bar.close, price).percent : null;
-    const rising = previous ? bar.close >= previous.close : bar.close >= bar.open;
     const tape: CSSProperties = {
         position: 'absolute',
         top: 0,
@@ -209,56 +286,22 @@ export function ReadoutTape({
         ...style
     };
     const muted: CSSProperties = { color: theme.muted };
-    const field = (name: string, text: string): ReactNode => (
-        <span key={name}>
-            <span style={muted}>{name}</span> {text}
-        </span>
-    );
-    const separator = (key: string): ReactNode => (
-        <span key={key} style={muted} aria-hidden>
-            ·
-        </span>
-    );
-    const parts: ReactNode[] = [
-        ...(lead === null
-            ? []
-            : [
-                  <span key="lead" style={{ display: 'inline-flex', alignItems: 'center', gap: HTML_CHROME.chipGap }}>
-                      {lead}
-                  </span>
-              ]),
-        <span key="time">{times.fullLabel(bar.time, barIntervalSeconds < SECONDS_PER_DAY)}</span>,
-        separator('after-time'),
-        field('O', formatPrice(price, bar.open)),
-        field('H', formatPrice(price, bar.high)),
-        field('L', formatPrice(price, bar.low)),
-        field('C', formatPrice(price, bar.close))
-    ];
-    if (change !== null) {
-        parts.push(
-            <span key="change" style={{ color: readableColor(rising ? theme.pos : theme.neg, theme.panel, theme) }}>
-                {change}
-            </span>
-        );
-    }
-    if (volume) parts.push(separator('before-volume'), field('Vol', formatPrice(VOLUME, bar.volume)));
-    let seriesShown = false;
-    for (const [n, item] of series.entries()) {
-        const value = item.values[crosshair.index];
-        if (value === null || value === undefined) continue;
-        // One separator before the first series that has a value at this bar, whichever that is.
-        if (!seriesShown) parts.push(separator('before-series'));
-        seriesShown = true;
-        parts.push(
-            <span key={`series-${n}`}>
-                <span style={{ color: readableColor(item.color, theme.panel, theme) }}>{item.label}</span>{' '}
-                {formatPrice(item.format ?? price, value)}
-            </span>
-        );
-    }
+    const timeLabel = times.fullLabel(bar.time, barIntervalSeconds < SECONDS_PER_DAY);
+    const barParts = buildBarReadoutParts({
+        bar,
+        previous: bars[crosshair.index - 1],
+        price,
+        timeLabel,
+        volume,
+        lead,
+        theme,
+        muted
+    });
+    const seriesParts = buildSeriesReadoutParts(series, crosshair.index, price, theme, muted);
     return (
         <div className={className} style={tape} data-tapeplot-tape="">
-            {parts}
+            {barParts}
+            {seriesParts}
         </div>
     );
 }

@@ -100,10 +100,11 @@ export function hitScenePass(
     }
     const lane = scene.shapes[pass];
     const merged = laneCount(lane, fromIndex, toIndex) > maxShapes;
+    const query: ShapeHitQuery = { geometry, x, y, fromIndex, toIndex, tolerance };
     // A null, a merged column on top, ends the search as surely as an id does.
-    const segment = hitShapes(lane, 'segment', merged, geometry, x, y, fromIndex, toIndex, tolerance);
+    const segment = hitShapes(lane, 'segment', merged, query);
     if (segment !== MISS) return segment;
-    const rect = hitShapes(lane, 'rect', merged, geometry, x, y, fromIndex, toIndex, tolerance);
+    const rect = hitShapes(lane, 'rect', merged, query);
     if (rect !== MISS) return rect;
     const polygon = hitPolygons(scene.polygons[pass], geometry, x, y, fromIndex, toIndex, tolerance);
     if (polygon !== MISS) return polygon;
@@ -238,23 +239,24 @@ function segmentDistance(px: number, py: number, ax: number, ay: number, bx: num
     return Math.hypot(px - (ax + t * dx), py - (ay + t * dy));
 }
 
-function hitShapes(
+interface ShapeHitQuery {
+    geometry: SceneGeometry;
+    x: number;
+    y: number;
+    fromIndex: number;
+    toIndex: number;
+    tolerance: number;
+}
+
+function hitExactShape(
     lane: ShapeLane,
     kind: 'segment' | 'rect',
     merged: boolean,
-    geometry: SceneGeometry,
-    x: number,
-    y: number,
-    fromIndex: number,
-    toIndex: number,
-    tolerance: number
+    near: readonly [number, number],
+    query: ShapeHitQuery
 ): SceneHit {
+    const { geometry, x, y, tolerance } = query;
     const { x0, slotWidth, priceToY } = geometry;
-    let widest = 0;
-    for (const style of lane.styles) widest = Math.max(widest, style.width);
-    const reach = tolerance + widest / 2 + 1;
-    const near = nearIndexes(geometry, x, reach, fromIndex, toIndex);
-    if (!near) return MISS;
     const range = sceneRange(lane, near[0], near[1]);
     for (let i = range.end - 1; i >= range.start; i--) {
         const item = lane.items[i]!;
@@ -275,9 +277,12 @@ function hitShapes(
             return item.id;
         }
     }
-    if (!merged) return MISS;
-    // A narrow shape belongs to the column of its center, so the shapes of a column within reach start at
-    // most a pixel left of the range searched above. Their hulls are built from a range a pixel wider.
+    return MISS;
+}
+
+function hitMergedShapes(lane: ShapeLane, kind: 'segment' | 'rect', reach: number, query: ShapeHitQuery): SceneHit {
+    const { geometry, x, y, fromIndex, toIndex, tolerance } = query;
+    const { x0, slotWidth, priceToY } = geometry;
     const columns = new Map<string, { style: number; column: number; low: number; high: number }>();
     const wide = nearIndexes(geometry, x, reach + 1, fromIndex, toIndex);
     if (!wide) return MISS;
@@ -312,6 +317,17 @@ function hitShapes(
         }
     }
     return MISS;
+}
+
+function hitShapes(lane: ShapeLane, kind: 'segment' | 'rect', merged: boolean, query: ShapeHitQuery): SceneHit {
+    let widest = 0;
+    for (const style of lane.styles) widest = Math.max(widest, style.width);
+    const reach = query.tolerance + widest / 2 + 1;
+    const near = nearIndexes(query.geometry, query.x, reach, query.fromIndex, query.toIndex);
+    if (!near) return MISS;
+    const exact = hitExactShape(lane, kind, merged, near, query);
+    if (exact !== MISS || !merged) return exact;
+    return hitMergedShapes(lane, kind, reach, query);
 }
 
 /** Whether a point is inside a polygon by the non-zero winding rule, which scene shapes are filled with. */

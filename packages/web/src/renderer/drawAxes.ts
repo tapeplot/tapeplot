@@ -84,6 +84,100 @@ export function placeLastPrice(y: number, paneHeight: number, hasDetail: boolean
  * over its whole height by the same rule. The crosshair's tag is the exception: it always sits at the pointer, over
  * whatever tag is there.
  */
+function collectPaneCandidates(frame: Frame, index: number, pane: FramePane, toY: (price: number) => number): TagCandidate[] {
+    const inside = (y: number): boolean => y >= 0 && y <= pane.height;
+    const candidates: TagCandidate[] = [];
+    for (const level of pane.levels) {
+        const y = toY(level.price);
+        if (level.label !== null && inside(y)) {
+            candidates.push({
+                kind: 'level',
+                y,
+                rank: TAG_RANK.level,
+                text: level.label,
+                color: level.color,
+                title: null,
+                item: level.id ?? null
+            });
+        }
+    }
+    const drawings = drawingsInPane(frame.drawings, index);
+    if (drawings) {
+        for (const chip of drawings.priceChips) {
+            const y = toY(chip.price);
+            if (inside(y)) {
+                candidates.push({
+                    kind: 'drawing',
+                    y,
+                    rank: TAG_RANK.drawing,
+                    text: chip.text,
+                    color: chip.color,
+                    title: null,
+                    item: null
+                });
+            }
+        }
+    }
+    for (const tag of pane.seriesTags) {
+        if (tag.tag && inside(tag.y)) {
+            candidates.push({
+                kind: 'series',
+                y: tag.y,
+                rank: TAG_RANK.series,
+                text: tag.text,
+                color: tag.color,
+                title: tag.title,
+                item: null
+            });
+        }
+    }
+    return candidates;
+}
+
+function spreadPaneCandidates(
+    candidates: readonly TagCandidate[],
+    paneHeight: number,
+    last: ReturnType<typeof placeLastPrice> | null,
+    lastY: number
+): (number | null)[] {
+    const wantedTop = (y: number): number => Math.round(Math.min(paneHeight - TAG_HEIGHT, Math.max(0, y - TAG_HEIGHT / 2)));
+    const count = candidates.length;
+    const precedence = (drawn: number): number => candidates[drawn]!.rank * count + drawn;
+    const placed: (number | null)[] = new Array<number | null>(count).fill(null);
+    const spread = (group: number[], lowest: number, highest: number): void => {
+        if (group.length === 0) return;
+        group.sort((a, b) => candidates[a]!.y - candidates[b]!.y || precedence(a) - precedence(b));
+        const tops = spreadTags(
+            group.map((drawn) => ({ want: wantedTop(candidates[drawn]!.y), priority: precedence(drawn) })),
+            TAG_HEIGHT,
+            lowest,
+            highest
+        );
+        for (const [position, drawn] of group.entries()) placed[drawn] = tops[position] ?? null;
+    };
+    const all = candidates.map((_, drawn) => drawn);
+    if (!last) {
+        spread(all, 0, Math.round(paneHeight - TAG_HEIGHT));
+        return placed;
+    }
+    const roomAbove = Math.floor(last.top) - TAG_HEIGHT;
+    const roomBelow = Math.ceil(last.top + last.height);
+    const highest = Math.round(paneHeight - TAG_HEIGHT);
+    if (roomAbove >= 0)
+        spread(
+            all.filter((drawn) => candidates[drawn]!.y < lastY),
+            0,
+            roomAbove
+        );
+    if (highest >= roomBelow)
+        spread(
+            all.filter((drawn) => candidates[drawn]!.y >= lastY),
+            roomBelow,
+            highest
+        );
+    return placed;
+}
+
 export function placePriceTags(frame: Frame, converters: readonly (((price: number) => number) | null)[]): PriceTag[][] {
     const { pixelRatio: ratio, theme, panes, crosshair } = frame;
     const snap = (value: number): number => Math.round(value * ratio) / ratio;
@@ -93,97 +187,27 @@ export function placePriceTags(frame: Frame, converters: readonly (((price: numb
         if (!box) throw new Error(`A price tag is for pane ${index}, but the frame has ${panes.length} panes`);
         return box;
     };
-    /** The top and height of a chip whose top is `top` CSS pixels below its pane's top, a whole number. */
     const chipAt = (pane: number, top: number): { top: number; height: number } => {
         const edge = snap(paneOf(pane).top + top);
         return { top: edge, height: snap(edge + TAG_HEIGHT) - edge };
     };
-    /** The top a chip at `y` has on its own: centered on `y`, kept inside a pane `height` tall. */
     const wantedTop = (y: number, height: number): number => Math.round(Math.min(height - TAG_HEIGHT, Math.max(0, y - TAG_HEIGHT / 2)));
-    const inside = (y: number, paneHeight: number): boolean => y >= 0 && y <= paneHeight;
+
     for (const [index, pane] of panes.entries()) {
         const toY = converters[index];
         const tags = priceTags[index];
         if (!toY || !tags) continue;
-        // In the order they are drawn, which is also the order of precedence within a rank.
-        const candidates: TagCandidate[] = [];
-        for (const level of pane.levels) {
-            const y = toY(level.price);
-            if (level.label !== null && inside(y, pane.height)) {
-                const item = level.id ?? null;
-                candidates.push({ kind: 'level', y, rank: TAG_RANK.level, text: level.label, color: level.color, title: null, item });
-            }
-        }
-        const drawings = drawingsInPane(frame.drawings, index);
-        if (drawings) {
-            for (const chip of drawings.priceChips) {
-                const y = toY(chip.price);
-                if (inside(y, pane.height)) {
-                    candidates.push({
-                        kind: 'drawing',
-                        y,
-                        rank: TAG_RANK.drawing,
-                        text: chip.text,
-                        color: chip.color,
-                        title: null,
-                        item: null
-                    });
-                }
-            }
-        }
-        for (const tag of pane.seriesTags) {
-            if (tag.tag && inside(tag.y, pane.height)) {
-                const { y, text, color, title } = tag;
-                candidates.push({ kind: 'series', y, rank: TAG_RANK.series, text, color, title, item: null });
-            }
-        }
+        const candidates = collectPaneCandidates(frame, index, pane, toY);
         const { lastPrice } = pane;
         const lastY = lastPrice ? toY(lastPrice.price) : Number.NaN;
-        const last = lastPrice && inside(lastY, pane.height) ? placeLastPrice(lastY, pane.height, lastPrice.change !== null, ratio) : null;
+        const last =
+            lastPrice && lastY >= 0 && lastY <= pane.height ? placeLastPrice(lastY, pane.height, lastPrice.change !== null, ratio) : null;
+        const placed = spreadPaneCandidates(candidates, pane.height, last, lastY);
 
-        const count = candidates.length;
-        const precedence = (drawn: number): number => candidates[drawn]!.rank * count + drawn;
-        const placed: (number | null)[] = new Array<number | null>(count).fill(null);
-        /** Spreads the candidates of `group`, top to bottom by price (precedence breaking ties), over tops from `lowest` to `highest`. */
-        const spread = (group: number[], lowest: number, highest: number): void => {
-            if (group.length === 0) return;
-            group.sort((a, b) => candidates[a]!.y - candidates[b]!.y || precedence(a) - precedence(b));
-            const tops = spreadTags(
-                group.map((drawn) => ({ want: wantedTop(candidates[drawn]!.y, pane.height), priority: precedence(drawn) })),
-                TAG_HEIGHT,
-                lowest,
-                highest
-            );
-            for (const [position, drawn] of group.entries()) placed[drawn] = tops[position] ?? null;
-        };
-        const all = candidates.map((_, drawn) => drawn);
-        if (last) {
-            // Each side of the last price holds only the tags that fit there whole; a side with no room shows none.
-            const roomAbove = Math.floor(last.top) - TAG_HEIGHT;
-            const roomBelow = Math.ceil(last.top + last.height);
-            const highest = Math.round(pane.height - TAG_HEIGHT);
-            if (roomAbove >= 0)
-                spread(
-                    all.filter((drawn) => candidates[drawn]!.y < lastY),
-                    0,
-                    roomAbove
-                );
-            if (highest >= roomBelow)
-                spread(
-                    all.filter((drawn) => candidates[drawn]!.y >= lastY),
-                    roomBelow,
-                    highest
-                );
-        } else {
-            // A pane too short for one tag still shows one.
-            spread(all, 0, Math.round(pane.height - TAG_HEIGHT));
-        }
         for (const [drawn, candidate] of candidates.entries()) {
             const top = placed[drawn];
             if (top === null || top === undefined) continue;
             const { kind, text, color, title, item } = candidate;
-            // A level's price is quiet beside the series' values: muted, in an outline of the level's color. A drawing's
-            // and a series' are in the theme's text color, in an outline of theirs.
             const ink = kind === 'level' ? theme.muted : theme.text;
             tags.push({ kind, ...chipAt(index, top), text, color, ink, detail: null, point: null, title, item });
         }
@@ -203,7 +227,6 @@ export function placePriceTags(frame: Frame, converters: readonly (((price: numb
             });
         }
     }
-    // The crosshair's tag comes last, over every other tag.
     const level = crosshair?.level;
     if (level && level.priceText !== null) {
         const box = paneOf(level.pane);
@@ -295,41 +318,28 @@ function drawLastPriceTag(ctx: DrawContext, frame: Frame, tag: PriceTag): void {
  * cover earlier ones where they overlap. There are no rules between the panes and the axes: gaps of the background color
  * set the panes apart. `converters` places a price in each pane, or is null for a pane without a scale.
  */
-export function drawAxes(ctx: DrawContext, frame: Frame, converters: readonly (((price: number) => number) | null)[]): void {
-    const { width, height, pixelRatio: ratio, paneWidth, timeAxisTop, theme, panes, crosshair } = frame;
-    const snap = (value: number): number => Math.round(value * ratio) / ratio;
-    const hairline = 1 / ratio;
-    const priceTextX = paneWidth + 8;
-    const timeTextY = timeAxisTop + (height - timeAxisTop) / 2 + 1;
+interface PlacedTimeChip {
+    left: number;
+    width: number;
+    text: string;
+}
 
-    // Every tag on the price axis is placed before any label is drawn, so that a label a tag would only
-    // partly cover is left out instead of showing as a sliver beside it.
-    const priceTags = placePriceTags(frame, converters);
+interface PlacedDrawingTimeChip extends PlacedTimeChip {
+    color: string;
+}
 
-    ctx.font = `${AXIS_FONT_SIZE}px ${frame.fontFamily}`;
-    ctx.textBaseline = 'middle';
-    ctx.textAlign = 'left';
-    ctx.fillStyle = theme.muted;
-    const halfText = AXIS_FONT_SIZE / 2;
-    for (const [index, pane] of panes.entries()) {
-        const tags = priceTags[index] ?? [];
-        for (const label of pane.priceLabels) {
-            if (label.at <= halfText || label.at >= pane.height - halfText) continue;
-            const y = pane.top + Math.round(label.at);
-            if (tags.some((tag) => y + halfText > tag.top && y - halfText < tag.top + tag.height)) continue;
-            ctx.fillText(label.text, priceTextX, y);
-        }
-    }
-
-    // The time chips, of vertical line drawings and of the crosshair, placed before the time labels for the same reason
-    // as the price tags.
-    const timeChipAt = (x: number, text: string): { left: number; width: number; text: string } => {
+function layoutTimeChips(
+    ctx: DrawContext,
+    frame: Frame,
+    snap: (value: number) => number
+): { drawingChips: PlacedDrawingTimeChip[]; timeChip: PlacedTimeChip | null } {
+    const { paneWidth, crosshair } = frame;
+    const timeChipAt = (x: number, text: string): PlacedTimeChip => {
         const chipWidth = snap(ctx.measureText(text).width + CHROME.timeChipPadding * 2);
         return { left: snap(Math.min(paneWidth - chipWidth, Math.max(0, x - chipWidth / 2))), width: chipWidth, text };
     };
     ctx.font = `500 ${AXIS_FONT_SIZE}px ${frame.fontFamily}`;
-    // A drawing's chip that would cover one kept is left out, the topmost drawing's kept first, as the axis has one row.
-    const drawingChips: { left: number; width: number; text: string; color: string }[] = [];
+    const drawingChips: PlacedDrawingTimeChip[] = [];
     const requested = frame.drawings?.additionalPanes
         ? [frame.drawings, ...frame.drawings.additionalPanes].flatMap((pane) => pane.timeChips)
         : (frame.drawings?.timeChips ?? []);
@@ -340,28 +350,23 @@ export function drawAxes(ctx: DrawContext, frame: Frame, converters: readonly ((
         drawingChips.push({ ...placed, color: chip.color });
     }
     const timeChip = crosshair ? timeChipAt(crosshair.x, crosshair.timeText) : null;
-    const chips = timeChip ? [...drawingChips, timeChip] : drawingChips;
-    ctx.font = `${AXIS_FONT_SIZE}px ${frame.fontFamily}`;
+    return { drawingChips, timeChip };
+}
 
-    ctx.textAlign = 'center';
-    for (const tick of frame.timeTicks) {
-        // A label is centered on its bar, but moved in from an edge of the pane it would cross.
-        const half = ctx.measureText(tick.label).width / 2 + 4;
-        const x = Math.round(Math.min(paneWidth - half, Math.max(half, tick.x)));
-        if (chips.some((chip) => x + half > chip.left && x - half < chip.left + chip.width)) continue;
-        ctx.fillStyle = tick.major ? theme.text : theme.muted;
-        ctx.fillText(tick.label, x, timeTextY);
-    }
-
-    const column: ChipEdges = { left: snap(paneWidth + CHROME.chipInset), right: snap(width - CHROME.chipInset), hairline };
+function drawPriceTagColumn(
+    ctx: DrawContext,
+    frame: Frame,
+    priceTags: readonly (readonly PriceTag[])[],
+    snap: (v: number) => number
+): void {
+    const { width, pixelRatio: ratio, paneWidth, theme } = frame;
+    const column: ChipEdges = { left: snap(paneWidth + CHROME.chipInset), right: snap(width - CHROME.chipInset), hairline: 1 / ratio };
     for (const tags of priceTags) {
         for (const tag of tags) {
             if (tag.kind === 'lastPrice') {
                 drawLastPriceTag(ctx, frame, tag);
                 continue;
             }
-            // A middle-baseline text on a whole device pixel, a pixel below the chip's center to center the figures:
-            // on a half pixel, engines round it to different rows.
             const middle = snap(tag.top + tag.height / 2 + 1);
             const filled = tag.kind === 'crosshair';
             drawChip(ctx, column, tag.top, tag.height, filled ? tag.color : theme.bg, filled ? null : tag.color);
@@ -381,6 +386,17 @@ export function drawAxes(ctx: DrawContext, frame: Frame, converters: readonly ((
             if (tag.title !== null && tag.title !== '') drawSeriesTitle(ctx, frame, tag, tag.title, middle);
         }
     }
+}
+
+function drawTimeChipBar(
+    ctx: DrawContext,
+    frame: Frame,
+    drawingChips: readonly PlacedDrawingTimeChip[],
+    timeChip: PlacedTimeChip | null,
+    snap: (value: number) => number
+): void {
+    const { height, pixelRatio: ratio, timeAxisTop, theme } = frame;
+    const hairline = 1 / ratio;
     const chipHeight = snap(CHROME.chipHeight);
     const chipTop = snap(timeAxisTop + (height - timeAxisTop - chipHeight) / 2);
     for (const chip of drawingChips) {
@@ -391,15 +407,51 @@ export function drawAxes(ctx: DrawContext, frame: Frame, converters: readonly ((
         ctx.textBaseline = 'middle';
         ctx.fillText(chip.text, chip.left + chip.width / 2, snap(chipTop + chipHeight / 2 + 1));
     }
-    if (timeChip) {
-        const top = chipTop;
-        drawChip(ctx, { left: timeChip.left, right: timeChip.left + timeChip.width, hairline }, top, chipHeight, theme.text, null);
-        ctx.font = `500 ${AXIS_FONT_SIZE}px ${frame.fontFamily}`;
-        ctx.fillStyle = theme.bg;
-        ctx.textAlign = 'center';
-        ctx.textBaseline = 'middle';
-        ctx.fillText(timeChip.text, timeChip.left + timeChip.width / 2, snap(top + chipHeight / 2 + 1));
+    if (!timeChip) return;
+    drawChip(ctx, { left: timeChip.left, right: timeChip.left + timeChip.width, hairline }, chipTop, chipHeight, theme.text, null);
+    ctx.font = `500 ${AXIS_FONT_SIZE}px ${frame.fontFamily}`;
+    ctx.fillStyle = theme.bg;
+    ctx.textAlign = 'center';
+    ctx.textBaseline = 'middle';
+    ctx.fillText(timeChip.text, timeChip.left + timeChip.width / 2, snap(chipTop + chipHeight / 2 + 1));
+}
+
+export function drawAxes(ctx: DrawContext, frame: Frame, converters: readonly (((price: number) => number) | null)[]): void {
+    const { height, pixelRatio: ratio, paneWidth, timeAxisTop, theme, panes } = frame;
+    const snap = (value: number): number => Math.round(value * ratio) / ratio;
+    const priceTextX = paneWidth + 8;
+    const timeTextY = timeAxisTop + (height - timeAxisTop) / 2 + 1;
+
+    const priceTags = placePriceTags(frame, converters);
+    ctx.font = `${AXIS_FONT_SIZE}px ${frame.fontFamily}`;
+    ctx.textBaseline = 'middle';
+    ctx.textAlign = 'left';
+    ctx.fillStyle = theme.muted;
+    const halfText = AXIS_FONT_SIZE / 2;
+    for (const [index, pane] of panes.entries()) {
+        const tags = priceTags[index] ?? [];
+        for (const label of pane.priceLabels) {
+            if (label.at <= halfText || label.at >= pane.height - halfText) continue;
+            const y = pane.top + Math.round(label.at);
+            if (tags.some((tag) => y + halfText > tag.top && y - halfText < tag.top + tag.height)) continue;
+            ctx.fillText(label.text, priceTextX, y);
+        }
     }
+
+    const { drawingChips, timeChip } = layoutTimeChips(ctx, frame, snap);
+    const chips = timeChip ? [...drawingChips, timeChip] : drawingChips;
+    ctx.font = `${AXIS_FONT_SIZE}px ${frame.fontFamily}`;
+    ctx.textAlign = 'center';
+    for (const tick of frame.timeTicks) {
+        const half = ctx.measureText(tick.label).width / 2 + 4;
+        const x = Math.round(Math.min(paneWidth - half, Math.max(half, tick.x)));
+        if (chips.some((chip) => x + half > chip.left && x - half < chip.left + chip.width)) continue;
+        ctx.fillStyle = tick.major ? theme.text : theme.muted;
+        ctx.fillText(tick.label, x, timeTextY);
+    }
+
+    drawPriceTagColumn(ctx, frame, priceTags, snap);
+    drawTimeChipBar(ctx, frame, drawingChips, timeChip, snap);
 }
 
 /** A series' title in an outline chip of the series' color just inside the pane, level with its tag. */

@@ -123,6 +123,47 @@ export function fitFinerBars(bars: readonly Bar[], intervalSeconds: number, fine
     return fitBarRuns(bars, intervalSeconds, finer, closes, -1);
 }
 
+function assignFinerBarsToParents(
+    bars: readonly Bar[],
+    intervalSeconds: number,
+    finer: FinerBars,
+    closes: ArrayLike<number> | undefined
+): { starts: Int32Array; counts: Int32Array } {
+    const times = Float64Array.from(bars, (bar) => bar.time);
+    const starts = new Int32Array(bars.length).fill(-1);
+    const counts = new Int32Array(bars.length);
+    const finerSeconds = finer.intervalSeconds;
+    for (const [k, bar] of finer.bars.entries()) {
+        const owner = upperBound(times, bar.time) - 1;
+        if (owner < 0) throw new Error(`Finer bar ${k} at ${bar.time} is before the first chart bar at ${times[0]}`);
+        const close = closes === undefined ? times[owner]! + intervalSeconds : closes[owner]!;
+        if (bar.time + finerSeconds > close + 1e-9) {
+            throw new Error(`Finer bar ${k} at ${bar.time} runs past the close of chart bar ${owner} at ${close}`);
+        }
+        if (k > 0 && !(bar.time > finer.bars[k - 1]!.time)) throw new Error(`Finer bar ${k} at ${bar.time} is not after the one before`);
+        if (starts[owner] === -1) starts[owner] = k;
+        counts[owner]!++;
+    }
+    return { starts, counts };
+}
+
+function measureRunDifference(bar: Bar, finerBars: readonly Bar[], first: number, count: number): { opening: number; whole: number } {
+    let high = -Infinity;
+    let low = Infinity;
+    for (let k = first; k < first + count; k++) {
+        high = Math.max(high, finerBars[k]!.high);
+        low = Math.min(low, finerBars[k]!.low);
+    }
+    const opening = priceDifference(finerBars[first]!.open, bar.open);
+    const whole = Math.max(
+        opening,
+        priceDifference(high, bar.high),
+        priceDifference(low, bar.low),
+        priceDifference(finerBars[first + count - 1]!.close, bar.close)
+    );
+    return { opening, whole };
+}
+
 // The bar containing a recorded intrabar decision must qualify on its open alone. Its high, low and close
 // can still change after the viewer has to make a call.
 function fitBarRuns(
@@ -141,40 +182,15 @@ function fitBarRuns(
         throw new Error(`Finer bars need an interval above 0 and at most the chart's ${intervalSeconds} seconds, got ${finerSeconds}`);
     }
     if (!(tolerance >= 0 && tolerance < Infinity)) throw new Error(`A finer bar tolerance must be 0 or more, got ${tolerance}`);
-    const times = Float64Array.from(bars, (bar) => bar.time);
-    const starts = new Int32Array(bars.length).fill(-1);
-    const counts = new Int32Array(bars.length);
-    for (const [k, bar] of finer.bars.entries()) {
-        const owner = upperBound(times, bar.time) - 1;
-        if (owner < 0) throw new Error(`Finer bar ${k} at ${bar.time} is before the first chart bar at ${times[0]}`);
-        const close = closes === undefined ? times[owner]! + intervalSeconds : closes[owner]!;
-        if (bar.time + finerSeconds > close + 1e-9) {
-            throw new Error(`Finer bar ${k} at ${bar.time} runs past the close of chart bar ${owner} at ${close}`);
-        }
-        if (k > 0 && !(bar.time > finer.bars[k - 1]!.time)) throw new Error(`Finer bar ${k} at ${bar.time} is not after the one before`);
-        if (starts[owner] === -1) starts[owner] = k;
-        counts[owner]!++;
-    }
+
+    const { starts, counts } = assignFinerBarsToParents(bars, intervalSeconds, finer, closes);
     const differences = new Float64Array(bars.length).fill(Number.NaN);
     for (const [i, bar] of bars.entries()) {
         const count = counts[i]!;
         if (count === 0) continue;
-        const first = starts[i]!;
-        let high = -Infinity;
-        let low = Infinity;
-        for (let k = first; k < first + count; k++) {
-            high = Math.max(high, finer.bars[k]!.high);
-            low = Math.min(low, finer.bars[k]!.low);
-        }
-        const opening = priceDifference(finer.bars[first]!.open, bar.open);
-        const difference = Math.max(
-            opening,
-            priceDifference(high, bar.high),
-            priceDifference(low, bar.low),
-            priceDifference(finer.bars[first + count - 1]!.close, bar.close)
-        );
-        differences[i] = difference;
-        if ((agreement === 'open' || i === decisionBar ? opening : difference) > tolerance) {
+        const { opening, whole } = measureRunDifference(bar, finer.bars, starts[i]!, count);
+        differences[i] = whole;
+        if ((agreement === 'open' || i === decisionBar ? opening : whole) > tolerance) {
             starts[i] = -1;
             counts[i] = 0;
         }

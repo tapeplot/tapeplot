@@ -180,40 +180,38 @@ function drawPolygons(
  * hairlines and flags of trade ribbons, markers and, last of all, the labels of markers and the text items that the
  * label layout keeps.
  */
-export function renderScene(ctx: DrawContext, scene: Scene, projection: SceneProjection, options: RenderSceneOptions): RenderSceneStats {
-    const { fromIndex, toIndex, maxMarkers, layer } = options;
-    const maxShapes = options.maxShapes ?? maxMarkers;
-    const { x0, slotWidth, priceToY, height } = projection;
-    if (!(height >= 0)) throw new Error(`Pane height must be zero or more, got ${height}`);
-    const range = sceneRange(scene, fromIndex, toIndex);
-    // The device pixel ratio is read only when something must be put on device pixels, as `getTransform`
-    // allocates a matrix.
-    let deviceRatio = 0;
-    const ratio = (): number => {
-        if (deviceRatio === 0) deviceRatio = ctx.getTransform().a;
-        return deviceRatio;
-    };
-
-    let bandCount = 0;
+function drawBandLane(
+    ctx: DrawContext,
+    scene: Scene,
+    projection: SceneProjection,
+    layer: SceneLayer,
+    fromIndex: number,
+    toIndex: number
+): number {
     const bandLane = scene.bands[layer];
-    if (bandLane.items.length > 0) {
-        // Sessions and regimes often abut; sharing one path per fill keeps their joins seamless.
-        const bands = new Map<string, Path2D>();
-        const bandRange = sceneRange(bandLane, fromIndex, toIndex);
-        for (let i = bandRange.start; i < bandRange.end; i++) {
-            if (bandLane.ends[i]! < fromIndex) continue;
-            const band = bandLane.items[i]!;
-            pathFor(bands, band.fill).rect(x0 + band.fromIndex * slotWidth, 0, (band.toIndex - band.fromIndex) * slotWidth, height);
-            bandCount++;
-        }
-        fillAll(ctx, bands);
+    if (bandLane.items.length === 0) return 0;
+    const { x0, slotWidth, height } = projection;
+    const bands = new Map<string, Path2D>();
+    const bandRange = sceneRange(bandLane, fromIndex, toIndex);
+    let bandCount = 0;
+    for (let i = bandRange.start; i < bandRange.end; i++) {
+        if (bandLane.ends[i]! < fromIndex) continue;
+        const band = bandLane.items[i]!;
+        pathFor(bands, band.fill).rect(x0 + band.fromIndex * slotWidth, 0, (band.toIndex - band.fromIndex) * slotWidth, height);
+        bandCount++;
     }
-    options.afterBands?.();
+    fillAll(ctx, bands);
+    return bandCount;
+}
 
-    const tinted = layer === 'below' && scene.ribbons.items.length > 0;
-    const ribbonCount = tinted ? drawRibbonTints(ctx, scene, projection, fromIndex, toIndex, ratio()) : 0;
-    const polygonCount = drawPolygons(ctx, scene.polygons[layer], projection, fromIndex, toIndex, ratio);
-
+function drawShapeLane(
+    ctx: DrawContext,
+    scene: Scene,
+    projection: SceneProjection,
+    options: { layer: SceneLayer; fromIndex: number; toIndex: number; maxShapes: number; ratio: () => number }
+): void {
+    const { x0, slotWidth, priceToY } = projection;
+    const { layer, fromIndex, toIndex, maxShapes, ratio } = options;
     const shapeLane = scene.shapes[layer];
     const styles = shapeLane.styles;
     const rects = new Map<string, Path2D>();
@@ -229,7 +227,6 @@ export function renderScene(ctx: DrawContext, scene: Scene, projection: ScenePro
         }
         const shape = styles[style]!;
         if (shape.dash !== null) {
-            // A dashed level or projection is usually level or upright; on device pixels its dashes stay sharp.
             const scale = ratio();
             const width = deviceWidth(shape.width, scale);
             if (ya === yb) {
@@ -246,8 +243,6 @@ export function renderScene(ctx: DrawContext, scene: Scene, projection: ScenePro
         path.moveTo(xa, ya);
         path.lineTo(xb, yb);
     };
-    // Merged columns join the paths of the exact shapes of the same style, so where a column meets a
-    // wide shape of its own color the two form one union and do not darken each other.
     const column = (style: number, at: number, low: number, high: number): void => {
         const shape = styles[style]!;
         const ya = priceToY(low);
@@ -258,50 +253,87 @@ export function renderScene(ctx: DrawContext, scene: Scene, projection: ScenePro
         if (shape.kind === 'rect') {
             pathFor(rects, shape.key).rect(x, top, 1, bottom - top);
         } else {
-            // A vertical stroke as wide as the segments, reaching half a line width past the prices,
-            // as a horizontal segment's own stroke would.
             const path = segmentPathFor(segments, shape);
             path.moveTo(x + 0.5, top - shape.width / 2);
             path.lineTo(x + 0.5, bottom + shape.width / 2);
         }
     };
     shapeColumns.split(shapeLane, fromIndex, toIndex, slotWidth, maxShapes, exact, column);
-
     fillAll(ctx, rects);
     for (const { path, stroke, width, dash } of segments.values()) strokeLine(ctx, path, stroke, width, dash, ratio);
+}
 
-    let markerCount = 0;
-    let labels: SceneLabels | null = null;
+function drawAboveOverlays(
+    ctx: DrawContext,
+    scene: Scene,
+    projection: SceneProjection,
+    options: RenderSceneOptions,
+    maxShapes: number,
+    ratio: () => number
+): { markerCount: number; flagCount: number; labels: SceneLabels | null } {
+    const { fromIndex, toIndex, maxMarkers, fontFamily } = options;
     let flagCount = 0;
-    if (layer === 'above' && scene.ribbons.items.length > 0) {
-        const { fontFamily } = options;
+    if (scene.ribbons.items.length > 0) {
         const measure: MeasureText = fontFamily === undefined ? missingFont : sceneTextMeasure(ctx, fontFamily);
         const flags = (options.labels ?? sharedLabels).flags;
         ctx.save();
-        flagCount = drawRibbonMarks(ctx, scene, projection, fromIndex, toIndex, maxShapes, flags, measure, fontFamily, ratio());
+        flagCount = drawRibbonMarks(ctx, scene, projection, {
+            fromIndex,
+            toIndex,
+            maxShapes,
+            flags,
+            measure,
+            fontFamily,
+            ratio: ratio()
+        });
         ctx.restore();
     }
-    if (layer === 'above') {
-        const markerLane = scene.markers;
-        // Markers are points, so their range is exact and its length is the number in view.
-        const markerRange = sceneRange(markerLane, fromIndex, toIndex);
-        markerCount = markerRange.end - markerRange.start;
-        if (markerCount > 0) drawMarkers(ctx, markerLane, markerRange, projection, fromIndex, toIndex, markerCount > maxMarkers, ratio);
-        if (scene.labelOwners.length > 0) {
-            labels = options.labels ?? sharedLabels;
-            ctx.save();
-            const { fontFamily } = options;
-            const measure: MeasureText = fontFamily === undefined ? missingFont : sceneTextMeasure(ctx, fontFamily);
-            labels.layout(scene, projection, fromIndex, toIndex, maxMarkers, measure);
-            if (labels.count > 0 && fontFamily !== undefined) drawLabels(ctx, scene, labels, fontFamily, ratio());
-            ctx.restore();
-        }
+    const markerLane = scene.markers;
+    const markerRange = sceneRange(markerLane, fromIndex, toIndex);
+    const markerCount = markerRange.end - markerRange.start;
+    if (markerCount > 0) {
+        drawMarkers(ctx, markerLane, markerRange, projection, { fromIndex, toIndex, merged: markerCount > maxMarkers, ratio });
     }
+    let labels: SceneLabels | null = null;
+    if (scene.labelOwners.length > 0) {
+        labels = options.labels ?? sharedLabels;
+        ctx.save();
+        const measure: MeasureText = fontFamily === undefined ? missingFont : sceneTextMeasure(ctx, fontFamily);
+        labels.layout(scene, projection, fromIndex, toIndex, maxMarkers, measure);
+        if (labels.count > 0 && fontFamily !== undefined) drawLabels(ctx, scene, labels, fontFamily, ratio());
+        ctx.restore();
+    }
+    return { markerCount, flagCount, labels };
+}
+
+export function renderScene(ctx: DrawContext, scene: Scene, projection: SceneProjection, options: RenderSceneOptions): RenderSceneStats {
+    const { fromIndex, toIndex, maxMarkers, layer } = options;
+    const maxShapes = options.maxShapes ?? maxMarkers;
+    if (!(projection.height >= 0)) throw new Error(`Pane height must be zero or more, got ${projection.height}`);
+    const range = sceneRange(scene, fromIndex, toIndex);
+    let deviceRatio = 0;
+    const ratio = (): number => {
+        if (deviceRatio === 0) deviceRatio = ctx.getTransform().a;
+        return deviceRatio;
+    };
+
+    const bandCount = drawBandLane(ctx, scene, projection, layer, fromIndex, toIndex);
+    options.afterBands?.();
+
+    const tinted = layer === 'below' && scene.ribbons.items.length > 0;
+    const ribbonCount = tinted ? drawRibbonTints(ctx, scene, projection, fromIndex, toIndex, ratio()) : 0;
+    const polygonCount = drawPolygons(ctx, scene.polygons[layer], projection, fromIndex, toIndex, ratio);
+    drawShapeLane(ctx, scene, projection, { layer, fromIndex, toIndex, maxShapes, ratio });
+
+    const overlays =
+        layer === 'above'
+            ? drawAboveOverlays(ctx, scene, projection, options, maxShapes, ratio)
+            : { markerCount: 0, flagCount: 0, labels: null };
 
     return {
         candidates: range.end - range.start,
-        markers: markerCount,
-        merged: markerCount > maxMarkers,
+        markers: overlays.markerCount,
+        merged: overlays.markerCount > maxMarkers,
         bands: bandCount,
         shapes: shapeColumns.inView,
         exactShapes: shapeColumns.exact,
@@ -309,10 +341,10 @@ export function renderScene(ctx: DrawContext, scene: Scene, projection: ScenePro
         shapeColumns: shapeColumns.columns,
         polygons: polygonCount,
         ribbons: ribbonCount,
-        flags: flagCount,
-        labelCandidates: labels?.candidates ?? 0,
-        labels: labels?.count ?? 0,
-        labelsMeasured: labels?.measured ?? 0
+        flags: overlays.flagCount,
+        labelCandidates: overlays.labels?.candidates ?? 0,
+        labels: overlays.labels?.count ?? 0,
+        labelsMeasured: overlays.labels?.measured ?? 0
     };
 }
 

@@ -74,6 +74,136 @@ export function DrawingRail(props: DrawingRailProps): ReactNode {
     return <RailControls {...props} oneRow={false} sideBySide={false} />;
 }
 
+function RailToolButtons({
+    tools,
+    state,
+    onArm
+}: {
+    tools: readonly DrawingTool[];
+    state: DrawingsSnapshot | null;
+    onArm: (tool: DrawingTool | null) => void;
+}): ReactNode {
+    const off = state === null;
+    const shortcuts = state?.shortcuts;
+    return (
+        <>
+            <IconButton
+                glyph="pointer"
+                label="Pointer"
+                shortcut={shortcutOf(shortcuts, 'pointer')}
+                pressed={!off && state.tool === null}
+                disabled={off}
+                onClick={() => onArm(null)}
+            />
+            {tools.map((tool) => (
+                <IconButton
+                    key={tool}
+                    glyph={tool}
+                    label={DRAWING_TOOL_NAMES[tool]}
+                    shortcut={shortcutOf(shortcuts, tool)}
+                    pressed={!off && state.tool === tool}
+                    disabled={off}
+                    onClick={() => onArm(tool)}
+                />
+            ))}
+        </>
+    );
+}
+
+function RailRemoveControl({
+    count,
+    off,
+    confirming,
+    groupStyle,
+    onAsk,
+    onCancel,
+    onRemoveAll
+}: {
+    count: number;
+    off: boolean;
+    confirming: boolean;
+    groupStyle: CSSProperties;
+    onAsk: () => void;
+    onCancel: () => void;
+    onRemoveAll: () => void;
+}): ReactNode {
+    if (!confirming || count === 0) {
+        return <IconButton glyph="removeAll" label="Remove all drawings" danger disabled={off || count === 0} onClick={onAsk} />;
+    }
+    return (
+        <div
+            role="group"
+            aria-label={`Remove all ${count} drawings?`}
+            // Side by side, a column with one button more could be too tall for the rail.
+            style={groupStyle}
+            onKeyDown={(event) => {
+                if (event.key !== 'Escape') return;
+                event.preventDefault();
+                onCancel();
+            }}
+        >
+            <IconButton glyph="confirm" label={`Remove all ${count} drawings`} danger onClick={onRemoveAll} />
+            <IconButton glyph="cancel" label="Keep the drawings" onClick={onCancel} />
+        </div>
+    );
+}
+
+function RailSwitchButtons({
+    state,
+    confirming,
+    groupStyle,
+    onToggle,
+    onAskRemove,
+    onCancelRemove,
+    onRemoveAll
+}: {
+    state: DrawingsSnapshot | null;
+    confirming: boolean;
+    groupStyle: CSSProperties;
+    onToggle: (name: 'magnet' | 'keepDrawing' | 'hideAll') => void;
+    onAskRemove: () => void;
+    onCancelRemove: () => void;
+    onRemoveAll: () => void;
+}): ReactNode {
+    const off = state === null;
+    const switches = state?.switches;
+    const count = state?.document.drawings.length ?? 0;
+    return (
+        <>
+            <IconButton
+                glyph="magnet"
+                label="Magnet"
+                pressed={switches?.magnet ?? false}
+                disabled={off}
+                onClick={() => onToggle('magnet')}
+            />
+            <IconButton
+                glyph="keepDrawing"
+                label="Keep drawing"
+                pressed={switches?.keepDrawing ?? false}
+                disabled={off}
+                onClick={() => onToggle('keepDrawing')}
+            />
+            <IconButton
+                glyph="hideAll"
+                label="Hide all drawings"
+                pressed={switches?.hideAll ?? false}
+                disabled={off}
+                onClick={() => onToggle('hideAll')}
+            />
+            <RailRemoveControl
+                count={count}
+                off={off}
+                confirming={confirming}
+                groupStyle={groupStyle}
+                onAsk={onAskRemove}
+                onCancel={onCancelRemove}
+                onRemoveAll={onRemoveAll}
+            />
+        </>
+    );
+}
+
 /** The rail, with what `DrawingTools` decides from the room its chart has. */
 export function RailControls({
     drawings,
@@ -96,9 +226,6 @@ export function RailControls({
     const state = useDrawings(drawings);
     const [confirming, setConfirming] = useState(false);
     const vertical = orientation === 'vertical';
-    const off = state === null;
-    const count = state?.document.drawings.length ?? 0;
-    const confirmRemoval = confirming && count > 0;
     const beside = vertical && sideBySide;
     const stacked = vertical && !beside;
     // A row that wraps has every button in view, so its tools and switches are no boxes of their own and wrap as one.
@@ -111,7 +238,11 @@ export function RailControls({
         flex: 'none'
     };
     // Beside the tools, the switches scroll as well in a rail too short even for them.
-    const besideTools: CSSProperties = { ...scrollingControls(theme, true), alignItems: 'flex-start', flex: 'none' };
+    const switchContainerStyle: CSSProperties = wraps
+        ? { display: 'contents' }
+        : beside
+          ? { ...scrollingControls(theme, true), alignItems: 'flex-start', flex: 'none' }
+          : group;
 
     const arm = (tool: DrawingTool | null): void => {
         if (!drawings) throw new Error('The drawing rail has no drawings to arm a tool for');
@@ -121,6 +252,11 @@ export function RailControls({
     const toggle = (name: 'magnet' | 'keepDrawing' | 'hideAll'): void => {
         if (!drawings) throw new Error('The drawing rail has no drawings to switch');
         drawings.setSwitches({ [name]: !drawings.switches[name] });
+    };
+    const removeAll = (): void => {
+        if (!drawings) throw new Error('The drawing rail has no drawings to remove');
+        drawings.removeAll();
+        setConfirming(false);
     };
 
     return (
@@ -143,82 +279,19 @@ export function RailControls({
             <ControlsStyle nonce={nonce} />
             {/* Only the tools scroll. The switches keep their size, so they are in view however many tools there are. */}
             <div ref={oneRow ? wheelScrollsAlong : undefined} style={wraps ? { display: 'contents' } : scrollingControls(theme, vertical)}>
-                <IconButton
-                    glyph="pointer"
-                    label="Pointer"
-                    shortcut={shortcutOf(state?.shortcuts, 'pointer')}
-                    pressed={!off && state.tool === null}
-                    disabled={off}
-                    onClick={() => arm(null)}
-                />
-                {tools.map((tool) => (
-                    <IconButton
-                        key={tool}
-                        glyph={tool}
-                        label={DRAWING_TOOL_NAMES[tool]}
-                        shortcut={shortcutOf(state?.shortcuts, tool)}
-                        pressed={!off && state.tool === tool}
-                        disabled={off}
-                        onClick={() => arm(tool)}
-                    />
-                ))}
+                <RailToolButtons tools={tools} state={state} onArm={arm} />
             </div>
             <Separator vertical={stacked} full={beside} />
-            <div style={wraps ? { display: 'contents' } : beside ? besideTools : group}>
-                <IconButton
-                    glyph="magnet"
-                    label="Magnet"
-                    pressed={state?.switches.magnet ?? false}
-                    disabled={off}
-                    onClick={() => toggle('magnet')}
+            <div style={switchContainerStyle}>
+                <RailSwitchButtons
+                    state={state}
+                    confirming={confirming}
+                    groupStyle={group}
+                    onToggle={toggle}
+                    onAskRemove={() => setConfirming(true)}
+                    onCancelRemove={() => setConfirming(false)}
+                    onRemoveAll={removeAll}
                 />
-                <IconButton
-                    glyph="keepDrawing"
-                    label="Keep drawing"
-                    pressed={state?.switches.keepDrawing ?? false}
-                    disabled={off}
-                    onClick={() => toggle('keepDrawing')}
-                />
-                <IconButton
-                    glyph="hideAll"
-                    label="Hide all drawings"
-                    pressed={state?.switches.hideAll ?? false}
-                    disabled={off}
-                    onClick={() => toggle('hideAll')}
-                />
-                {confirmRemoval ? (
-                    <div
-                        role="group"
-                        aria-label={`Remove all ${count} drawings?`}
-                        // Side by side, a column with one button more could be too tall for the rail.
-                        style={group}
-                        onKeyDown={(event) => {
-                            if (event.key !== 'Escape') return;
-                            event.preventDefault();
-                            setConfirming(false);
-                        }}
-                    >
-                        <IconButton
-                            glyph="confirm"
-                            label={`Remove all ${count} drawings`}
-                            danger
-                            onClick={() => {
-                                if (!drawings) throw new Error('The drawing rail has no drawings to remove');
-                                drawings.removeAll();
-                                setConfirming(false);
-                            }}
-                        />
-                        <IconButton glyph="cancel" label="Keep the drawings" onClick={() => setConfirming(false)} />
-                    </div>
-                ) : (
-                    <IconButton
-                        glyph="removeAll"
-                        label="Remove all drawings"
-                        danger
-                        disabled={off || count === 0}
-                        onClick={() => setConfirming(true)}
-                    />
-                )}
             </div>
         </div>
     );

@@ -22,78 +22,14 @@ const query = new URLSearchParams(location.search);
 const theme: ChartTheme = query.get('theme') === 'light' ? lightTheme : darkTheme;
 const barCount = Number(query.get('bars') ?? SESSION);
 
-/** The items for the day whose first bar is `start`; ids end with the day so a test can name one. */
-function dayItems(bars: readonly Bar[], start: number, day: number): SceneItem[] {
-    const bar = (offset: number): Bar => {
-        const found = bars[start + offset];
-        if (!found) throw new Error(`The fixture has no bar ${start + offset}`);
-        return found;
-    };
-    let highest = 0;
-    let lowest = 0;
-    for (let offset = 0; offset < SESSION; offset++) {
-        if (bar(offset).high > bar(highest).high) highest = offset;
-        if (bar(offset).low < bar(lowest).low) lowest = offset;
-    }
-    const at = (offset: number) => start + offset;
-    // A backing in the page color keeps text legible where it crosses bars.
-    const labelBackground = withAlpha(theme.bg, 0.8);
-    const level = (
-        id: string,
-        from: number,
-        to: number,
-        price: number,
-        color: string,
-        dash: 'dashed' | 'dotted' | 'longDashed',
-        name: string
-    ): SceneItem[] => [
-        {
-            kind: 'segment',
-            id: `${id}-${day}`,
-            from: { index: at(from), price },
-            to: { index: at(to), price },
-            stroke: color,
-            width: 1,
-            dash
-        },
-        {
-            kind: 'text',
-            id: `${id}-name-${day}`,
-            at: { index: at(to), price },
-            text: name,
-            color,
-            size: 'small',
-            background: labelBackground
-        }
-    ];
-    const close = (offset: number) => bar(offset).close;
-    const dayHigh = bar(highest).high;
-    const dayLow = bar(lowest).low;
-    const zoneTop = Math.max(bar(70).high, bar(100).high) + 0.25;
-    const zoneBottom = Math.min(bar(70).low, bar(100).low) - 0.35;
-    const wedgeBase = close(330);
+function dayMarkerItems(
+    day: number,
+    at: (offset: number) => number,
+    highest: number,
+    lowest: number,
+    labelBackground: string
+): SceneItem[] {
     return [
-        // A zone under the bars, named along its top edge.
-        {
-            kind: 'rect',
-            id: `zone-${day}`,
-            from: { index: at(62), price: zoneTop },
-            to: { index: at(112), price: zoneBottom },
-            fill: withAlpha(theme.accent, 0.12),
-            layer: 'below'
-        },
-        {
-            kind: 'text',
-            id: `zone-name-${day}`,
-            at: { index: at(87), price: zoneTop },
-            text: 'DB Cup',
-            color: theme.accent,
-            size: 'small',
-            weight: 'medium',
-            placement: 'below',
-            background: labelBackground
-        },
-
         // A long trade and a short one: arrows on the bars with their side as a label.
         {
             kind: 'marker',
@@ -194,13 +130,111 @@ function dayItems(bars: readonly Bar[], start: number, day: number): SceneItem[]
             fill: theme.muted,
             label: { text: 'low', color: theme.muted, size: 'small' },
             priority: 1
-        },
+        }
+    ];
+}
 
+function dayLevelItems(
+    day: number,
+    at: (offset: number) => number,
+    labelBackground: string,
+    spec: { id: string; from: number; to: number; price: number; color: string; dash: 'dashed' | 'dotted' | 'longDashed'; name: string }
+): SceneItem[] {
+    return [
+        {
+            kind: 'segment',
+            id: `${spec.id}-${day}`,
+            from: { index: at(spec.from), price: spec.price },
+            to: { index: at(spec.to), price: spec.price },
+            stroke: spec.color,
+            width: 1,
+            dash: spec.dash
+        },
+        {
+            kind: 'text',
+            id: `${spec.id}-name-${day}`,
+            at: { index: at(spec.to), price: spec.price },
+            text: spec.name,
+            color: spec.color,
+            size: 'small',
+            background: labelBackground
+        }
+    ];
+}
+
+/** The items for the day whose first bar is `start`; ids end with the day so a test can name one. */
+function dayItems(bars: readonly Bar[], start: number, day: number): SceneItem[] {
+    const bar = (offset: number): Bar => {
+        const found = bars[start + offset];
+        if (!found) throw new Error(`The fixture has no bar ${start + offset}`);
+        return found;
+    };
+    let highest = 0;
+    let lowest = 0;
+    for (let offset = 0; offset < SESSION; offset++) {
+        if (bar(offset).high > bar(highest).high) highest = offset;
+        if (bar(offset).low < bar(lowest).low) lowest = offset;
+    }
+    const at = (offset: number) => start + offset;
+    // A backing in the page color keeps text legible where it crosses bars.
+    const labelBackground = withAlpha(theme.bg, 0.8);
+    const close = (offset: number) => bar(offset).close;
+    const dayHigh = bar(highest).high;
+    const dayLow = bar(lowest).low;
+    const zoneTop = Math.max(bar(70).high, bar(100).high) + 0.25;
+    const zoneBottom = Math.min(bar(70).low, bar(100).low) - 0.35;
+    const wedgeBase = close(330);
+    return [
+        // A zone under the bars, named along its top edge.
+        {
+            kind: 'rect',
+            id: `zone-${day}`,
+            from: { index: at(62), price: zoneTop },
+            to: { index: at(112), price: zoneBottom },
+            fill: withAlpha(theme.accent, 0.12),
+            layer: 'below'
+        },
+        {
+            kind: 'text',
+            id: `zone-name-${day}`,
+            at: { index: at(87), price: zoneTop },
+            text: 'DB Cup',
+            color: theme.accent,
+            size: 'small',
+            weight: 'medium',
+            placement: 'below',
+            background: labelBackground
+        },
+        ...dayMarkerItems(day, at, highest, lowest, labelBackground),
         // Levels in each dash, named at their right ends. The target sits near the day's high and the fib at
         // the middle of its range, so the target stays well above the fib whatever the bars.
-        ...level('stop', 40, 300, close(40) - 1.2, theme.down, 'dashed', 'Stop'),
-        ...level('target', 40, 300, dayLow + (dayHigh - dayLow) * 0.85, theme.up, 'dotted', 'Target'),
-        ...level('fib', 140, 320, (dayHigh + dayLow) / 2, theme.muted, 'longDashed', 'Fib 0.5'),
+        ...dayLevelItems(day, at, labelBackground, {
+            id: 'stop',
+            from: 40,
+            to: 300,
+            price: close(40) - 1.2,
+            color: theme.down,
+            dash: 'dashed',
+            name: 'Stop'
+        }),
+        ...dayLevelItems(day, at, labelBackground, {
+            id: 'target',
+            from: 40,
+            to: 300,
+            price: dayLow + (dayHigh - dayLow) * 0.85,
+            color: theme.up,
+            dash: 'dotted',
+            name: 'Target'
+        }),
+        ...dayLevelItems(day, at, labelBackground, {
+            id: 'fib',
+            from: 140,
+            to: 320,
+            price: (dayHigh + dayLow) / 2,
+            color: theme.muted,
+            dash: 'longDashed',
+            name: 'Fib 0.5'
+        }),
 
         // A projected wedge with a dashed outline.
         {

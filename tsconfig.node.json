@@ -20,7 +20,7 @@
         "allowSyntheticDefaultImports": true,
         "esModuleInterop": true
     },
-    "include": ["vite.config.ts", "scripts/*.ts"],
+    "include": ["vite.config.ts", "scripts/*.ts", "scripts/code-quality/*.ts"],
     // Tests run under `bun test`, whose types are not installed, as in the packages.
-    "exclude": ["scripts/*.test.ts"]
+    "exclude": ["scripts/*.test.ts", "scripts/code-quality/*.test.ts"]
 }

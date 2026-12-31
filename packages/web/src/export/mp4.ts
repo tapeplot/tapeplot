@@ -137,8 +137,25 @@ export function timeToSample(samples: readonly Pick<Mp4Sample, 'duration'>[]): {
     return entries;
 }
 
+function checkSamplesAndColor(video: Mp4Video): void {
+    const { samples, color } = video;
+    if (samples.length === 0) throw new Error('An MP4 video needs at least one sample');
+    if (!samples[0]!.keyFrame) throw new Error('The first sample of a video must be a key frame');
+    for (const [k, sample] of samples.entries()) {
+        if (!(Number.isInteger(sample.duration) && sample.duration > 0))
+            throw new Error(`Sample ${k} lasts ${sample.duration}; a duration is a positive whole number of timescale units`);
+        if (sample.data.length === 0) throw new Error(`Sample ${k} is empty`);
+    }
+    if (!color) return;
+    for (const name of ['primaries', 'transfer', 'matrix'] as const) {
+        const value = color[name];
+        if (!(Number.isInteger(value) && value >= 0 && value <= 0xffff))
+            throw new Error(`A color's ${name} is a 16-bit code point, not ${value}`);
+    }
+}
+
 function check(video: Mp4Video): void {
-    const { width, height, timescale, avcConfig, samples } = video;
+    const { width, height, timescale, avcConfig } = video;
     for (const [name, value] of [
         ['width', width],
         ['height', height]
@@ -150,20 +167,7 @@ function check(video: Mp4Video): void {
         throw new Error(`A track's timescale is a positive whole number, not ${timescale}`);
     if (avcConfig.length < 7 || avcConfig[0] !== 1)
         throw new Error('The AVC decoder configuration is not an AVCDecoderConfigurationRecord (version 1, at least 7 bytes)');
-    if (samples.length === 0) throw new Error('An MP4 video needs at least one sample');
-    if (!samples[0]!.keyFrame) throw new Error('The first sample of a video must be a key frame');
-    for (const [k, sample] of samples.entries()) {
-        if (!(Number.isInteger(sample.duration) && sample.duration > 0))
-            throw new Error(`Sample ${k} lasts ${sample.duration}; a duration is a positive whole number of timescale units`);
-        if (sample.data.length === 0) throw new Error(`Sample ${k} is empty`);
-    }
-    if (video.color) {
-        for (const name of ['primaries', 'transfer', 'matrix'] as const) {
-            const value = video.color[name];
-            if (!(Number.isInteger(value) && value >= 0 && value <= 0xffff))
-                throw new Error(`A color's ${name} is a 16-bit code point, not ${value}`);
-        }
-    }
+    checkSamplesAndColor(video);
 }
 
 /** The movie box, with the samples' one chunk at `chunkOffset` from the start of the file. */

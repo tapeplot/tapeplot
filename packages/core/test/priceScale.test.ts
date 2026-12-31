@@ -108,15 +108,16 @@ describe('autoScale', () => {
             [-1.7e308, 1.7e308],
             [1e-100, 1e100]
         ];
+        const checkTicks = (mode: PriceScaleMode, min: number, max: number, labelHeight: number | undefined, height: number): void => {
+            const ticks = scaleTicks({ mode, min, max, base: 100 }, height, 40, 2, labelHeight);
+            expect(ticks.length).toBeLessThan(100);
+            for (const { value } of ticks) expect(Number.isFinite(value)).toBe(true);
+        };
         for (const mode of ['linear', 'log', 'percent'] as const) {
             for (const [min, max] of ranges) {
                 if (mode === 'log' && min <= 0) continue;
                 for (const labelHeight of [undefined, 12]) {
-                    for (const height of [30, 400]) {
-                        const ticks = scaleTicks({ mode, min, max, base: 100 }, height, 40, 2, labelHeight);
-                        expect(ticks.length).toBeLessThan(100);
-                        for (const { value } of ticks) expect(Number.isFinite(value)).toBe(true);
-                    }
+                    for (const height of [30, 400]) checkTicks(mode, min, max, labelHeight, height);
                 }
             }
         }
@@ -237,33 +238,32 @@ describe('scaleTicks', () => {
     });
 
     test('ticks are round, spaced and labeled in every mode across very different ranges', () => {
+        const checkTickSet = (mode: PriceScaleMode, scale: PriceScale, height: number): void => {
+            const ticks = scaleTicks(scale, height, 44, 2);
+            expectSpaced(scale, height, 44, ticks);
+            if (height >= 400) expect(ticks.length).toBeGreaterThanOrEqual(2);
+            if (ticks.length < 2) return;
+            if (mode === 'percent') {
+                const changes = ticks.map((tick) => ((tick.value - scale.base) / scale.base) * 100);
+                expect(isEvenRoundStep(changes)).toBe(true);
+                for (const [at, tick] of ticks.entries()) {
+                    expect(tick.label).toMatch(/^([+-]\d+\.\d{2,}|0\.0{2,})%$/);
+                    expect(Number(tick.label.replace('%', ''))).toBeCloseTo(changes[at]!, 9);
+                }
+                return;
+            }
+            const values = ticks.map((tick) => tick.value);
+            if (mode === 'linear') expect(isEvenRoundStep(values)).toBe(true);
+            else expect(values.every((value) => isRound(value, [1, 2, 5])) || isEvenRoundStep(values)).toBe(true);
+            for (const tick of ticks) {
+                expect(decimalsOf(tick.label)).toBeGreaterThanOrEqual(2);
+                expect(Number(tick.label)).toBeCloseTo(tick.value, decimalsOf(tick.label));
+            }
+        };
         for (const mode of MODES) {
             for (const view of VIEWS) {
-                for (const height of HEIGHTS) {
-                    const base = (view.min + view.max) / 2;
-                    const scale: PriceScale = { mode, ...view, base };
-                    const ticks = scaleTicks(scale, height, 44, 2);
-                    expectSpaced(scale, height, 44, ticks);
-                    if (height >= 400) expect(ticks.length).toBeGreaterThanOrEqual(2);
-                    if (ticks.length < 2) continue;
-                    if (mode === 'percent') {
-                        const changes = ticks.map((tick) => ((tick.value - base) / base) * 100);
-                        expect(isEvenRoundStep(changes)).toBe(true);
-                        for (const [at, tick] of ticks.entries()) {
-                            expect(tick.label).toMatch(/^([+-]\d+\.\d{2,}|0\.0{2,})%$/);
-                            expect(Number(tick.label.replace('%', ''))).toBeCloseTo(changes[at]!, 9);
-                        }
-                    } else {
-                        const values = ticks.map((tick) => tick.value);
-                        if (mode === 'linear') expect(isEvenRoundStep(values)).toBe(true);
-                        // Log ticks are 1-2-5 times powers of ten, or else round linear steps.
-                        else expect(values.every((value) => isRound(value, [1, 2, 5])) || isEvenRoundStep(values)).toBe(true);
-                        for (const tick of ticks) {
-                            expect(decimalsOf(tick.label)).toBeGreaterThanOrEqual(2);
-                            expect(Number(tick.label)).toBeCloseTo(tick.value, decimalsOf(tick.label));
-                        }
-                    }
-                }
+                const scale: PriceScale = { mode, ...view, base: (view.min + view.max) / 2 };
+                for (const height of HEIGHTS) checkTickSet(mode, scale, height);
             }
         }
     });
@@ -444,19 +444,19 @@ describe('invalid scales and prices', () => {
 
 describe('the per-frame converter', () => {
     test('gives exactly what scaleToY gives, in every mode, at every price level and height', () => {
+        const checkHeight = (mode: PriceScaleMode, view: { min: number; max: number }, scale: PriceScale, height: number): void => {
+            const toY = scaleToYFunction(scale, height);
+            const step = (view.max - view.min) / 37;
+            for (let k = -10; k <= 47; k++) {
+                const price = view.min + k * step;
+                if (mode === 'log' && !(price > 0)) continue;
+                expect(toY(price)).toBe(scaleToY(scale, height, price));
+            }
+        };
         for (const mode of MODES) {
             for (const view of VIEWS) {
                 const scale: PriceScale = { mode, ...view, base: view.min };
-                for (const height of HEIGHTS) {
-                    const toY = scaleToYFunction(scale, height);
-                    const step = (view.max - view.min) / 37;
-                    // Prices inside the view, at its edges and beyond them on both sides.
-                    for (let k = -10; k <= 47; k++) {
-                        const price = view.min + k * step;
-                        if (mode === 'log' && !(price > 0)) continue;
-                        expect(toY(price)).toBe(scaleToY(scale, height, price));
-                    }
-                }
+                for (const height of HEIGHTS) checkHeight(mode, view, scale, height);
             }
         }
     });

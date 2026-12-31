@@ -295,31 +295,16 @@ function sessionPaths(sessions: FrameSessions, frame: Frame): SessionPaths {
  * grid is dotted horizontal lines at the price labels; the only vertical lines are at the boundaries of the time
  * axis's major periods. Day lines go over the grid because a day's first bar is often where a period line falls.
  */
-function drawPane(
+function drawPaneBackdrop(
     ctx: DrawContext,
     frame: Frame,
-    index: number,
-    toY: ((price: number) => number) | null,
-    range: BarRange,
+    pane: FramePane,
     sessions: SessionPaths | null,
-    origin: FrameOrigin
-): RenderSceneStats | null {
-    const { pixelRatio: ratio, paneWidth, theme, view, periods } = frame;
-    const pane = frame.panes[index]!;
+    dot: number,
+    snap: (value: number) => number
+): void {
+    const { paneWidth, theme, periods } = frame;
     const { height } = pane;
-    if (height <= 0) return null;
-    /** One device pixel, in CSS pixels. */
-    const dot = 1 / ratio;
-    const snap = (value: number): number => Math.round(value * ratio) / ratio;
-    let stats: RenderSceneStats | null = null;
-
-    ctx.save();
-    // The pane draws from its own top, which is a whole device pixel, so everything snapped inside it stays sharp.
-    ctx.setTransform(ratio, 0, 0, ratio, origin.x, origin.y + Math.round(pane.top * ratio));
-    ctx.beginPath();
-    ctx.rect(0, 0, paneWidth, height);
-    ctx.clip();
-
     if (sessions) {
         for (const [color, path] of sessions.bands) {
             ctx.fillStyle = color;
@@ -332,9 +317,7 @@ function drawPane(
         ctx.fillStyle = withAlpha(theme.text, CHROME.periodBandOpacity);
         ctx.fill(bands);
     }
-
     if (pane.priceLabels.length > 0) {
-        // One dashed stroke along the center of each label's pixel row; the dashes start on whole CSS pixels.
         const grid = new Path2D();
         for (const label of pane.priceLabels) {
             const y = snap(label.at) + dot / 2;
@@ -357,35 +340,75 @@ function drawPane(
         ctx.fillStyle = sessions.dayLines.color;
         ctx.fill(sessions.dayLines.path);
     }
+}
 
+function drawScaledPaneContent(
+    ctx: DrawContext,
+    frame: Frame,
+    pane: FramePane,
+    index: number,
+    toY: (price: number) => number,
+    range: BarRange
+): RenderSceneStats | null {
+    const { pixelRatio: ratio, paneWidth, theme, view } = frame;
+    const geometry = paneGeometry(view, paneWidth, pane.height, ratio, toY);
+    const { projection, ...placed } = scenePlacement(frame, pane, toY, range);
+    const sceneOptions = { ...placed, fontFamily: frame.fontFamily, ...(pane.sceneLabels ? { labels: pane.sceneLabels } : {}) };
+    if (pane.scene) renderScene(ctx, pane.scene, projection, { ...sceneOptions, layer: 'below' });
+
+    const front = pane.series.some((series) => series.style.overSceneBands === true);
+    const under = front ? pane.series.filter((series) => series.style.overSceneBands !== true) : pane.series;
+    const drawFront = (): void => {
+        const over = pane.series.filter((series) => series.style.overSceneBands === true);
+        drawAllSeries(ctx, frame, geometry, over, pane.scale);
+        drawSeriesLines(ctx, over, geometry, pane.scale);
+    };
+    drawAllSeries(ctx, frame, geometry, under, pane.scale);
+    if (pane.bars) drawBars(ctx, pane.bars, geometry, theme, frame.barStyle);
+    drawSeriesLines(ctx, under, geometry, pane.scale);
+    drawPriceLines(ctx, frame, pane, toY);
+
+    let stats: RenderSceneStats | null = null;
+    if (pane.scene) {
+        stats = renderScene(ctx, pane.scene, projection, {
+            ...sceneOptions,
+            layer: 'above',
+            ...(front ? { afterBands: drawFront } : {})
+        });
+    } else if (front) {
+        drawFront();
+    }
+    const drawings = drawingsInPane(frame.drawings, index);
+    if (drawings) drawDrawings(ctx, drawings, theme, frame.fontFamily, ratio);
+    return stats;
+}
+
+function drawPane(
+    ctx: DrawContext,
+    frame: Frame,
+    index: number,
+    toY: ((price: number) => number) | null,
+    range: BarRange,
+    sessions: SessionPaths | null,
+    origin: FrameOrigin
+): RenderSceneStats | null {
+    const { pixelRatio: ratio, paneWidth, theme, view } = frame;
+    const pane = frame.panes[index]!;
+    const { height } = pane;
+    if (height <= 0) return null;
+    const dot = 1 / ratio;
+    const snap = (value: number): number => Math.round(value * ratio) / ratio;
+    let stats: RenderSceneStats | null = null;
+
+    ctx.save();
+    ctx.setTransform(ratio, 0, 0, ratio, origin.x, origin.y + Math.round(pane.top * ratio));
+    ctx.beginPath();
+    ctx.rect(0, 0, paneWidth, height);
+    ctx.clip();
+
+    drawPaneBackdrop(ctx, frame, pane, sessions, dot, snap);
     if (toY) {
-        const geometry = paneGeometry(view, paneWidth, height, ratio, toY);
-        const { projection, ...placed } = scenePlacement(frame, pane, toY, range);
-        const sceneOptions = { ...placed, fontFamily: frame.fontFamily, ...(pane.sceneLabels ? { labels: pane.sceneLabels } : {}) };
-        if (pane.scene) renderScene(ctx, pane.scene, projection, { ...sceneOptions, layer: 'below' });
-        // Series drawn over the scene's bands go after them; the rest keep their place under the bars' scene.
-        const front = pane.series.some((series) => series.style.overSceneBands === true);
-        const under = front ? pane.series.filter((series) => series.style.overSceneBands !== true) : pane.series;
-        const drawFront = (): void => {
-            const over = pane.series.filter((series) => series.style.overSceneBands === true);
-            drawAllSeries(ctx, frame, geometry, over, pane.scale);
-            drawSeriesLines(ctx, over, geometry, pane.scale);
-        };
-        drawAllSeries(ctx, frame, geometry, under, pane.scale);
-        if (pane.bars) drawBars(ctx, pane.bars, geometry, theme, frame.barStyle);
-        drawSeriesLines(ctx, under, geometry, pane.scale);
-        drawPriceLines(ctx, frame, pane, toY);
-        if (pane.scene) {
-            stats = renderScene(ctx, pane.scene, projection, {
-                ...sceneOptions,
-                layer: 'above',
-                ...(front ? { afterBands: drawFront } : {})
-            });
-        } else if (front) {
-            drawFront();
-        }
-        const drawings = drawingsInPane(frame.drawings, index);
-        if (drawings) drawDrawings(ctx, drawings, theme, frame.fontFamily, ratio);
+        stats = drawScaledPaneContent(ctx, frame, pane, index, toY, range);
     } else {
         const banded = pane.series.filter((series) => series.style.band !== undefined);
         if (banded.length > 0) {

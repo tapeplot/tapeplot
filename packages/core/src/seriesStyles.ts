@@ -158,13 +158,7 @@ export function assertRangeStyle(what: string, style: RangeStyle): void {
     assertPlacement(what, style);
 }
 
-export function assertLevelLine(what: string, level: LevelLine): void {
-    if (!Number.isFinite(level.price)) throw new Error(`${what} has a price of ${level.price}; it must be a finite number`);
-    assertColor(what, 'its line', level.color);
-    if (!LEVEL_STYLES.includes(level.style)) {
-        throw new Error(`${what} has style ${JSON.stringify(level.style)}; use solid, dashed, dotted or longDashed`);
-    }
-    if (level.width !== undefined) assertWidth(what, level.width);
+function assertLevelTitle(what: string, level: LevelLine): void {
     if (level.title !== undefined && typeof level.title !== 'string')
         throw new Error(`${what} has a title of type ${typeof level.title}; it must be a string`);
     const placement = level.titlePlacement;
@@ -177,10 +171,9 @@ export function assertLevelLine(what: string, level: LevelLine): void {
     if (level.titleSide !== undefined && level.titleSide !== 'above' && level.titleSide !== 'below') {
         throw new Error(`${what} has its title on side ${JSON.stringify(level.titleSide)}; use above or below`);
     }
-    if (level.autoFit !== undefined && typeof level.autoFit !== 'boolean')
-        throw new Error(`${what}: autoFit must be true or false, got ${String(level.autoFit)}`);
-    if (level.id !== undefined && typeof level.id !== 'string')
-        throw new Error(`${what} has an id of type ${typeof level.id}; it must be a string`);
+}
+
+function assertLevelSpan(what: string, level: LevelLine): void {
     for (const field of ['from', 'to'] as const) {
         const time = level[field];
         if (time !== undefined && !Number.isFinite(time)) throw new Error(`${what} has ${field} ${time}; it must be a finite time`);
@@ -188,4 +181,19 @@ export function assertLevelLine(what: string, level: LevelLine): void {
     if (level.from !== undefined && level.to !== undefined && level.to < level.from) {
         throw new Error(`${what} runs from ${level.from} to ${level.to}; it must end at or after its start`);
     }
+}
+
+export function assertLevelLine(what: string, level: LevelLine): void {
+    if (!Number.isFinite(level.price)) throw new Error(`${what} has a price of ${level.price}; it must be a finite number`);
+    assertColor(what, 'its line', level.color);
+    if (!LEVEL_STYLES.includes(level.style)) {
+        throw new Error(`${what} has style ${JSON.stringify(level.style)}; use solid, dashed, dotted or longDashed`);
+    }
+    if (level.width !== undefined) assertWidth(what, level.width);
+    assertLevelTitle(what, level);
+    if (level.autoFit !== undefined && typeof level.autoFit !== 'boolean')
+        throw new Error(`${what}: autoFit must be true or false, got ${String(level.autoFit)}`);
+    if (level.id !== undefined && typeof level.id !== 'string')
+        throw new Error(`${what} has an id of type ${typeof level.id}; it must be a string`);
+    assertLevelSpan(what, level);
 }

@@ -173,12 +173,8 @@ function withUnitsKnown(story: TradeStory): TradeStory {
     return pruned({ ...kept, evidence });
 }
 
-/**
- * The story with every reference to what is no longer in it gone: confluences naming items left out (and a confluence
- * left with fewer than two), spotlights and cards naming them, and lists left empty.
- */
-function pruned(story: TradeStory): TradeStory {
-    let evidence = story.evidence ?? [];
+function pruneEvidence(initial: readonly StoryEvidence[]): StoryEvidence[] {
+    let evidence = [...initial];
     for (;;) {
         const known = new Set(evidence.map((item) => item.id));
         const next = evidence.flatMap((item): StoryEvidence[] => {
@@ -187,9 +183,29 @@ function pruned(story: TradeStory): TradeStory {
             if (items.length === item.items.length) return [item];
             return items.length < 2 ? [] : [{ ...item, items }];
         });
-        if (next.length === evidence.length && next.every((item, i) => item === evidence[i])) break;
+        if (next.length === evidence.length && next.every((item, i) => item === evidence[i])) return evidence;
         evidence = next;
     }
+}
+
+function pruneDefaultChapters(chapters: TradeStory['defaultChapters'], evidenceIds: ReadonlySet<string>): TradeStory['defaultChapters'] {
+    let result: TradeStory['defaultChapters'];
+    for (const [kind, text] of Object.entries(chapters ?? {}) as [keyof NonNullable<TradeStory['defaultChapters']>, StoryChapterText][]) {
+        const kept: StoryChapterText = {
+            ...(text.caption === undefined ? {} : { caption: text.caption }),
+            ...(text.card !== undefined && evidenceIds.has(text.card) ? { card: text.card } : {})
+        };
+        if (kept.caption !== undefined || kept.card !== undefined) result = { ...result, [kind]: kept };
+    }
+    return result;
+}
+
+/**
+ * The story with every reference to what is no longer in it gone: confluences naming items left out (and a confluence
+ * left with fewer than two), spotlights and cards naming them, and lists left empty.
+ */
+function pruned(story: TradeStory): TradeStory {
+    const evidence = pruneEvidence(story.evidence ?? []);
     const ids = new Set([
         ...story.executions.map((execution, i) => executionId(execution, i)),
         ...evidence.map((item) => item.id),
@@ -209,17 +225,7 @@ function pruned(story: TradeStory): TradeStory {
             };
         })
     };
-    let defaultChapters: TradeStory['defaultChapters'];
-    for (const [kind, text] of Object.entries(story.defaultChapters ?? {}) as [
-        keyof NonNullable<TradeStory['defaultChapters']>,
-        StoryChapterText
-    ][]) {
-        const kept: StoryChapterText = {
-            ...(text.caption === undefined ? {} : { caption: text.caption }),
-            ...(text.card !== undefined && evidenceIds.has(text.card) ? { card: text.card } : {})
-        };
-        if (kept.caption !== undefined || kept.card !== undefined) defaultChapters = { ...defaultChapters, [kind]: kept };
-    }
+    const defaultChapters = pruneDefaultChapters(story.defaultChapters, evidenceIds);
     return {
         ...rest,
         ...(evidence.length > 0 ? { evidence } : {}),
@@ -370,6 +376,49 @@ function letters(count: number): string {
     return text;
 }
 
+function renameEvidenceItem(item: StoryEvidence, rename: (id: string) => string, leaks: (text: string) => boolean): StoryEvidence {
+    const common = { ...item, id: rename(item.id) };
+    switch (common.type) {
+        case 'level':
+            return common.pane === undefined ? common : { ...common, pane: rename(common.pane) };
+        case 'indicator':
+            return {
+                ...common,
+                ...(common.seriesId === undefined ? {} : { seriesId: rename(common.seriesId) }),
+                ...(common.pane === undefined ? {} : { pane: rename(common.pane) })
+            };
+        case 'confluence':
+            return { ...common, items: common.items.map(rename) };
+        case 'custom':
+            return leaks(common.name) ? { ...common, name: 'custom' } : common;
+        default:
+            return common;
+    }
+}
+
+function makeIdRenamer(story: TradeStory, leaks: (text: string) => boolean): (id: string) => string {
+    const all = new Set<string>([
+        ...story.executions.map((execution, i) => executionId(execution, i)),
+        ...(story.evidence ?? []).map((item) => item.id),
+        ...(story.series ?? []).map((entry) => entry.id),
+        ...(story.panes ?? []).map((pane) => pane.id),
+        ...(story.companions ?? []).map((companion) => companion.id)
+    ]);
+    const renames = new Map<string, string>();
+    let next = 0;
+    return (id: string): string => {
+        if (!leaks(id)) return id;
+        const known = renames.get(id);
+        if (known !== undefined) return known;
+        let fresh: string;
+        do fresh = `item-${letters(next++)}`;
+        while (all.has(fresh) || leaks(fresh));
+        all.add(fresh);
+        renames.set(id, fresh);
+        return fresh;
+    };
+}
+
 /**
  * The story with every id and custom name that `leaks` renamed, each reference to it with it: an execution named in a
  * spotlight by its place in the list (`execution-2`) is given a name of its own.
@@ -381,49 +430,12 @@ function withIdsRenamed(story: TradeStory, leaks: (text: string) => boolean): Tr
             ...(chapter.card === undefined ? [] : [chapter.card])
         ])
     ]);
-    const all = new Set<string>([
-        ...story.executions.map((execution, i) => executionId(execution, i)),
-        ...(story.evidence ?? []).map((item) => item.id),
-        ...(story.series ?? []).map((entry) => entry.id),
-        ...(story.panes ?? []).map((pane) => pane.id),
-        ...(story.companions ?? []).map((companion) => companion.id)
-    ]);
-    const renames = new Map<string, string>();
-    let next = 0;
-    const rename = (id: string): string => {
-        if (!leaks(id)) return id;
-        const known = renames.get(id);
-        if (known !== undefined) return known;
-        let fresh: string;
-        do fresh = `item-${letters(next++)}`;
-        while (all.has(fresh) || leaks(fresh));
-        all.add(fresh);
-        renames.set(id, fresh);
-        return fresh;
-    };
+    const rename = makeIdRenamer(story, leaks);
     const executions = story.executions.map((execution, i) => {
         const id = executionId(execution, i);
         return execution.id !== undefined || referenced.has(id) ? { ...execution, ...(leaks(id) ? { id: rename(id) } : {}) } : execution;
     });
-    const evidence = story.evidence?.map((item): StoryEvidence => {
-        const common = { ...item, id: rename(item.id) };
-        switch (common.type) {
-            case 'level':
-                return common.pane === undefined ? common : { ...common, pane: rename(common.pane) };
-            case 'indicator':
-                return {
-                    ...common,
-                    ...(common.seriesId === undefined ? {} : { seriesId: rename(common.seriesId) }),
-                    ...(common.pane === undefined ? {} : { pane: rename(common.pane) })
-                };
-            case 'confluence':
-                return { ...common, items: common.items.map(rename) };
-            case 'custom':
-                return leaks(common.name) ? { ...common, name: 'custom' } : common;
-            default:
-                return common;
-        }
-    });
+    const evidence = story.evidence?.map((item) => renameEvidenceItem(item, rename, leaks));
     const series = story.series?.map((entry) => ({
         ...entry,
         id: rename(entry.id),

@@ -452,6 +452,41 @@ function addRangeFill(
     }
 }
 
+function addDenseHistogram(
+    batch: PathBatch,
+    geometry: PaneGeometry,
+    series: ValueSeries,
+    style: HistogramStyle,
+    bars: BarSeries | null,
+    length: number
+): void {
+    const { ratio, yOf } = geometry;
+    const { colors } = style;
+    const base = style.base ?? 0;
+    const baseY = yOf(base);
+    for (let column = 0; column < geometry.columns; column++) {
+        if (!columnBars(geometry.view.from, geometry.spacing, column, length, span)) continue;
+        if (!series.extent(span.first, span.last, extent)) continue;
+        const high = yOf(Math.max(extent.max, base));
+        const low = yOf(Math.min(extent.min, base));
+        if (colors.by === 'single') {
+            addDeviceRect(batch.fill(colors.color), ratio, column, high, 1, low);
+        } else if (colors.by === 'barDirection') {
+            const color = closesUp(bars!.open[span.first]!, bars!.close[span.last]!, colors.flat) ? colors.up : colors.down;
+            addDeviceRect(batch.fill(color), ratio, column, high, 1, low);
+        } else {
+            if (extent.max >= base) addDeviceRect(batch.fill(colors.above), ratio, column, high, 1, baseY);
+            if (extent.min < base) addDeviceRect(batch.fill(colors.below), ratio, column, baseY, 1, low);
+        }
+    }
+}
+
+function histogramBarColor(colors: HistogramStyle['colors'], value: number, base: number, bars: BarSeries | null, index: number): string {
+    if (colors.by === 'single') return colors.color;
+    if (colors.by === 'sign') return value >= base ? colors.above : colors.below;
+    return closesUp(bars!.open[index]!, bars!.close[index]!, colors.flat) ? colors.up : colors.down;
+}
+
 function addHistogram(batch: PathBatch, geometry: PaneGeometry, series: ValueSeries, style: HistogramStyle, bars: BarSeries | null): void {
     const { ratio, yOf } = geometry;
     const { colors } = style;
@@ -460,32 +495,10 @@ function addHistogram(batch: PathBatch, geometry: PaneGeometry, series: ValueSer
     let length = series.length;
     if (colors.by === 'barDirection') {
         if (!bars) throw new Error('A histogram colored by bar direction needs the chart’s bars, and this frame has none');
-        // Columns colored by bar direction are drawn only where there is a bar to take the direction from.
         length = Math.min(series.length, bars.length);
     }
     if (geometry.dense) {
-        for (let column = 0; column < geometry.columns; column++) {
-            if (!columnBars(geometry.view.from, geometry.spacing, column, length, span)) continue;
-            if (!series.extent(span.first, span.last, extent)) continue;
-            const high = yOf(Math.max(extent.max, base));
-            const low = yOf(Math.min(extent.min, base));
-            switch (colors.by) {
-                case 'single':
-                    addDeviceRect(batch.fill(colors.color), ratio, column, high, 1, low);
-                    break;
-                case 'barDirection': {
-                    // A column of many bars rises as the candle drawn for it does: from the first open to the last close.
-                    const color = closesUp(bars!.open[span.first]!, bars!.close[span.last]!, colors.flat) ? colors.up : colors.down;
-                    addDeviceRect(batch.fill(color), ratio, column, high, 1, low);
-                    break;
-                }
-                case 'sign':
-                    // A column with values on both sides of the base shows both colors, each on its own side.
-                    if (extent.max >= base) addDeviceRect(batch.fill(colors.above), ratio, column, high, 1, baseY);
-                    if (extent.min < base) addDeviceRect(batch.fill(colors.below), ratio, column, baseY, 1, low);
-                    break;
-            }
-        }
+        addDenseHistogram(batch, geometry, series, style, bars, length);
         return;
     }
     const first = Math.max(0, geometry.first);
@@ -495,18 +508,7 @@ function addHistogram(batch: PathBatch, geometry: PaneGeometry, series: ValueSer
     for (let i = first; i <= last; i++) {
         const value = values[i]!;
         if (Number.isNaN(value)) continue;
-        let color: string;
-        switch (colors.by) {
-            case 'single':
-                color = colors.color;
-                break;
-            case 'sign':
-                color = value >= base ? colors.above : colors.below;
-                break;
-            case 'barDirection':
-                color = closesUp(bars!.open[i]!, bars!.close[i]!, colors.flat) ? colors.up : colors.down;
-                break;
-        }
+        const color = histogramBarColor(colors, value, base, bars, i);
         const y = yOf(value);
         addDeviceRect(batch.fill(color), ratio, columnLeft(geometry, i, body), Math.min(y, baseY), body, Math.max(y, baseY));
     }

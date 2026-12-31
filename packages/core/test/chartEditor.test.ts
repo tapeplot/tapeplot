@@ -37,23 +37,16 @@ const twoPanes = (): ChartLayout => ({
 });
 const { studies: _, ...atrPane } = paneOf('atr');
 
-/** A random command that applies to the layout. */
-function randomCommand(layout: ChartLayout, random: () => number, fresh: () => string): LayoutCommand {
+function randomStudyCommand(
+    layout: ChartLayout,
+    pane: ChartLayout['panes'][number],
+    studies: readonly Study[],
+    kind: number,
+    random: () => number,
+    fresh: () => string
+): LayoutCommand {
     const pick = <T>(items: readonly T[]): T => items[Math.floor(random() * items.length)]!;
     const { panes } = layout;
-    const pane = pick(panes);
-    const lower = panes.slice(1);
-    const studies = panes.flatMap((holder) => holder.studies);
-    const kind = Math.floor(random() * 13);
-    if (kind === 12) return { type: 'setBarStyle', style: pick(['candles', 'hollowCandles', 'ohlc'] as const) };
-    if (panes.length < 10 && kind === 0) return { type: 'addPane', pane: paneOf(fresh()), index: 1 + Math.floor(random() * panes.length) };
-    if (lower.length > 0 && kind === 1) return { type: 'removePane', id: pick(lower).id };
-    if (lower.length > 0 && kind === 2) return { type: 'movePane', id: pick(lower).id, index: 1 + Math.floor(random() * lower.length) };
-    if (kind === 3) {
-        const scale =
-            random() < 0.5 ? { floor: random(), decimals: null } : { floor: null, decimals: 3, range: { min: 0, max: 1 + random() } };
-        return { type: 'updatePane', id: pane.id, changes: { size: { weight: 1 + random() }, scale } };
-    }
     const study = studies.length > 0 ? pick(studies) : null;
     if (!study || kind < 6) {
         if (studies.length > 60) return { type: 'removeStudy', id: study!.id };
@@ -75,6 +68,26 @@ function randomCommand(layout: ChartLayout, random: () => number, fresh: () => s
     return panes.length < 10 && random() < 0.3
         ? { type: 'moveStudy', id: study.id, newPane: { ...atrPane, id: fresh() } }
         : { type: 'moveStudy', id: study.id, pane: pane.id };
+}
+
+/** A random command that applies to the layout. */
+function randomCommand(layout: ChartLayout, random: () => number, fresh: () => string): LayoutCommand {
+    const pick = <T>(items: readonly T[]): T => items[Math.floor(random() * items.length)]!;
+    const { panes } = layout;
+    const pane = pick(panes);
+    const lower = panes.slice(1);
+    const studies = panes.flatMap((holder) => holder.studies);
+    const kind = Math.floor(random() * 13);
+    if (kind === 12) return { type: 'setBarStyle', style: pick(['candles', 'hollowCandles', 'ohlc'] as const) };
+    if (panes.length < 10 && kind === 0) return { type: 'addPane', pane: paneOf(fresh()), index: 1 + Math.floor(random() * panes.length) };
+    if (lower.length > 0 && kind === 1) return { type: 'removePane', id: pick(lower).id };
+    if (lower.length > 0 && kind === 2) return { type: 'movePane', id: pick(lower).id, index: 1 + Math.floor(random() * lower.length) };
+    if (kind === 3) {
+        const scale =
+            random() < 0.5 ? { floor: random(), decimals: null } : { floor: null, decimals: 3, range: { min: 0, max: 1 + random() } };
+        return { type: 'updatePane', id: pane.id, changes: { size: { weight: 1 + random() }, scale } };
+    }
+    return randomStudyCommand(layout, pane, studies, kind, random, fresh);
 }
 
 describe('undo', () => {

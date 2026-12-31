@@ -600,8 +600,27 @@ export class PaneStack {
         return this.modeDrawn(pane, main, base);
     }
 
+    private foldSeriesExtents(
+        pane: Pane,
+        mode: PriceScaleMode,
+        scaleBase: number,
+        from: number,
+        to: number,
+        take: (low: number, high: number) => void
+    ): void {
+        const extent = this.extent;
+        for (const series of pane.series) {
+            if (series.style.band || !this.seriesExtent(series, from, to)) continue;
+            if (mode !== 'percent' || series.style.percentBase !== 'own') {
+                take(extent.min, extent.max);
+                continue;
+            }
+            const own = ownBase(series, from, to);
+            if (own !== null) take(samePercentChange(extent.min, own, scaleBase), samePercentChange(extent.max, own, scaleBase));
+        }
+    }
+
     private fitPane(pane: Pane, main: boolean, range: BarRange): PriceScale | null {
-        // A bar or a value counts when any part of its slot is in view.
         const from = range.from - 0.5;
         const to = range.to + 0.5;
         const { options } = pane;
@@ -619,19 +638,9 @@ export class PaneStack {
         };
         const candles = main ? this.axis.candles : null;
         if (candles && candles.extent(from, to, extent)) take(extent.min, extent.max);
-        for (const series of pane.series) {
-            if (series.style.band || !this.seriesExtent(series, from, to)) continue;
-            if (mode !== 'percent' || series.style.percentBase !== 'own') {
-                take(extent.min, extent.max);
-                continue;
-            }
-            // Measured from its own base, the series is fitted where it is drawn: at its changes on the pane's percent axis.
-            const own = ownBase(series, from, to);
-            if (own !== null) take(samePercentChange(extent.min, own, scaleBase), samePercentChange(extent.max, own, scaleBase));
-        }
+        this.foldSeriesExtents(pane, mode, scaleBase, from, to, take);
         if (options.fitScene && pane.scene && sceneExtent(pane.scene, from, to, extent)) take(extent.min, extent.max);
         for (const level of pane.levels) if (level.autoFit && this.levelInView(level, range)) take(level.price, level.price);
-        // With nothing in view the scale stays where it was, as long as it is still of the right kind.
         if (min > max) return pane.scale?.mode === mode ? pane.scale : null;
         return autoScale(mode, { min, max }, options.padding ?? PRICE_MARGIN, scaleBase);
     }

@@ -226,6 +226,48 @@ export class ReplayTimeline {
     }
 }
 
+function assertChapterPace(chapter: ReplayChapter, where: string): void {
+    const { pace, from, to } = chapter;
+    if ('durationMs' in pace) {
+        if (!(pace.durationMs >= 0 && pace.durationMs < Infinity)) throw new Error(`${where} lasts ${pace.durationMs} ms; give 0 or more`);
+    } else if (!(pace.barsPerSecond > 0 && pace.barsPerSecond < Infinity)) {
+        throw new Error(`${where} plays ${pace.barsPerSecond} bars a second; give a positive number`);
+    } else if (to === from) {
+        throw new Error(`${where} plays no bars, so its pace must be a duration, not bars a second`);
+    }
+    const pause = chapter.pauseMs ?? 0;
+    if (!(pause >= 0 && pause < Infinity)) throw new Error(`${where} pauses for ${pause} ms; give 0 or more`);
+}
+
+function assertChapterCamera(chapter: ReplayChapter, where: string): void {
+    const { camera, from } = chapter;
+    if (!(camera.span > 0 && camera.span < Infinity))
+        throw new Error(`${where} has a camera span of ${camera.span}; give a positive number of bars`);
+    if (!(camera.room >= 0 && camera.room < Infinity)) throw new Error(`${where} has camera room of ${camera.room}; give 0 or more bars`);
+    if (camera.maxSpan !== undefined && !(camera.maxSpan >= camera.span)) {
+        throw new Error(`${where} has a camera maxSpan of ${camera.maxSpan}, below its span of ${camera.span}`);
+    }
+    if (camera.anchor !== undefined && !(Number.isFinite(camera.anchor) && camera.anchor <= from)) {
+        throw new Error(`${where} anchors its camera at bar ${camera.anchor}, after its start at ${from}; a camera may only look back`);
+    }
+}
+
+function assertChapterMeta(chapter: ReplayChapter, where: string): void {
+    if (chapter.card !== undefined && (typeof chapter.card !== 'string' || chapter.card === ''))
+        throw new Error(`${where} has an empty card id`);
+    if (chapter.spotlight !== undefined && !chapter.spotlight.every((id) => typeof id === 'string' && id !== '')) {
+        throw new Error(`${where} has an empty id in its spotlight`);
+    }
+    const { badge, from } = chapter;
+    if (badge === undefined) return;
+    if (!(Number.isInteger(badge.index) && Number.isFinite(badge.price))) {
+        throw new Error(`${where} has a badge at bar ${badge.index}, price ${badge.price}; give a whole bar index and a finite price`);
+    }
+    if (!(badge.index >= 0 && badge.index + 1 <= from)) {
+        throw new Error(`${where} puts its badge on bar ${badge.index}, which has not closed when the chapter starts at ${from}`);
+    }
+}
+
 function assertChapter(chapter: ReplayChapter, i: number, previous: ReplayChapter | undefined): void {
     const where = `Chapter ${i + 1} ("${chapter.title}")`;
     if (typeof chapter.title !== 'string' || chapter.title.trim() === '') throw new Error(`Chapter ${i + 1} has no title`);
@@ -236,41 +278,9 @@ function assertChapter(chapter: ReplayChapter, i: number, previous: ReplayChapte
         throw new Error(`${where} plays from ${from} to ${to}; it needs finite positions, 0 or more, the end at or after the start`);
     }
     if (previous && from !== previous.to) throw new Error(`${where} starts at ${from}, not where chapter ${i} ends (${previous.to})`);
-    const { pace } = chapter;
-    if ('durationMs' in pace) {
-        if (!(pace.durationMs >= 0 && pace.durationMs < Infinity)) throw new Error(`${where} lasts ${pace.durationMs} ms; give 0 or more`);
-    } else if (!(pace.barsPerSecond > 0 && pace.barsPerSecond < Infinity)) {
-        throw new Error(`${where} plays ${pace.barsPerSecond} bars a second; give a positive number`);
-    } else if (to === from) {
-        throw new Error(`${where} plays no bars, so its pace must be a duration, not bars a second`);
-    }
-    const pause = chapter.pauseMs ?? 0;
-    if (!(pause >= 0 && pause < Infinity)) throw new Error(`${where} pauses for ${pause} ms; give 0 or more`);
-    const { camera } = chapter;
-    if (!(camera.span > 0 && camera.span < Infinity))
-        throw new Error(`${where} has a camera span of ${camera.span}; give a positive number of bars`);
-    if (!(camera.room >= 0 && camera.room < Infinity)) throw new Error(`${where} has camera room of ${camera.room}; give 0 or more bars`);
-    if (camera.maxSpan !== undefined && !(camera.maxSpan >= camera.span)) {
-        throw new Error(`${where} has a camera maxSpan of ${camera.maxSpan}, below its span of ${camera.span}`);
-    }
-    if (camera.anchor !== undefined && !(Number.isFinite(camera.anchor) && camera.anchor <= from)) {
-        throw new Error(`${where} anchors its camera at bar ${camera.anchor}, after its start at ${from}; a camera may only look back`);
-    }
-    for (const [name, id] of [['card', chapter.card]] as const) {
-        if (id !== undefined && (typeof id !== 'string' || id === '')) throw new Error(`${where} has an empty ${name} id`);
-    }
-    if (chapter.spotlight !== undefined && !chapter.spotlight.every((id) => typeof id === 'string' && id !== '')) {
-        throw new Error(`${where} has an empty id in its spotlight`);
-    }
-    const { badge } = chapter;
-    if (badge !== undefined) {
-        if (!(Number.isInteger(badge.index) && Number.isFinite(badge.price))) {
-            throw new Error(`${where} has a badge at bar ${badge.index}, price ${badge.price}; give a whole bar index and a finite price`);
-        }
-        if (!(badge.index >= 0 && badge.index + 1 <= from)) {
-            throw new Error(`${where} puts its badge on bar ${badge.index}, which has not closed when the chapter starts at ${from}`);
-        }
-    }
+    assertChapterPace(chapter, where);
+    assertChapterCamera(chapter, where);
+    assertChapterMeta(chapter, where);
 }
 
 /**

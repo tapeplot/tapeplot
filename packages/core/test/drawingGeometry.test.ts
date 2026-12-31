@@ -85,9 +85,9 @@ describe('each tool’s geometry', () => {
     });
 
     test('clipLine keeps the part inside the box and nothing of a line outside it', () => {
-        expect(clipLine(-10, 5, 10, 5, 0, 1, 4, 10)).toEqual([0, 5, 4, 5]);
-        expect(clipLine(-10, 50, 10, 50, -Infinity, Infinity, 4, 10)).toBeNull();
-        expect(clipLine(1, 1, 2, 2, 0, Infinity, 10, 10)).toEqual([1, 1, 10, 10]);
+        expect(clipLine({ x1: -10, y1: 5, x2: 10, y2: 5 }, 0, 1, 4, 10)).toEqual([0, 5, 4, 5]);
+        expect(clipLine({ x1: -10, y1: 50, x2: 10, y2: 50 }, -Infinity, Infinity, 4, 10)).toBeNull();
+        expect(clipLine({ x1: 1, y1: 1, x2: 2, y2: 2 }, 0, Infinity, 10, 10)).toEqual([1, 1, 10, 10]);
     });
 
     test('horizontal and vertical lines span the pane and carry axis chips', () => {
@@ -620,33 +620,43 @@ function pointsOn(primitive: DrawingPrimitive, random: () => number): [number, n
     return points;
 }
 
+function verifyPictureHitArea(
+    drawing: Drawing,
+    space: ReturnType<typeof testSpace>,
+    picture: DrawnDrawing,
+    pointer: PointerKind,
+    random: () => number
+): void {
+    for (const primitive of picture.primitives) {
+        if (primitive.kind === 'fill' && !(primitive.xs.length >= 3)) continue;
+        for (const [x, y] of pointsOn(primitive, random)) {
+            const hit = hitTestDrawings([picture], x, y, pointer);
+            expect(hit?.id ?? `missed ${drawing.tool} ${primitive.kind} at ${x},${y}`).toBe(drawing.id);
+            if (primitive.kind === 'handle') expect(hit!.handle).toBe(primitive.handle);
+        }
+    }
+    for (let i = 0; i < 300; i++) {
+        const x = random() * space.width;
+        const y = random() * space.height;
+        const far = picture.primitives.every((primitive) => {
+            const { distance, reach } = outside(primitive, x, y, pointer);
+            return distance > 2 * reach + 2 * drawing.style.width && distance > 0;
+        });
+        if (far) expect(hitTestDrawings([picture], x, y, pointer)).toBeNull();
+    }
+}
+
 describe('the hit area is the picture', () => {
     test('property: points on each primitive find the drawing, points beyond twice the tolerance do not', () => {
         const random = generator(19);
+        const showings = [rest, selected, { hot: true, selected: false }];
+        const pointers: PointerKind[] = ['mouse', 'touch'];
         for (const log of [false, true]) {
             const space = testSpace({ log });
             for (const drawing of everyTool()) {
-                for (const showing of [rest, selected, { hot: true, selected: false }]) {
+                for (const showing of showings) {
                     const picture = drawingGeometry(drawing, geometryInput(space), showing)!;
-                    for (const pointer of ['mouse', 'touch'] as PointerKind[]) {
-                        for (const primitive of picture.primitives) {
-                            if (primitive.kind === 'fill' && !(primitive.xs.length >= 3)) continue;
-                            for (const [x, y] of pointsOn(primitive, random)) {
-                                const hit = hitTestDrawings([picture], x, y, pointer);
-                                expect(hit?.id ?? `missed ${drawing.tool} ${primitive.kind} at ${x},${y}`).toBe(drawing.id);
-                                if (primitive.kind === 'handle') expect(hit!.handle).toBe(primitive.handle);
-                            }
-                        }
-                        for (let i = 0; i < 300; i++) {
-                            const x = random() * space.width;
-                            const y = random() * space.height;
-                            const far = picture.primitives.every((primitive) => {
-                                const { distance, reach } = outside(primitive, x, y, pointer);
-                                return distance > 2 * reach + 2 * drawing.style.width && distance > 0;
-                            });
-                            if (far) expect(hitTestDrawings([picture], x, y, pointer)).toBeNull();
-                        }
-                    }
+                    for (const pointer of pointers) verifyPictureHitArea(drawing, space, picture, pointer, random);
                 }
             }
         }

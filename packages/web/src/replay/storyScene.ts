@@ -125,6 +125,68 @@ const STORY_LABEL_ADVANCE = 0.6;
  * labels only to what is lit. A mark above a bar stands on the bar's high as drawn. `paneOf` gives the viewport's pane
  * of each scene, by its place in `scenes`.
  */
+function markerClearance(pane: PaneIndex, item: MarkerItem, view: ReplayView<unknown>): StoryClearance {
+    const r = item.radius;
+    const { at } = item;
+    const away = (at.gap ?? MARKER_GAP) + r;
+    let price: number;
+    let side: 'above' | 'below' | null;
+    if ('bar' in at) {
+        const bar = view.bar(Math.min(at.index, view.length - 1));
+        side = at.bar === 'inside' ? null : at.bar;
+        price = side === 'above' ? bar.high : side === 'below' ? bar.low : (bar.high + bar.low) / 2;
+    } else {
+        side = at.side ?? null;
+        price = at.price;
+    }
+    const center = side === 'above' ? -away : side === 'below' ? away : 0;
+    let box = { left: -r, top: center - r, right: r, bottom: center + r };
+    if (item.label) {
+        const placement = item.label.placement ?? side ?? 'right';
+        const size = item.label.size ?? 'medium';
+        const gap = r > 0 ? LABEL_GAP : 0;
+        const width = labelWidth(item.label.text.length * TEXT_FONT_SIZES[size] * STORY_LABEL_ADVANCE);
+        const height = labelHeight(size);
+        const left = labelLeft(placement, r, gap, width);
+        const top = center + labelTop(placement, r, gap, height);
+        box = {
+            left: Math.min(box.left, left),
+            top: Math.min(box.top, top),
+            right: Math.max(box.right, left + width),
+            bottom: Math.max(box.bottom, top + height)
+        };
+    }
+    return { pane, index: at.index, price, ...box, ...tradeOf(item.priority) };
+}
+
+function addItemClearances(
+    pane: PaneIndex,
+    item: SceneItem,
+    view: ReplayView<unknown>,
+    lit: (id: string) => boolean,
+    boxes: StoryClearance[]
+): void {
+    if (item.kind === 'ribbon') {
+        if (item.entryFlag) boxes.push(flagClearance(pane, 'entry', item.entry, item.entryFlag.text));
+        if (item.exitFlag && item.exit) boxes.push(flagClearance(pane, 'exit', item.exit, item.exitFlag.text));
+        return;
+    }
+    if (item.kind === 'text') {
+        const placement = item.placement ?? 'right';
+        const gap = placement === 'center' ? 0 : (item.gap ?? LABEL_GAP);
+        const size = item.size ?? 'medium';
+        const width = labelWidth(item.text.length * TEXT_FONT_SIZES[size] * STORY_LABEL_ADVANCE);
+        const height = labelHeight(size);
+        const left = labelLeft(placement, 0, gap, width);
+        const top = labelTop(placement, 0, gap, height);
+        boxes.push({ pane, ...item.at, left, top, right: left + width, bottom: top + height, ...tradeOf(item.priority) });
+        return;
+    }
+    if (item.kind === 'marker' && item.id !== undefined && lit(item.id)) {
+        boxes.push(markerClearance(pane, item, view));
+    }
+}
+
 export function storyClearances(
     scenes: readonly (readonly SceneItem[])[],
     view: ReplayView<unknown>,
@@ -134,60 +196,7 @@ export function storyClearances(
     const boxes: StoryClearance[] = [];
     for (const [order, items] of scenes.entries()) {
         const pane = paneOf(order);
-        for (const item of items) {
-            if (item.kind === 'ribbon') {
-                for (const end of ['entry', 'exit'] as const) {
-                    const flag = end === 'entry' ? item.entryFlag : item.exitFlag;
-                    const point = end === 'entry' ? item.entry : item.exit;
-                    if (flag && point) boxes.push(flagClearance(pane, end, point, flag.text));
-                }
-                continue;
-            }
-            if (item.kind === 'text') {
-                const placement = item.placement ?? 'right';
-                const gap = placement === 'center' ? 0 : (item.gap ?? LABEL_GAP);
-                const size = item.size ?? 'medium';
-                const width = labelWidth(item.text.length * TEXT_FONT_SIZES[size] * STORY_LABEL_ADVANCE);
-                const height = labelHeight(size);
-                const left = labelLeft(placement, 0, gap, width);
-                const top = labelTop(placement, 0, gap, height);
-                boxes.push({ pane, ...item.at, left, top, right: left + width, bottom: top + height, ...tradeOf(item.priority) });
-                continue;
-            }
-            if (item.kind !== 'marker' || item.id === undefined || !lit(item.id)) continue;
-            const r = item.radius;
-            const { at } = item;
-            // A mark above or below its price or bar stands its gap and its radius off it; one inside a bar, at its middle.
-            const away = (at.gap ?? MARKER_GAP) + r;
-            let price: number;
-            let side: 'above' | 'below' | null;
-            if ('bar' in at) {
-                const bar = view.bar(Math.min(at.index, view.length - 1));
-                side = at.bar === 'inside' ? null : at.bar;
-                price = side === 'above' ? bar.high : side === 'below' ? bar.low : (bar.high + bar.low) / 2;
-            } else {
-                side = at.side ?? null;
-                price = at.price;
-            }
-            const center = side === 'above' ? -away : side === 'below' ? away : 0;
-            let box = { left: -r, top: center - r, right: r, bottom: center + r };
-            if (item.label) {
-                const placement = item.label.placement ?? side ?? 'right';
-                const size = item.label.size ?? 'medium';
-                const gap = r > 0 ? LABEL_GAP : 0;
-                const width = labelWidth(item.label.text.length * TEXT_FONT_SIZES[size] * STORY_LABEL_ADVANCE);
-                const height = labelHeight(size);
-                const left = labelLeft(placement, r, gap, width);
-                const top = center + labelTop(placement, r, gap, height);
-                box = {
-                    left: Math.min(box.left, left),
-                    top: Math.min(box.top, top),
-                    right: Math.max(box.right, left + width),
-                    bottom: Math.max(box.bottom, top + height)
-                };
-            }
-            boxes.push({ pane, index: at.index, price, ...box, ...tradeOf(item.priority) });
-        }
+        for (const item of items) addItemClearances(pane, item, view, lit, boxes);
     }
     return boxes;
 }
@@ -401,6 +410,202 @@ export function chapterBadge(text: string, index: number, high: number, low: num
     };
 }
 
+interface EvidenceDrawContext {
+    panes: SceneItem[][];
+    input: StorySceneInput;
+    last: number;
+    lit: boolean;
+    color: string;
+    width: number;
+    dash: typeof STORY_LOOK.contextDash | undefined;
+    strokeAlpha: number;
+    priority: number;
+    line: (alpha?: number) => string;
+    shapeLayer: (normal: SceneLayer) => SceneLayer;
+    label: (text: string) => SceneLabel | undefined;
+    bar: (time: number) => number;
+    paneOf: (pane: string | undefined) => number;
+    readings: Map<string, Set<number>>;
+}
+
+function addLevelEvidenceItems(evidence: Extract<StoryEvidence<string>, { type: 'level' }>, ctx: EvidenceDrawContext): void {
+    const from = ctx.bar(evidence.time);
+    const to = evidence.until === undefined ? ctx.last : ctx.bar(evidence.until);
+    const pane = ctx.paneOf(evidence.pane);
+    const items = ctx.panes[pane]!;
+    items.push({
+        kind: 'segment',
+        id: evidence.id,
+        from: { index: from - 0.5, price: evidence.price },
+        to: { index: to + 0.5, price: evidence.price },
+        stroke: ctx.line(ctx.strokeAlpha),
+        width: ctx.width,
+        ...(ctx.dash ? { dash: ctx.dash } : {}),
+        layer: ctx.shapeLayer('above')
+    });
+    const text = ctx.label(evidence.label);
+    if (!text) return;
+    const start = { index: from - 0.5, price: evidence.price };
+    if (pane === 0) {
+        const middle = { index: (from + to) / 2, price: evidence.price };
+        items.push({
+            kind: 'text',
+            id: evidence.id,
+            at: start,
+            ...text,
+            placement: 'right',
+            fallbacks: [{ placement: 'left' }, { at: middle, placement: 'above' }, { at: middle, placement: 'below' }],
+            priority: ctx.priority
+        });
+        return;
+    }
+    const along = from - 0.5;
+    items.push({
+        kind: 'text',
+        id: evidence.id,
+        at: { index: to, price: evidence.price },
+        ...text,
+        placement: 'right',
+        gap: LABEL_GAP + MARK_RADIUS,
+        fallbacks: [
+            { placement: 'above' },
+            { placement: 'below' },
+            { at: start, placement: 'right' },
+            { placement: 'left' },
+            { placement: 'above', slideTo: along },
+            { placement: 'below', slideTo: along },
+            { placement: 'center', slideTo: along }
+        ],
+        priority: STORY_LABEL_PRIORITY.lowerLevel
+    });
+}
+
+function addRangeEvidenceItems(evidence: Extract<StoryEvidence<string>, { type: 'range' }>, ctx: EvidenceDrawContext): void {
+    const items = ctx.panes[0]!;
+    const from = ctx.bar(evidence.from) - 0.5;
+    const to = ctx.bar(evidence.to) + 0.5;
+    items.push({
+        kind: 'polygon',
+        id: evidence.id,
+        points: [
+            { index: from, price: evidence.high },
+            { index: to, price: evidence.high },
+            { index: to, price: evidence.low },
+            { index: from, price: evidence.low }
+        ],
+        fill: withAlpha(ctx.color, STORY_LOOK.rangeFill * (ctx.lit ? 1 : STORY_LOOK.dimmed)),
+        stroke: ctx.line(ctx.strokeAlpha),
+        width: ctx.width,
+        ...(ctx.dash ? { dash: ctx.dash } : {}),
+        layer: ctx.shapeLayer('below')
+    });
+    const text = ctx.label(evidence.label);
+    if (!text) return;
+    items.push({
+        kind: 'text',
+        id: evidence.id,
+        at: { index: (from + to) / 2, price: evidence.high },
+        ...text,
+        placement: 'above',
+        fallbacks: [{ at: { index: (from + to) / 2, price: evidence.low }, placement: 'below' }],
+        priority: ctx.priority
+    });
+}
+
+function addPatternEvidenceItems(evidence: Extract<StoryEvidence<string>, { type: 'pattern' }>, ctx: EvidenceDrawContext): void {
+    const items = ctx.panes[0]!;
+    for (let k = 1; k < evidence.points.length; k++) {
+        const a = evidence.points[k - 1]!;
+        const b = evidence.points[k]!;
+        items.push({
+            kind: 'segment',
+            id: evidence.id,
+            from: { index: ctx.bar(a.time), price: a.price },
+            to: { index: ctx.bar(b.time), price: b.price },
+            stroke: ctx.line(ctx.strokeAlpha),
+            width: ctx.width,
+            ...(ctx.dash ? { dash: ctx.dash } : {}),
+            layer: ctx.shapeLayer('above')
+        });
+    }
+    const end = evidence.points[evidence.points.length - 1]!;
+    const text = ctx.label(evidence.label);
+    if (text) {
+        items.push({
+            kind: 'text',
+            id: evidence.id,
+            at: { index: ctx.bar(end.time), price: end.price },
+            ...text,
+            placement: 'right',
+            priority: ctx.priority
+        });
+    }
+}
+
+function addIndicatorEvidenceItems(evidence: Extract<StoryEvidence<string>, { type: 'indicator' }>, ctx: EvidenceDrawContext): void {
+    const { input, panes, paneOf, readings, lit, color, priority } = ctx;
+    const index = ctx.bar(evidence.time);
+    const series =
+        evidence.seriesId === undefined ? undefined : (input.prepared.story.series ?? []).find((entry) => entry.id === evidence.seriesId);
+    const pane = paneOf(series ? series.pane : evidence.pane);
+    const onSeries = series ? seriesValueAt(input.view, series.id, index) : null;
+    const at: MarkerItem['at'] =
+        onSeries !== null
+            ? { index, price: onSeries }
+            : pane !== 0
+              ? { index, price: evidence.value }
+              : evidence.price === undefined
+                ? { index, bar: 'above' }
+                : { index, price: evidence.price, side: 'above' };
+    const fill = lit ? color : withAlpha(color, STORY_LOOK.dimmed);
+    const text = ctx.label(`${evidence.label} ${input.prepared.reading(evidence)}`);
+    if (!('price' in at) || at.side !== undefined) {
+        addMark(panes[pane]!, { id: evidence.id, at, radius: MARK_RADIUS, fill, label: text, priority });
+        return;
+    }
+    addMark(panes[pane]!, { id: evidence.id, at, radius: MARK_RADIUS, fill, label: undefined, priority });
+    if (!text) return;
+    panes[pane]!.push({
+        kind: 'text',
+        id: evidence.id,
+        at,
+        ...text,
+        placement: 'right',
+        gap: LABEL_GAP + MARK_RADIUS,
+        fallbacks: [{ placement: 'above' }, { placement: 'below' }, { placement: 'left' }],
+        priority
+    });
+    if (series) {
+        const bars = readings.get(series.id) ?? new Set<number>();
+        bars.add(index);
+        readings.set(series.id, bars);
+    }
+}
+
+function addPointEvidenceItems(
+    evidence: Extract<StoryEvidence<string>, { type: 'confluence' | 'score' | 'custom' }>,
+    ctx: EvidenceDrawContext
+): void {
+    const index = ctx.bar(evidence.time);
+    const price = evidence.type === 'score' ? undefined : evidence.price;
+    const words =
+        evidence.type === 'score'
+            ? `${evidence.label} ${storyValueText(evidence.value)}${evidence.max === undefined ? '' : `/${storyValueText(evidence.max)}`}`
+            : evidence.label;
+    const shape = evidence.type === 'confluence' ? 'square' : 'circle';
+    const fill = ctx.lit ? ctx.color : withAlpha(ctx.color, STORY_LOOK.dimmed);
+    const at = price === undefined ? { index, bar: 'above' as const } : { index, price, side: 'above' as const };
+    addMark(ctx.panes[0]!, {
+        id: evidence.id,
+        at,
+        radius: evidence.type === 'score' ? 0 : MARK_RADIUS,
+        fill,
+        label: ctx.label(words),
+        priority: ctx.priority,
+        shape
+    });
+}
+
 function evidenceItems(
     panes: SceneItem[][],
     evidence: StoryEvidence<string>,
@@ -411,232 +616,171 @@ function evidenceItems(
     readings: Map<string, Set<number>>
 ): void {
     const { theme } = input;
-    const items = panes[0]!;
     const rule = evidence.role === 'rule';
     const color = rule ? theme.accent : theme.muted;
-    const line = (alpha = 1): string => (alpha === 1 ? color : withAlpha(color, alpha));
-    const width = rule ? STORY_LOOK.ruleLine : STORY_LOOK.contextLine;
-    const dash = rule ? undefined : STORY_LOOK.contextDash;
-    // A lit shape is drawn over the veils; one left out of a spotlight goes under them, dimmed, and loses its label.
-    const shapeLayer = (normal: SceneLayer): SceneLayer => (input.chapter.spotlight ? (lit ? 'above' : 'below') : normal);
-    const label = (text: string): SceneLabel | undefined =>
-        lit ? { text: `${text} · ${roleWord(evidence.role)}`, color, size: 'small', weight: 'medium', background: theme.bg } : undefined;
-    const priority = STORY_LABEL_PRIORITY.evidence;
-    const bar = (time: number): number => Math.min(barAt(input.view, time), last);
-    const id = evidence.id;
-    const strokeAlpha = lit ? 1 : STORY_LOOK.dimmed;
+    const ctx: EvidenceDrawContext = {
+        panes,
+        input,
+        last,
+        lit,
+        color,
+        width: rule ? STORY_LOOK.ruleLine : STORY_LOOK.contextLine,
+        dash: rule ? undefined : STORY_LOOK.contextDash,
+        strokeAlpha: lit ? 1 : STORY_LOOK.dimmed,
+        priority: STORY_LABEL_PRIORITY.evidence,
+        line: (alpha = 1): string => (alpha === 1 ? color : withAlpha(color, alpha)),
+        shapeLayer: (normal: SceneLayer): SceneLayer => (input.chapter.spotlight ? (lit ? 'above' : 'below') : normal),
+        label: (text: string): SceneLabel | undefined =>
+            lit
+                ? { text: `${text} · ${roleWord(evidence.role)}`, color, size: 'small', weight: 'medium', background: theme.bg }
+                : undefined,
+        bar: (time: number): number => Math.min(barAt(input.view, time), last),
+        paneOf,
+        readings
+    };
+
     switch (evidence.type) {
-        case 'level': {
-            const from = bar(evidence.time);
-            const to = evidence.until === undefined ? last : bar(evidence.until);
-            const pane = paneOf(evidence.pane);
-            const items = panes[pane]!;
-            items.push({
-                kind: 'segment',
-                id,
-                from: { index: from - 0.5, price: evidence.price },
-                to: { index: to + 0.5, price: evidence.price },
-                stroke: line(strokeAlpha),
-                width,
-                ...(dash ? { dash } : {}),
-                layer: shapeLayer('above')
-            });
-            const text = label(evidence.label);
-            if (!text) return;
-            const start = { index: from - 0.5, price: evidence.price };
-            if (pane === 0) {
-                // At its start, else before it, else above or below its middle: where other labels leave it room.
-                const middle = { index: (from + to) / 2, price: evidence.price };
-                items.push({
-                    kind: 'text',
-                    id,
-                    at: start,
-                    ...text,
-                    placement: 'right',
-                    fallbacks: [{ placement: 'left' }, { at: middle, placement: 'above' }, { at: middle, placement: 'below' }],
-                    priority
-                });
-                return;
-            }
-            // In a lower pane the line's start is under the pane's title, so it is named at its end, as a line is; where a
-            // reading by the newest bar takes that room, before its end, else over, under or on the line wherever along
-            // it there is room, nearest its end, so the level and the reading are both named whenever the line leaves
-            // room for both (a box over the pane's edge is moved inside).
-            const along = from - 0.5;
-            items.push({
-                kind: 'text',
-                id,
-                at: { index: to, price: evidence.price },
-                ...text,
-                placement: 'right',
-                gap: LABEL_GAP + MARK_RADIUS,
-                fallbacks: [
-                    { placement: 'above' },
-                    { placement: 'below' },
-                    { at: start, placement: 'right' },
-                    { placement: 'left' },
-                    { placement: 'above', slideTo: along },
-                    { placement: 'below', slideTo: along },
-                    { placement: 'center', slideTo: along }
-                ],
-                priority: STORY_LABEL_PRIORITY.lowerLevel
-            });
+        case 'level':
+            addLevelEvidenceItems(evidence, ctx);
             return;
-        }
-        case 'range': {
-            const from = bar(evidence.from) - 0.5;
-            const to = bar(evidence.to) + 0.5;
-            items.push({
-                kind: 'polygon',
-                id,
-                points: [
-                    { index: from, price: evidence.high },
-                    { index: to, price: evidence.high },
-                    { index: to, price: evidence.low },
-                    { index: from, price: evidence.low }
-                ],
-                fill: withAlpha(color, STORY_LOOK.rangeFill * (lit ? 1 : STORY_LOOK.dimmed)),
-                stroke: line(strokeAlpha),
-                width,
-                ...(dash ? { dash } : {}),
-                layer: shapeLayer('below')
-            });
-            const text = label(evidence.label);
-            // Over the box, or under it where that is taken.
-            if (text) {
-                items.push({
-                    kind: 'text',
-                    id,
-                    at: { index: (from + to) / 2, price: evidence.high },
-                    ...text,
-                    placement: 'above',
-                    fallbacks: [{ at: { index: (from + to) / 2, price: evidence.low }, placement: 'below' }],
-                    priority
-                });
-            }
+        case 'range':
+            addRangeEvidenceItems(evidence, ctx);
             return;
-        }
-        case 'pattern': {
-            for (let k = 1; k < evidence.points.length; k++) {
-                const a = evidence.points[k - 1]!;
-                const b = evidence.points[k]!;
-                items.push({
-                    kind: 'segment',
-                    id,
-                    from: { index: bar(a.time), price: a.price },
-                    to: { index: bar(b.time), price: b.price },
-                    stroke: line(strokeAlpha),
-                    width,
-                    ...(dash ? { dash } : {}),
-                    layer: shapeLayer('above')
-                });
-            }
-            const end = evidence.points[evidence.points.length - 1]!;
-            const text = label(evidence.label);
-            if (text)
-                items.push({ kind: 'text', id, at: { index: bar(end.time), price: end.price }, ...text, placement: 'right', priority });
+        case 'pattern':
+            addPatternEvidenceItems(evidence, ctx);
             return;
-        }
         case 'regime': {
-            const from = bar(evidence.from) - 0.5;
-            const to = (evidence.to === undefined ? last : bar(evidence.to)) + 0.5;
-            items.push({
+            const from = ctx.bar(evidence.from) - 0.5;
+            const to = (evidence.to === undefined ? last : ctx.bar(evidence.to)) + 0.5;
+            panes[0]!.push({
                 kind: 'band',
-                id,
+                id: evidence.id,
                 fromIndex: from,
                 toIndex: to,
                 fill: withAlpha(color, STORY_LOOK.regimeFill * (lit ? 1 : STORY_LOOK.dimmed)),
                 layer: 'below'
             });
-            addMark(
-                items,
-                id,
-                { index: bar(evidence.from), bar: 'above' },
-                0,
-                color,
-                label(`${evidence.label}: ${evidence.state}`),
-                priority
-            );
-            return;
-        }
-        case 'indicator': {
-            const index = bar(evidence.time);
-            const series =
-                evidence.seriesId === undefined
-                    ? undefined
-                    : (input.prepared.story.series ?? []).find((entry) => entry.id === evidence.seriesId);
-            const pane = paneOf(series ? series.pane : evidence.pane);
-            const onSeries = series ? seriesValueAt(input.view, series.id, index) : null;
-            // On its series, centered on the line; else at its value in a lower pane; else at its price, or above the bar.
-            const at: MarkerItem['at'] =
-                onSeries !== null
-                    ? { index, price: onSeries }
-                    : pane !== 0
-                      ? { index, price: evidence.value }
-                      : evidence.price === undefined
-                        ? { index, bar: 'above' }
-                        : { index, price: evidence.price, side: 'above' };
-            const fill = lit ? color : withAlpha(color, STORY_LOOK.dimmed);
-            const text = label(`${evidence.label} ${input.prepared.reading(evidence)}`);
-            if (!('price' in at) || at.side !== undefined) {
-                addMark(panes[pane]!, id, at, MARK_RADIUS, fill, text, priority);
-                return;
-            }
-            // Centered on a line or a value: the label goes beside the mark, to the right first, where the line has not
-            // yet gone, and names the line there.
-            addMark(panes[pane]!, id, at, MARK_RADIUS, fill, undefined, priority);
-            if (!text) return;
-            panes[pane]!.push({
-                kind: 'text',
-                id,
-                at,
-                ...text,
-                placement: 'right',
-                gap: LABEL_GAP + MARK_RADIUS,
-                fallbacks: [{ placement: 'above' }, { placement: 'below' }, { placement: 'left' }],
-                priority
+            addMark(panes[0]!, {
+                id: evidence.id,
+                at: { index: ctx.bar(evidence.from), bar: 'above' },
+                radius: 0,
+                fill: color,
+                label: ctx.label(`${evidence.label}: ${evidence.state}`),
+                priority: ctx.priority
             });
-            if (series) {
-                const bars = readings.get(series.id) ?? new Set<number>();
-                bars.add(index);
-                readings.set(series.id, bars);
-            }
             return;
         }
+        case 'indicator':
+            addIndicatorEvidenceItems(evidence, ctx);
+            return;
         case 'confluence':
         case 'score':
-        case 'custom': {
-            const index = bar(evidence.time);
-            const price = evidence.type === 'score' ? undefined : evidence.price;
-            const words =
-                evidence.type === 'score'
-                    ? `${evidence.label} ${storyValueText(evidence.value)}${evidence.max === undefined ? '' : `/${storyValueText(evidence.max)}`}`
-                    : evidence.label;
-            const shape = evidence.type === 'confluence' ? 'square' : 'circle';
-            const fill = lit ? color : withAlpha(color, STORY_LOOK.dimmed);
-            const at = price === undefined ? { index, bar: 'above' as const } : { index, price, side: 'above' as const };
-            addMark(items, id, at, evidence.type === 'score' ? 0 : MARK_RADIUS, fill, label(words), priority, shape);
+        case 'custom':
+            addPointEvidenceItems(evidence, ctx);
             return;
+    }
+}
+
+interface MarkSpec {
+    id: string;
+    at: MarkerItem['at'];
+    radius: number;
+    fill: string;
+    label: SceneLabel | undefined;
+    priority: number;
+    shape?: MarkerItem['shape'];
+}
+
+function addMark(items: SceneItem[], spec: MarkSpec): void {
+    const { id, at, radius, fill, label, priority, shape = 'circle' } = spec;
+    if (radius === 0 && !label) return;
+    items.push({ kind: 'marker', id, at, shape, radius, fill, priority, ...(label ? { label: { ...label, placement: 'above' } } : {}) });
+}
+
+type ExecutionStoryItem = Extract<StoryItem, { kind: 'execution' }>;
+
+function addStopItems(
+    items: SceneItem[],
+    stops: readonly ExecutionStoryItem[],
+    end: number,
+    input: StorySceneInput,
+    lit: (id: string) => boolean
+): void {
+    const { prepared, theme } = input;
+    for (const [k, stop] of stops.entries()) {
+        const next = stops[k + 1];
+        const to = next ? next.bar : end;
+        const isLit = lit(stop.id);
+        const color = isLit ? theme.neg : withAlpha(theme.neg, STORY_LOOK.dimmed);
+        items.push({
+            kind: 'segment',
+            id: stop.id,
+            from: { index: stop.bar - 0.5, price: stop.execution.price },
+            to: { index: Math.max(to, stop.bar) + 0.5, price: stop.execution.price },
+            stroke: color,
+            width: 1,
+            dash: STORY_LOOK.stopDash,
+            layer: input.chapter.spotlight && isLit ? 'above' : 'below'
+        });
+        if (isLit && !next) {
+            const stopEnd = { index: Math.max(to, stop.bar) + 0.5, price: stop.execution.price };
+            items.push({
+                kind: 'text',
+                id: stop.id,
+                at: stopEnd,
+                text: `Stop ${prepared.price(stop.execution.price)}`,
+                color: theme.neg,
+                background: theme.bg,
+                size: 'small',
+                weight: 'medium',
+                placement: 'right',
+                fallbacks: [
+                    { at: { index: stopEnd.index - 0.5, price: stopEnd.price }, placement: 'above' },
+                    { at: { index: stopEnd.index - 0.5, price: stopEnd.price }, placement: 'below' }
+                ],
+                priority: STORY_LABEL_PRIORITY.execution
+            });
         }
     }
 }
 
-/**
- * Adds a marker. One with no size is its label alone, so out of the spotlight, where it loses the label, it draws
- * nothing and is left out.
- */
-function addMark(
+function addFillItems(
     items: SceneItem[],
-    id: string,
-    at: MarkerItem['at'],
-    radius: number,
-    fill: string,
-    label: SceneLabel | undefined,
-    priority: number,
-    shape: MarkerItem['shape'] = 'circle'
+    executions: readonly ExecutionStoryItem[],
+    input: StorySceneInput,
+    lit: (id: string) => boolean
 ): void {
-    if (radius === 0 && !label) return;
-    items.push({ kind: 'marker', id, at, shape, radius, fill, priority, ...(label ? { label: { ...label, placement: 'above' } } : {}) });
+    const { prepared, theme } = input;
+    for (const fill of executions) {
+        const kind = fill.execution.kind;
+        if (kind !== 'scaleIn' && kind !== 'partialExit') continue;
+        const isLit = lit(fill.id);
+        const at = { index: fill.bar, price: fill.execution.price };
+        const fillColor = isLit ? theme.accent : withAlpha(theme.accent, STORY_LOOK.dimmed);
+        addMark(items, {
+            id: fill.id,
+            at,
+            radius: MARK_RADIUS,
+            fill: fillColor,
+            label: undefined,
+            priority: STORY_LABEL_PRIORITY.execution
+        });
+        if (!isLit) continue;
+        items.push({
+            kind: 'text',
+            id: fill.id,
+            at,
+            text: fillText(fill.execution, prepared),
+            color: theme.text,
+            size: 'small',
+            weight: 'medium',
+            background: theme.bg,
+            placement: 'above',
+            gap: MARK_RADIUS + LABEL_GAP,
+            fallbacks: [{ placement: 'below' }, { placement: 'right' }, { placement: 'left' }],
+            priority: STORY_LABEL_PRIORITY.execution
+        });
+    }
 }
 
 function executionItems(
@@ -674,70 +818,14 @@ function executionItems(
             : {})
     };
     items.push(ribbon);
-
-    const stops = executions.filter((item) => item.execution.kind === 'stop');
-    const end = exit ? exit.bar : last;
-    for (const [k, stop] of stops.entries()) {
-        const next = stops[k + 1];
-        const to = next ? next.bar : end;
-        const isLit = lit(stop.id);
-        const color = isLit ? theme.neg : withAlpha(theme.neg, STORY_LOOK.dimmed);
-        items.push({
-            kind: 'segment',
-            id: stop.id,
-            from: { index: stop.bar - 0.5, price: stop.execution.price },
-            to: { index: Math.max(to, stop.bar) + 0.5, price: stop.execution.price },
-            stroke: color,
-            width: 1,
-            dash: STORY_LOOK.stopDash,
-            layer: input.chapter.spotlight && isLit ? 'above' : 'below'
-        });
-        if (isLit && !next) {
-            // At the line's end, to its right; over or under the end where that is taken.
-            const end = { index: Math.max(to, stop.bar) + 0.5, price: stop.execution.price };
-            items.push({
-                kind: 'text',
-                id: stop.id,
-                at: end,
-                text: `Stop ${prepared.price(stop.execution.price)}`,
-                color: theme.neg,
-                background: theme.bg,
-                size: 'small',
-                weight: 'medium',
-                placement: 'right',
-                fallbacks: [
-                    { at: { index: end.index - 0.5, price: end.price }, placement: 'above' },
-                    { at: { index: end.index - 0.5, price: end.price }, placement: 'below' }
-                ],
-                priority: STORY_LABEL_PRIORITY.execution
-            });
-        }
-    }
-
-    for (const fill of executions) {
-        const kind = fill.execution.kind;
-        if (kind !== 'scaleIn' && kind !== 'partialExit') continue;
-        const isLit = lit(fill.id);
-        const at = { index: fill.bar, price: fill.execution.price };
-        const fillColor = isLit ? theme.accent : withAlpha(theme.accent, STORY_LOOK.dimmed);
-        addMark(items, fill.id, at, MARK_RADIUS, fillColor, undefined, STORY_LABEL_PRIORITY.execution);
-        if (!isLit) continue;
-        // Over the mark, else under it, else to its right or left: wherever it covers no flag and no other label.
-        items.push({
-            kind: 'text',
-            id: fill.id,
-            at,
-            text: fillText(fill.execution, prepared),
-            color: theme.text,
-            size: 'small',
-            weight: 'medium',
-            background: theme.bg,
-            placement: 'above',
-            gap: MARK_RADIUS + LABEL_GAP,
-            fallbacks: [{ placement: 'below' }, { placement: 'right' }, { placement: 'left' }],
-            priority: STORY_LABEL_PRIORITY.execution
-        });
-    }
+    addStopItems(
+        items,
+        executions.filter((item) => item.execution.kind === 'stop'),
+        exit ? exit.bar : last,
+        input,
+        lit
+    );
+    addFillItems(items, executions, input, lit);
 }
 
 /** "Add 102.50", or "Add 50 @ 102.50" when the story shows size. */

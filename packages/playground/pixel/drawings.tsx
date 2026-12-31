@@ -121,6 +121,86 @@ function placer(bars: readonly Bar[], from = 0, to = bars.length): (index: numbe
     };
 }
 
+const TOOL_ANCHORS: Readonly<Record<DrawingTool, readonly (readonly [number, number])[]>> = {
+    trendLine: [
+        [0.15, 0.25],
+        [0.75, 0.75]
+    ],
+    ray: [
+        [0.2, 0.3],
+        [0.45, 0.5]
+    ],
+    horizontalLine: [[0.5, 0.6]],
+    verticalLine: [[0.55, 0.5]],
+    zone: [
+        [0.25, 0.35],
+        [0.7, 0.6]
+    ],
+    parallelChannel: [
+        [0.1, 0.2],
+        [0.7, 0.55],
+        [0.3, 0.5]
+    ],
+    fibRetracement: [
+        [0.15, 0.1],
+        [0.65, 0.9]
+    ],
+    position: [
+        [0.3, 0.45],
+        [0.8, 0.3],
+        [0.8, 0.75]
+    ],
+    anchoredVwap: [[0.25, 0.5]],
+    ruler: [
+        [0.3, 0.3],
+        [0.7, 0.7]
+    ],
+    callout: [
+        [0.4, 0.45],
+        [0.5, 0.85]
+    ],
+    extendedLine: [
+        [0.35, 0.4],
+        [0.6, 0.55]
+    ],
+    horizontalRay: [[0.35, 0.7]],
+    arrow: [
+        [0.3, 0.25],
+        [0.6, 0.75]
+    ],
+    polyline: [
+        [0.1, 0.3],
+        [0.3, 0.8],
+        [0.5, 0.35],
+        [0.7, 0.9],
+        [0.9, 0.5]
+    ],
+    ellipse: [
+        [0.3, 0.3],
+        [0.7, 0.75]
+    ],
+    regressionChannel: [
+        [0.2, 0.5],
+        [0.8, 0.5]
+    ],
+    pitchfork: [
+        [0.1, 0.25],
+        [0.3, 0.7],
+        [0.45, 0.3]
+    ],
+    fibExtension: [
+        [0.1, 0.1],
+        [0.35, 0.45],
+        [0.5, 0.25]
+    ],
+    textNote: [[0.35, 0.85]]
+};
+
+const TOOL_TEXT: Partial<Record<DrawingTool, string>> = {
+    callout: 'Breakout\nabove the range',
+    textNote: 'Range high\nheld twice'
+};
+
 /** One drawing of each tool over bars `from` to `from + span`, ids the tools' names. */
 function toolDrawing(
     tool: DrawingTool,
@@ -129,54 +209,17 @@ function toolDrawing(
     span: number,
     interval: number
 ): Drawing {
-    const i = (fraction: number): number => from + Math.round(span * fraction);
-    const make = (anchors: DrawingAnchor[]): Drawing => createDrawing(tool, tool, anchors, interval);
-    switch (tool) {
-        case 'trendLine':
-            return make([at(i(0.15), 0.25), at(i(0.75), 0.75)]);
-        case 'ray':
-            return make([at(i(0.2), 0.3), at(i(0.45), 0.5)]);
-        case 'horizontalLine':
-            return make([at(i(0.5), 0.6)]);
-        case 'verticalLine':
-            return make([at(i(0.55), 0.5)]);
-        case 'zone':
-            return make([at(i(0.25), 0.35), at(i(0.7), 0.6)]);
-        case 'parallelChannel':
-            return make([at(i(0.1), 0.2), at(i(0.7), 0.55), at(i(0.3), 0.5)]);
-        case 'fibRetracement':
-            return make([at(i(0.15), 0.1), at(i(0.65), 0.9)]);
-        case 'position':
-            return make([at(i(0.3), 0.45), at(i(0.8), 0.3), at(i(0.8), 0.75)]);
-        case 'anchoredVwap':
-            return make([at(i(0.25), 0.5)]);
-        case 'ruler':
-            return make([at(i(0.3), 0.3), at(i(0.7), 0.7)]);
-        case 'callout': {
-            const callout = make([at(i(0.4), 0.45), at(i(0.5), 0.85)]);
-            return { ...callout, options: { ...defaultDrawingOptions('callout'), text: 'Breakout\nabove the range' } } as Drawing;
-        }
-        case 'extendedLine':
-            return make([at(i(0.35), 0.4), at(i(0.6), 0.55)]);
-        case 'horizontalRay':
-            return make([at(i(0.35), 0.7)]);
-        case 'arrow':
-            return make([at(i(0.3), 0.25), at(i(0.6), 0.75)]);
-        case 'polyline':
-            return make([at(i(0.1), 0.3), at(i(0.3), 0.8), at(i(0.5), 0.35), at(i(0.7), 0.9), at(i(0.9), 0.5)]);
-        case 'ellipse':
-            return make([at(i(0.3), 0.3), at(i(0.7), 0.75)]);
-        case 'regressionChannel':
-            return make([at(i(0.2), 0.5), at(i(0.8), 0.5)]);
-        case 'pitchfork':
-            return make([at(i(0.1), 0.25), at(i(0.3), 0.7), at(i(0.45), 0.3)]);
-        case 'fibExtension':
-            return make([at(i(0.1), 0.1), at(i(0.35), 0.45), at(i(0.5), 0.25)]);
-        case 'textNote': {
-            const note = make([at(i(0.35), 0.85)]);
-            return { ...note, options: { ...defaultDrawingOptions('textNote'), text: 'Range high\nheld twice' } } as Drawing;
-        }
+    const anchors = TOOL_ANCHORS[tool].map(([x, y]) => at(from + Math.round(span * x), y));
+    const drawing = createDrawing(tool, tool, anchors, interval);
+    const text = TOOL_TEXT[tool];
+    if (text === undefined) return drawing;
+    if (tool === 'callout') {
+        return { ...drawing, options: { ...defaultDrawingOptions('callout'), text } } as Drawing;
     }
+    if (tool === 'textNote') {
+        return { ...drawing, options: { ...defaultDrawingOptions('textNote'), text } } as Drawing;
+    }
+    return drawing;
 }
 
 function viewportIn(container: HTMLElement, label: string, interval = MINUTE): CanvasViewportHandle {

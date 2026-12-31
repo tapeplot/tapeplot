@@ -294,6 +294,42 @@ function resultOf(known: readonly StoryExecution[], sign: number, price: number)
     return { percent: (money / invested) * 100, basis: average, money };
 }
 
+function outcomePriceExtrema(
+    story: TradeStory,
+    bars: readonly Bar[],
+    times: Float64Array,
+    entry: StoryExecution,
+    exit: StoryExecution | null,
+    finerTolerance: number
+): { high: number; low: number; entryBar: number } {
+    const interval = story.interval.seconds;
+    const finer = finerOf(story, finerTolerance);
+    const fit = finer ? fitFinerBars(bars, interval, finer) : null;
+    let high = Math.max(entry.price, exit?.price ?? -Infinity);
+    let low = Math.min(entry.price, exit?.price ?? Infinity);
+    const take = (bar: Bar): void => {
+        high = Math.max(high, bar.high);
+        low = Math.min(low, bar.low);
+    };
+    const entryBar = barOfExecution(times, interval, entry);
+    const lastBar = exit ? barOfExecution(times, interval, exit) : bars.length - 1;
+    const firstBar = entry.time < times[entryBar]! + interval ? entryBar : entryBar + 1;
+    for (let i = firstBar; i <= lastBar; i++) {
+        const count = fit?.counts[i] ?? 0;
+        if (count === 0) {
+            take(bars[i]!);
+            continue;
+        }
+        const start = fit!.starts[i]!;
+        for (let k = start; k < start + count; k++) {
+            const fine = finer!.bars[k]!;
+            if (fine.time + finer!.intervalSeconds <= entry.time || (exit !== null && fine.time > exit.time)) continue;
+            take(fine);
+        }
+    }
+    return { high, low, entryBar };
+}
+
 /**
  * The outcome with what the document leaves out worked out from its bars and fills:
  *
@@ -318,35 +354,9 @@ export function storyOutcome(story: TradeStory, finerTolerance = FINER_BAR_TOLER
     const given: StoryOutcome = story.outcome ?? {};
     const atExit = exit ? resultOf(fills(story), sign, exit.price) : null;
     const resultPercent = given.resultPercent ?? atExit?.percent ?? null;
-    const finer = finerOf(story, finerTolerance);
-    const fit = finer ? fitFinerBars(bars, interval, finer) : null;
-    let high = Math.max(entry.price, exit?.price ?? -Infinity);
-    let low = Math.min(entry.price, exit?.price ?? Infinity);
-    const take = (bar: Bar): void => {
-        high = Math.max(high, bar.high);
-        low = Math.min(low, bar.low);
-    };
-    const entryBar = barOfExecution(times, interval, entry);
-    const lastBar = exit ? barOfExecution(times, interval, exit) : bars.length - 1;
-    // Entered as its bar closed, the trade saw none of that bar.
-    const firstBar = entry.time < times[entryBar]! + interval ? entryBar : entryBar + 1;
-    for (let i = firstBar; i <= lastBar; i++) {
-        const count = fit?.counts[i] ?? 0;
-        if (count === 0) {
-            take(bars[i]!);
-            continue;
-        }
-        const start = fit!.starts[i]!;
-        for (let k = start; k < start + count; k++) {
-            const fine = finer!.bars[k]!;
-            // From the finer bar holding the entry to the one holding the exit.
-            if (fine.time + finer!.intervalSeconds <= entry.time || (exit !== null && fine.time > exit.time)) continue;
-            take(fine);
-        }
-    }
+    const { high, low, entryBar } = outcomePriceExtrema(story, bars, times, entry, exit, finerTolerance);
     const favorable = sign > 0 ? high : low;
     const adverse = sign > 0 ? low : high;
-    // Plus 0, so an excursion of none is 0 and not −0, which a document stored as JSON would not keep.
     const mfe = Math.max(0, ((sign * (favorable - entry.price)) / entry.price) * 100) + 0;
     const mae = Math.min(0, ((sign * (adverse - entry.price)) / entry.price) * 100) + 0;
     const stop = story.executions[initialStopIndex(story, times, entryBar)];
@@ -411,10 +421,7 @@ export const STORY_PRICE_BASIS = /* @__PURE__ */ deepFreeze({
     decision: 'Prices: % from decision'
 } as const);
 
-/** Makes a parsed story ready to play. Throws when its storyboard cannot be laid out (see `ReplayTimeline`). */
-export function prepareStory(document: TradeStory, options: PrepareStoryOptions = {}): PreparedStory {
-    const prices: StoryPrices = document.share?.prices ?? 'real';
-    const decimals = document.instrument.decimals ?? 2;
+function createStoryTextFormatters(document: TradeStory, prices: StoryPrices, decimals: number) {
     const price = storyPriceText(prices, decimals);
     const percentOf = {
         reading: (number: number): string => `${storyReadingText(number)}%`,
@@ -425,14 +432,12 @@ export function prepareStory(document: TradeStory, options: PrepareStoryOptions 
         return style === 'reading' ? storyReadingText : storyPaneValueText;
     };
     const clock = new ZoneClock(document.timeZone);
-    // A part's own decimals, where it gives them; an indexed price, amount or volume is a percent, written as every one is.
     const styled =
         (plain: (value: number) => string, usual: NonNullable<StoryNumberStyle['decimals']>) =>
         (value: number, style: StoryNumberStyle): string =>
             style.decimals === undefined && !style.grouping
                 ? plain(value)
                 : decimalsText(value, style.decimals ?? usual, style.grouping ?? false);
-    // In running text an indexed price says what it is from, so "Out at +0.62% from entry" is not read as a result.
     const priceInText = prices === 'indexed' ? (value: number): string => `${price(value)} from entry` : price;
     const writer: StoryTextWriter = {
         price: prices === 'indexed' ? priceInText : styled(price, decimals),
@@ -445,17 +450,16 @@ export function prepareStory(document: TradeStory, options: PrepareStoryOptions 
         percent: (number, style) => `${styled(storyReadingText, [0, 2])(number, style)}%`,
         time: (time, style) => storyTimeText(clock, time, document.interval.seconds < SECONDS_PER_DAY, style)
     };
-    const story = mapStoryTexts(document, (text) => writeStoryText(text, writer));
-    const paneUnit = (paneId: string): StoryUnit | undefined => story.panes?.find((pane) => pane.id === paneId)?.unit;
-    const interval = story.interval.seconds;
-    const bars = story.bars.map(toBar);
-    const finerTolerance = options.finerTolerance ?? FINER_BAR_TOLERANCE;
-    const finer = finerOf(story, finerTolerance);
-    const times = openTimes(bars);
-    const { entry, exit } = entryAndExit(story);
-    const entryBar = barOfExecution(times, interval, entry);
-    const exitBar = exit ? barOfExecution(times, interval, exit) : null;
+    return { price, valueText, writer };
+}
 
+function buildStoryReplaySource(
+    story: TradeStory<string>,
+    bars: readonly Bar[],
+    times: Float64Array,
+    finer: FinerBars | null
+): ReplaySource<StoryItem> {
+    const interval = story.interval.seconds;
     const items: ReplayItem<StoryItem>[] = [];
     for (const [index, execution] of story.executions.entries()) {
         const id = executionId(execution, index);
@@ -478,7 +482,7 @@ export function prepareStory(document: TradeStory, options: PrepareStoryOptions 
         ...(entry.knownFrom === undefined ? {} : { knownFrom: entry.knownFrom }),
         ...(entry.supersededAt === undefined ? {} : { supersededAt: entry.supersededAt })
     }));
-    const source = new ReplaySource<StoryItem>({
+    return new ReplaySource<StoryItem>({
         bars,
         barIntervalSeconds: interval,
         ...(story.signal?.decidedAt === undefined
@@ -488,6 +492,24 @@ export function prepareStory(document: TradeStory, options: PrepareStoryOptions 
         series,
         items
     });
+}
+
+/** Makes a parsed story ready to play. Throws when its storyboard cannot be laid out (see `ReplayTimeline`). */
+export function prepareStory(document: TradeStory, options: PrepareStoryOptions = {}): PreparedStory {
+    const prices: StoryPrices = document.share?.prices ?? 'real';
+    const decimals = document.instrument.decimals ?? 2;
+    const { price, valueText, writer } = createStoryTextFormatters(document, prices, decimals);
+    const story = mapStoryTexts(document, (text) => writeStoryText(text, writer));
+    const paneUnit = (paneId: string): StoryUnit | undefined => story.panes?.find((pane) => pane.id === paneId)?.unit;
+    const interval = story.interval.seconds;
+    const bars = story.bars.map(toBar);
+    const finerTolerance = options.finerTolerance ?? FINER_BAR_TOLERANCE;
+    const finer = finerOf(story, finerTolerance);
+    const times = openTimes(bars);
+    const { entry, exit } = entryAndExit(story);
+    const entryBar = barOfExecution(times, interval, entry);
+    const exitBar = exit ? barOfExecution(times, interval, exit) : null;
+    const source = buildStoryReplaySource(story, bars, times, finer);
 
     const chapters = story.storyboard
         ? ownChapters(story, bars, times, options)
@@ -510,7 +532,6 @@ export function prepareStory(document: TradeStory, options: PrepareStoryOptions 
         entryTime: entry.time,
         exitTime: exit ? exit.time : null,
         outcome,
-        // The bars that form while the replay plays: from the one forming at its start to the last before its end.
         finer: finer ? source.finerSummary(Math.floor(timeline.start), Math.min(bars.length, Math.ceil(timeline.end)) - 1) : null,
         companions: (story.companions ?? []).map((companion) => prepareCompanion(story, bars, companion, finerTolerance, prices)),
         price,
@@ -639,6 +660,107 @@ function ownChapters(story: TradeStory<string>, bars: readonly Bar[], times: Flo
  * A caption made from the story shows once its chapter's bars have closed; until then the chapter's lead shows. Each
  * chapter after the setup then holds long enough to read what it ends on (`withReadingPause`).
  */
+interface DefaultChapterContext {
+    story: TradeStory<string>;
+    texts: Partial<Record<StoryboardChapterKind, { caption?: string; card?: string }>>;
+    setupRange: StoryEvidence<string> | undefined;
+    signalCaption: string | null;
+    signalCard: string | undefined;
+    signalLit: string[];
+    signalWithEntry: boolean;
+    exitWithEntry: boolean;
+    entryIndex: number;
+    stopIndex: number;
+    exitIndex: number;
+    indexed: boolean;
+    price: (value: number) => string;
+    at: (value: number) => string;
+    range: (low: number, high: number) => string;
+}
+
+function withChapterCard(chapter: ReplayChapter, card: string | undefined, spotlight: readonly string[] | undefined): ReplayChapter {
+    const { spotlight: _spotlight, ...rest } = chapter;
+    return { ...rest, ...carded(spotlight, card) };
+}
+
+function tellEntryChapter(chapter: ReplayChapter, ctx: DefaultChapterContext): ReplayChapter {
+    const {
+        story,
+        texts,
+        signalWithEntry,
+        signalCaption,
+        signalCard,
+        exitWithEntry,
+        entryIndex,
+        stopIndex,
+        exitIndex,
+        indexed,
+        price,
+        at
+    } = ctx;
+    const entry = story.executions[entryIndex]!;
+    const stop = stopIndex >= 0 ? story.executions[stopIndex]! : null;
+    const exit = exitIndex >= 0 && exitWithEntry ? story.executions[exitIndex]! : null;
+    const side = story.side === 'long' ? 'Long' : 'Short';
+    const said = [
+        signalWithEntry ? signalCaption : null,
+        texts.entry?.caption ?? `${side}${indexed ? '' : ` at ${price(entry.price)}`}${stop ? `, stop ${at(stop.price)}` : ''}.`,
+        exit ? (texts.exit?.caption ?? `Out at ${at(exit.price)} on the same bar.`) : null
+    ];
+    const spotlight = [executionId(entry, entryIndex)];
+    if (stop) spotlight.push(executionId(stop, stopIndex));
+    if (exit) spotlight.push(executionId(exit, exitIndex));
+    const card = texts.entry?.card ?? (signalWithEntry ? signalCard : undefined);
+    return withChapterCard({ ...chapter, caption: said.filter((text) => text !== null).join(' ') }, card, spotlight);
+}
+
+function tellExitChapter(chapter: ReplayChapter, ctx: DefaultChapterContext): ReplayChapter {
+    const exit = ctx.story.executions[ctx.exitIndex]!;
+    const exitRule = ctx.story.strategy?.exitRule;
+    const caption = ctx.texts.exit?.caption ?? `${exitRule ? `${exitRule.replace(/\.$/, '')}: out` : 'Out'} at ${ctx.at(exit.price)}.`;
+    return withChapterCard({ ...chapter, caption }, ctx.texts.exit?.card, [executionId(exit, ctx.exitIndex)]);
+}
+
+function tellDefaultChapter(chapter: ReplayChapter, ctx: DefaultChapterContext): ReplayChapter {
+    const { texts, setupRange, signalCaption, signalCard, signalLit, range } = ctx;
+    if (chapter.kind === 'setup') {
+        const fromRange = setupRange && setupRange.type === 'range';
+        const caption =
+            texts.setup?.caption ?? (fromRange ? `${setupRange.label}: ${range(setupRange.low, setupRange.high)}.` : chapter.caption);
+        return withChapterCard({ ...chapter, caption }, texts.setup?.card, fromRange ? [setupRange.id] : undefined);
+    }
+    if (chapter.kind === 'signal') {
+        return withChapterCard(
+            { ...chapter, caption: signalCaption ?? chapter.caption },
+            signalCard,
+            signalLit.length > 0 ? signalLit : undefined
+        );
+    }
+    if (chapter.kind === 'entry') return tellEntryChapter(chapter, ctx);
+    if (chapter.kind === 'exit') return tellExitChapter(chapter, ctx);
+    const kind = chapter.kind as StoryboardChapterKind;
+    return withChapterCard({ ...chapter, caption: texts[kind]?.caption ?? chapter.caption }, texts[kind]?.card, chapter.spotlight);
+}
+
+function assertPlayedChapterTexts(
+    chapters: readonly ReplayChapter[],
+    texts: Partial<Record<StoryboardChapterKind, { caption?: string; card?: string }>>,
+    signalWithEntry: boolean,
+    exitWithEntry: boolean
+): void {
+    const played = new Set(chapters.map((chapter) => chapter.kind));
+    if (signalWithEntry) played.add('signal');
+    if (exitWithEntry) played.add('exit');
+    for (const kind of STORYBOARD_CHAPTER_KINDS) {
+        if (texts[kind] !== undefined && !played.has(kind)) {
+            throw new TradeStoryError(
+                `story.defaultChapters.${kind}`,
+                `is given, but this trade's default storyboard tells no ${kind} chapter; it tells ${[...played].join(', ')}`
+            );
+        }
+    }
+}
+
 function defaultChapters(
     story: TradeStory<string>,
     bars: readonly Bar[],
@@ -668,92 +790,47 @@ function defaultChapters(
     });
     const signalWithEntry = signal !== undefined && signal !== null && signal.bar === entryBar && signal.until === undefined;
     const exitWithEntry = exitBar === entryBar;
-    const played = new Set(chapters.map((chapter) => chapter.kind));
-    if (signalWithEntry) played.add('signal');
-    if (exitWithEntry) played.add('exit');
-    for (const kind of STORYBOARD_CHAPTER_KINDS) {
-        if (texts[kind] !== undefined && !played.has(kind)) {
-            throw new TradeStoryError(
-                `story.defaultChapters.${kind}`,
-                `is given, but this trade's default storyboard tells no ${kind} chapter; it tells ${[...played].join(', ')}`
-            );
-        }
-    }
+    assertPlayedChapterTexts(chapters, texts, signalWithEntry, exitWithEntry);
+
     const hostCards = new Set(STORYBOARD_CHAPTER_KINDS.map((kind) => texts[kind]?.card));
-    const knownBy = (time: number) =>
-        evidence.filter((item) => evidenceKnownFrom(item, times, interval) <= time && (item.supersededAt ?? Infinity) > time);
-    const signalEvidence = knownBy(entryStart);
+    const signalEvidence = evidence.filter(
+        (item) => evidenceKnownFrom(item, times, interval) <= entryStart && (item.supersededAt ?? Infinity) > entryStart
+    );
     const rules = signalEvidence.filter((item) => item.role === 'rule');
     const ruleSeries = (story.series ?? []).filter(
         (entry) => entry.role === 'rule' && (entry.knownFrom ?? -Infinity) <= entryStart && (entry.supersededAt ?? Infinity) > entryStart
     );
     const signalLit = [...rules, ...ruleSeries].map((item) => item.id);
     const signalCard = texts.signal?.card ?? [...rules, ...signalEvidence].find((item) => !hostCards.has(item.id))?.id;
-    const entryIndex = story.executions.findIndex((execution) => execution.kind === 'entry');
-    const entry = story.executions[entryIndex]!;
-    const stopIndex = initialStopIndex(story, times, entryBar);
-    const exitIndex = story.executions.findIndex((execution) => execution.kind === 'exit');
-    const side = story.side === 'long' ? 'Long' : 'Short';
-    const strategy = story.strategy;
-    // Indexed, a price in a caption says what it is from (as `priceInText` in `prepareStory`), a range once, and the
-    // entry's own, 0.00% from entry, goes unsaid.
     const indexed = prices === 'indexed';
     const at = (value: number): string => (indexed ? `${price(value)} from entry` : price(value));
     const range = (low: number, high: number): string => `${price(low)} to ${at(high)}`;
     const named = rules.length > 0 ? rules.map((item) => item.label).join(', ') : null;
-    // Null when the story names nothing for the signal: the storyboard's own caption stands.
+    const strategy = story.strategy;
     const signalCaption =
         texts.signal?.caption ??
         (strategy ? `${strategy.name}${named ? `: ${named}` : ' signals on this bar'}.` : named ? `${named}.` : null);
-    const withCard = (chapter: ReplayChapter, card: string | undefined, spotlight: readonly string[] | undefined): ReplayChapter => {
-        const { spotlight: _spotlight, ...rest } = chapter;
-        return { ...rest, ...carded(spotlight, card) };
+
+    const ctx: DefaultChapterContext = {
+        story,
+        texts,
+        setupRange,
+        signalCaption,
+        signalCard,
+        signalLit,
+        signalWithEntry,
+        exitWithEntry,
+        entryIndex: story.executions.findIndex((execution) => execution.kind === 'entry'),
+        stopIndex: initialStopIndex(story, times, entryBar),
+        exitIndex: story.executions.findIndex((execution) => execution.kind === 'exit'),
+        indexed,
+        price,
+        at,
+        range
     };
-    const told = chapters.map((chapter): ReplayChapter => {
-        switch (chapter.kind) {
-            case 'setup': {
-                const fromRange = setupRange && setupRange.type === 'range';
-                const caption =
-                    texts.setup?.caption ??
-                    (fromRange ? `${setupRange.label}: ${range(setupRange.low, setupRange.high)}.` : chapter.caption);
-                return withCard({ ...chapter, caption }, texts.setup?.card, fromRange ? [setupRange.id] : undefined);
-            }
-            case 'signal':
-                return withCard(
-                    { ...chapter, caption: signalCaption ?? chapter.caption },
-                    signalCard,
-                    signalLit.length > 0 ? signalLit : undefined
-                );
-            case 'entry': {
-                const stop = stopIndex >= 0 ? story.executions[stopIndex]! : null;
-                const exit = exitIndex >= 0 && exitWithEntry ? story.executions[exitIndex]! : null;
-                const said = [
-                    signalWithEntry ? signalCaption : null,
-                    texts.entry?.caption ??
-                        `${side}${indexed ? '' : ` at ${price(entry.price)}`}${stop ? `, stop ${at(stop.price)}` : ''}.`,
-                    exit ? (texts.exit?.caption ?? `Out at ${at(exit.price)} on the same bar.`) : null
-                ];
-                const spotlight = [executionId(entry, entryIndex)];
-                if (stop) spotlight.push(executionId(stop, stopIndex));
-                if (exit) spotlight.push(executionId(exit, exitIndex));
-                const card = texts.entry?.card ?? (signalWithEntry ? signalCard : undefined);
-                return withCard({ ...chapter, caption: said.filter((text) => text !== null).join(' ') }, card, spotlight);
-            }
-            case 'exit': {
-                const exit = story.executions[exitIndex]!;
-                const caption =
-                    texts.exit?.caption ??
-                    `${strategy?.exitRule ? `${strategy.exitRule.replace(/\.$/, '')}: out` : 'Out'} at ${at(exit.price)}.`;
-                return withCard({ ...chapter, caption }, texts.exit?.card, [executionId(exit, exitIndex)]);
-            }
-            default: {
-                const kind = chapter.kind as StoryboardChapterKind;
-                return withCard({ ...chapter, caption: texts[kind]?.caption ?? chapter.caption }, texts[kind]?.card, chapter.spotlight);
-            }
-        }
-    });
-    // The setup's hold is the same in every story, as a blind replay plays it too (`STORYBOARD`).
-    return told.map((chapter) => (chapter.kind === 'setup' ? chapter : withReadingPause(chapter, evidence, times, interval)));
+    return chapters
+        .map((chapter) => tellDefaultChapter(chapter, ctx))
+        .map((chapter) => (chapter.kind === 'setup' ? chapter : withReadingPause(chapter, evidence, times, interval)));
 }
 
 /**

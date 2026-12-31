@@ -252,6 +252,17 @@ function drawnFrame(viewport: RecordingViewport, width = 800, height = 500) {
     return { flags, labels: kept, bars: barBoxes, x0, slotWidth, priceToY };
 }
 
+function assertNoLabelOverlaps(frame: ReturnType<typeof drawnFrame>, barCount: number): boolean {
+    for (const label of frame.labels) {
+        for (const flag of frame.flags) expect(overlaps(label, flag)).toBe(false);
+        for (const other of frame.labels) if (other !== label) expect(overlaps(label, other)).toBe(false);
+    }
+    const badge = frame.labels.find((label) => label.id === 'chapter-badge');
+    if (!badge) return false;
+    for (const bar of frame.bars.slice(0, barCount)) expect(overlaps(badge, bar)).toBe(false);
+    return true;
+}
+
 describe("a story chart's labels and card", () => {
     test('no label covers a flag or another label, and the badge covers no bar, in any frame', () => {
         for (const finer of [false, true]) {
@@ -260,17 +271,8 @@ describe("a story chart's labels and card", () => {
             let badges = 0;
             for (let time = 0; time <= timeline.duration; time += 211) {
                 story.show(time);
-                const frame = drawnFrame(viewport);
-                for (const label of frame.labels) {
-                    for (const flag of frame.flags) expect(overlaps(label, flag)).toBe(false);
-                    for (const other of frame.labels) if (other !== label) expect(overlaps(label, other)).toBe(false);
-                }
-                const badge = frame.labels.find((label) => label.id === 'chapter-badge');
-                if (!badge) continue;
-                badges++;
-                for (const bar of frame.bars.slice(0, viewport.bars.length)) expect(overlaps(badge, bar)).toBe(false);
+                if (assertNoLabelOverlaps(drawnFrame(viewport), viewport.bars.length)) badges++;
             }
-            // The badge is shown in most frames; it is left out only where it has no free place.
             expect(badges).toBeGreaterThan(Math.floor(timeline.duration / 211 / 2));
         }
     });

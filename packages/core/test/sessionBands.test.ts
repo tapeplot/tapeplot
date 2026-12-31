@@ -70,25 +70,25 @@ describe('session bands', () => {
     test('at any zoom each device column takes the session under its center, one band at most per column', () => {
         const runs = extendedDays(60);
         const fillSets: SessionFills[] = [{ pre: 'S', post: 'S' }, { pre: 'P', post: 'Q' }, { regular: 'R' }];
+        const checkBands = (view: { from: number; slotWidth: number }, ratio: number, columns: number, fills: SessionFills): void => {
+            const bands = sessionBands(runs, view, ratio, columns, fills);
+            for (const [i, band] of bands.entries()) {
+                expect(band.left).toBeGreaterThanOrEqual(0);
+                expect(band.right).toBeLessThanOrEqual(columns);
+                expect(band.right).toBeGreaterThan(band.left);
+                const next = bands[i + 1];
+                if (next) expect(next.left > band.right || (next.left === band.right && next.fill !== band.fill)).toBe(true);
+            }
+            expect(bands.length).toBeLessThanOrEqual(columns);
+            for (let column = 0; column < columns; column++)
+                expect(fillOfBand(bands, column)).toBe(fillUnderColumn(runs, view, ratio, column, fills));
+        };
         for (const ratio of RATIOS) {
             const columns = Math.round(700 * ratio);
             for (const slotWidth of [12, 1, 0.37, 0.05, 0.012, 0.0031]) {
                 for (const from of [-3.7, 0, 151.25, 9_000.5]) {
                     const view = { from, slotWidth };
-                    for (const fills of fillSets) {
-                        const bands = sessionBands(runs, view, ratio, columns, fills);
-                        for (const [i, band] of bands.entries()) {
-                            expect(band.left).toBeGreaterThanOrEqual(0);
-                            expect(band.right).toBeLessThanOrEqual(columns);
-                            expect(band.right).toBeGreaterThan(band.left);
-                            const next = bands[i + 1];
-                            // Ordered, and two bands touch only if their fills differ.
-                            if (next) expect(next.left > band.right || (next.left === band.right && next.fill !== band.fill)).toBe(true);
-                        }
-                        expect(bands.length).toBeLessThanOrEqual(columns);
-                        for (let column = 0; column < columns; column++)
-                            expect(fillOfBand(bands, column)).toBe(fillUnderColumn(runs, view, ratio, column, fills));
-                    }
+                    for (const fills of fillSets) checkBands(view, ratio, columns, fills);
                 }
             }
         }

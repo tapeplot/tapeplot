@@ -115,12 +115,8 @@ const CAPTIONS: Readonly<Record<StoryboardChapterKind, string>> = {
 
 const clamp = (value: number, low: number, high: number): number => Math.min(Math.max(value, low), high);
 
-/**
- * The default storyboard for a trade; see `STORYBOARD`. Throws for an entry or exit outside the bars, a setup after the
- * entry, or a signal after the entry bar or ending outside its own bar.
- */
-export function defaultStoryboard(trade: StoryboardTrade): ReplayChapter[] {
-    const { barCount: count, entry, exit, setup, highs } = trade;
+function assertStoryboardTrade(trade: StoryboardTrade): void {
+    const { barCount: count, entry, exit, setup } = trade;
     if (!(Number.isInteger(count) && count > 0)) throw new Error(`A storyboard needs a whole number of bars above 0, got ${count}`);
     if (!(Number.isInteger(entry) && entry >= 0 && entry < count))
         throw new Error(`The entry is on bar ${entry}, outside the ${count} bars`);
@@ -135,33 +131,14 @@ export function defaultStoryboard(trade: StoryboardTrade): ReplayChapter[] {
             `The setup runs from bar ${setup.from} to ${setup.to}; it must be whole bars, in order, before the entry on bar ${entry}`
         );
     }
-    const signal = signalOf(trade);
-    // The bar the chapters after the setup start on: the signal bar, else the entry bar.
-    const first = signal ? signal.bar : entry;
-    // At least `contextShare` of the bars before it stay closed as context, however the setup is chosen.
-    const context = Math.ceil(first * STORYBOARD.contextShare);
-    const start = Math.min(first, Math.max(setup ? setup.from : first - STORYBOARD.setupBars, context, 0));
-    const camera: ReplayCamera = {
-        span: STORYBOARD.span,
-        room: STORYBOARD.room,
-        anchor: Math.max(0, start - STORYBOARD.contextBars),
-        maxSpan: STORYBOARD.maxSpan
-    };
-    const chapters: ReplayChapter[] = [];
-    const add = (
-        kind: StoryboardChapterKind,
-        from: number,
-        to: number,
-        durationMs: number,
-        pauseMs: number,
-        title = TITLES[kind]
-    ): void => {
-        // The last bar closed when the chapter starts.
+}
+
+function makeChapterAdder(chapters: ReplayChapter[], camera: ReplayCamera, highs: StoryboardTrade['highs']) {
+    return (kind: StoryboardChapterKind, from: number, to: number, durationMs: number, pauseMs: number, title = TITLES[kind]): void => {
         const badgeBar = Math.floor(from) - 1;
         chapters.push({
             kind,
             title,
-            // A caption that describes the chapter and tells nothing of the trade may show while the chapter plays too.
             caption: CAPTIONS[kind],
             lead: CAPTIONS[kind],
             from,
@@ -172,8 +149,29 @@ export function defaultStoryboard(trade: StoryboardTrade): ReplayChapter[] {
             ...(badgeBar >= 0 ? { badge: { index: badgeBar, price: highOf(highs, badgeBar) } } : {})
         });
     };
+}
+
+/**
+ * The default storyboard for a trade; see `STORYBOARD`. Throws for an entry or exit outside the bars, a setup after the
+ * entry, or a signal after the entry bar or ending outside its own bar.
+ */
+export function defaultStoryboard(trade: StoryboardTrade): ReplayChapter[] {
+    assertStoryboardTrade(trade);
+    const { barCount: count, entry, exit, setup, highs } = trade;
+    const signal = signalOf(trade);
+    const first = signal ? signal.bar : entry;
+    const context = Math.ceil(first * STORYBOARD.contextShare);
+    const start = Math.min(first, Math.max(setup ? setup.from : first - STORYBOARD.setupBars, context, 0));
+    const camera: ReplayCamera = {
+        span: STORYBOARD.span,
+        room: STORYBOARD.room,
+        anchor: Math.max(0, start - STORYBOARD.contextBars),
+        maxSpan: STORYBOARD.maxSpan
+    };
+    const chapters: ReplayChapter[] = [];
+    const add = makeChapterAdder(chapters, camera, highs);
+
     if (first > start) add('setup', start, first, STORYBOARD.setupMs, STORYBOARD.setupPauseMs);
-    // A signal on the entry bar that runs to its close is told with the entry.
     const signalWithEntry = signal !== null && signal.bar === entry && signal.until === entry + 1;
     if (signal && !signalWithEntry) add('signal', signal.bar, signal.until, STORYBOARD.signalMs, STORYBOARD.signalPauseMs);
     if (signal && !signalWithEntry && signal.until < entry) {

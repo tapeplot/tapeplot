@@ -809,9 +809,12 @@ describe('a story shared with indexed prices', () => {
                     region.textContent ?? '',
                     ...Array.from(region.querySelectorAll('[aria-label]')).map((node) => node.getAttribute('aria-label') ?? '')
                 ];
-                for (const text of said)
-                    for (const token of text.match(/\d+\.\d+/g) ?? [])
+                const assertNoPrivatePrice = (text: string): void => {
+                    for (const token of text.match(/\d+\.\d+/g) ?? []) {
                         if (written.has(token)) throw new Error(`"${text}" says ${token}, a private price`);
+                    }
+                };
+                for (const text of said) assertNoPrivatePrice(text);
                 if (layout !== 'preview' && time === played.timeOf(20))
                     expect(region.textContent).toMatch(/Open from 0\.00% · Now \+\d+\.\d\d%/);
                 if (layout === 'preview') expect(region.textContent).toMatch(/Long 0\.00% → \+\d+\.\d\d%/);

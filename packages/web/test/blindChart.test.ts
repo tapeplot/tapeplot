@@ -38,6 +38,37 @@ function playTimes(decision: StoryDecision): number[] {
     return times;
 }
 
+function checkBlindFrame(
+    name: string,
+    chart: BlindStoryChart,
+    viewport: RecordingViewport,
+    reference: ReturnType<ReturnType<typeof prepareStory>['source']['cursor']>,
+    decision: ReturnType<typeof decided>,
+    time: number,
+    steps: boolean
+): void {
+    const frame = chart.show(time, steps);
+    const where = `${name} at ${time} ms${steps ? ', reduced motion' : ''}`;
+    if (frame.position > decision.position) throw new Error(`${where}: at ${frame.position}, past the decision`);
+    if (frame.cursorTime > decision.time) throw new Error(`${where}: its cursor is after the decision`);
+    reference.seek(frame.position);
+    const view = reference.view;
+    expect(viewport.bars.length).toBe(view.length);
+    for (const [i, bar] of viewport.bars.entries()) {
+        const own = view.bar(i);
+        if (bar.time !== own.time || bar.high !== own.high || bar.low !== own.low || bar.close !== own.close) {
+            throw new Error(`${where}: bar ${i} is not the view's`);
+        }
+        if (bar.time > decision.time) throw new Error(`${where}: bar ${i} opens after the decision`);
+    }
+    for (const item of viewport.scene?.items ?? []) {
+        if (item.kind !== 'text' || item.id !== 'chapter-badge' || !/^\d+$/.test(item.text)) {
+            throw new Error(`${where}: draws a ${item.kind} that is not the chapter's badge`);
+        }
+    }
+    expect(frame.caption).toBe(decision.timeline.chapters[frame.chapter]!.lead ?? '');
+}
+
 describe('a blind replay on a viewport', () => {
     test('hands it the bars up to the decision and the badge, and nothing of the trade, in every frame', () => {
         let frames = 0;
@@ -49,32 +80,10 @@ describe('a blind replay on a viewport', () => {
             const reference = prepared.source.cursor(0);
             for (const time of playTimes(decision)) {
                 for (const steps of [false, true]) {
-                    const frame = chart.show(time, steps);
+                    checkBlindFrame(name, chart, viewport, reference, decision, time, steps);
                     frames++;
-                    const where = `${name} at ${time} ms${steps ? ', reduced motion' : ''}`;
-                    if (frame.position > decision.position) throw new Error(`${where}: at ${frame.position}, past the decision`);
-                    if (frame.cursorTime > decision.time) throw new Error(`${where}: its cursor is after the decision`);
-                    // The bars handed are exactly the view's at that position: nothing formed later.
-                    reference.seek(frame.position);
-                    const view = reference.view;
-                    expect(viewport.bars.length).toBe(view.length);
-                    for (const [i, bar] of viewport.bars.entries()) {
-                        const own = view.bar(i);
-                        if (bar.time !== own.time || bar.high !== own.high || bar.low !== own.low || bar.close !== own.close) {
-                            throw new Error(`${where}: bar ${i} is not the view's`);
-                        }
-                        if (bar.time > decision.time) throw new Error(`${where}: bar ${i} opens after the decision`);
-                    }
-                    // Its scene: the chapter's badge, a number, and nothing else.
-                    for (const item of viewport.scene?.items ?? []) {
-                        if (item.kind !== 'text' || item.id !== 'chapter-badge' || !/^\d+$/.test(item.text)) {
-                            throw new Error(`${where}: draws a ${item.kind} that is not the chapter's badge`);
-                        }
-                    }
-                    expect(frame.caption).toBe(decision.timeline.chapters[frame.chapter]!.lead ?? '');
                 }
             }
-            // No series, no area for the result, no lower pane: the viewport holds the price pane alone.
             expect([name, viewport.series.length, viewport.panes.length]).toEqual([name, 0, 1]);
             expect(viewport.calls.filter((call) => call.startsWith('addPane'))).toEqual([]);
             chart.dispose();
